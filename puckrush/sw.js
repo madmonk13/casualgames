@@ -1,6 +1,6 @@
 // Puck Rush service worker: precaches the app shell, caches everything else (themes, textures, sfx) as it's used.
 // Bump VERSION when shipping changes to force a fresh precache.
-const VERSION='puckrush-v1';
+const VERSION='puckrush-v2';
 const SHELL=[
   './', 'index.html', 'manifest.webmanifest', 'lib/three.min.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'

@@ -125,10 +125,11 @@ window.addEventListener('error',e=>showFatal(e.error||e.message));
 
 const W=100, L=180, HW=W/2, HL=L/2;             // playing surface (cm)
 const GOAL=34;                                   // goal mouth width
-const PR=3.4, MR=5.6;                            // puck and mallet radii
+const PR=3.4, MR=7.2;                            // puck and mallet radii
+const TOUCH_LIFT=10;                             // on touch, the mallet sits this far ahead of the fingertip so the finger doesn't hide it
 const MAXV=330, MALLET_MAX=520;                  // top puck speed; fastest a mallet can be swung (cm/s)
 const E_WALL=0.88, E_MALLET=0.9, AIR=0.1;        // bounce off the rails / mallets; air-table drag
-const CPU={easy:{spd:95,react:0.2,err:9,aim:0.35},medium:{spd:150,react:0.1,err:5,aim:0.6},hard:{spd:225,react:0.04,err:2,aim:0.9}};
+const CPU={easy:{spd:95,acc:650,react:0.2,err:9,aim:0.35},medium:{spd:150,acc:1100,react:0.1,err:5,aim:0.6},hard:{spd:225,acc:1900,react:0.04,err:2,aim:0.9}};   // acc: how hard the CPU can speed up / slow down (cm/s²)
 
 const settings={to:7,mode:'medium',muted:false,gfx:'auto',gfxAuto:null,fps:false};
 function saveSettings(){ try{ localStorage.setItem('puckrush',JSON.stringify(settings)); }catch(e){} }
@@ -266,7 +267,7 @@ function goal(scorer){
 function serve(){ puck.x=0; puck.z=servingTo===1?HL*0.42:-HL*0.42; puck.vx=puck.vz=0; phase='play'; }
 
 // ── CPU: defends on the line to its goal, comes out to strike a puck in its half, aiming for open space ──
-let cpuAim=0;
+let cpuAim=0, cpuWasAttacking=false;
 function cpuThink(dt){
   const C=CPU[settings.mode]||CPU.medium; cpuT-=dt;
   const attacking=puck.z<-2&&!(puck.vz<-20&&puck.z>-HL*0.5&&Math.abs(puck.vz)>140);
@@ -275,7 +276,7 @@ function cpuThink(dt){
     let tx, tz;
     if(inHalf&&!(toward&&puck.z>-HL*0.5&&Math.abs(puck.vz)>140)){
       // get behind the puck (on its goal side), then drive through it toward the far goal
-      if(Math.random()<0.02||!cpuAim) cpuAim=(Math.random()*2-1)*(GOAL/2)*(1-C.aim*0.6)+(Math.random()<0.25?(Math.random()<0.5?-1:1)*HW*0.7:0);   // straight in, or off a rail
+      if(!cpuWasAttacking) cpuAim=(Math.random()*2-1)*(GOAL/2)*(1-C.aim*0.6)+(Math.random()<0.25?(Math.random()<0.5?-1:1)*HW*0.7:0);   // straight in, or off a rail
       const gx=cpuAim, gz=HL, ax=gx-puck.x, az=gz-puck.z, al=Math.hypot(ax,az)||1, dx=ax/al, dz=az/al;
       const behind=M2.z<puck.z-PR-MR*0.6, pinned=puck.z<-HL+PR+MR*1.6;
       if(pinned){ tx=clamp(puck.x,-GOAL/2,GOAL/2)*0.7; tz=puck.z+PR+MR+6; }      // tight to its own back rail (no room to get behind): guard the goal while the air lifts it out
@@ -287,13 +288,19 @@ function cpuThink(dt){
       const look=puck.vz<0?clamp((home.z-puck.z)/puck.vz,0,0.6):0, px=clamp(puck.x+puck.vx*look,-HW,HW);
       tx=px*0.55; tz=home.z+(puck.z<0?6:0);
     }
-    if(cpuT===C.react||!attacking){ M2.ex=(Math.random()*2-1)*C.err; M2.ez=(Math.random()*2-1)*C.err*0.5; }   // (its aim wobbles at its reaction rate; the chase itself is every frame)
-    M2.gx=tx+(M2.ex||0); M2.gz=tz+(M2.ez||0);
+    M2.gx=tx; M2.gz=tz;
   }
+  cpuWasAttacking=attacking;                      // (a new strike direction is picked once per attack, not mid-swing)
   if(M2.gx==null) return;
-  const dx=M2.gx-M2.tx, dz=M2.gz-M2.tz, d=Math.hypot(dx,dz), step=C.spd*dt;
-  if(d>step){ M2.tx+=dx/d*step; M2.tz+=dz/d*step; } else { M2.tx=M2.gx; M2.tz=M2.gz; }
-  limitMallet(M2,true);
+  // its aim wobbles: the error drifts toward a new random offset every half second or so, rather than jumping
+  M2.ewT-=dt; if(!(M2.ewT>0)){ M2.ewT=0.45+Math.random()*0.45; M2.exT=(Math.random()*2-1)*C.err; M2.ezT=(Math.random()*2-1)*C.err*0.5; }
+  const ek=Math.min(1,dt*4); M2.ex+=(M2.exT-M2.ex)*ek; M2.ez+=(M2.ezT-M2.ez)*ek;
+  // move like a hand: accelerate toward the target, ease off as it arrives (no instant starts, stops or turns)
+  const dx=M2.gx+M2.ex-M2.tx, dz=M2.gz+M2.ez-M2.tz, d=Math.hypot(dx,dz);
+  const want=Math.min(C.spd,Math.sqrt(1.6*C.acc*d)), wvx=d>1e-3?dx/d*want:0, wvz=d>1e-3?dz/d*want:0;
+  let ax=wvx-M2.cvx, az=wvz-M2.cvz; const al=Math.hypot(ax,az), maxdv=C.acc*dt; if(al>maxdv){ ax*=maxdv/al; az*=maxdv/al; }
+  M2.cvx+=ax; M2.cvz+=az; M2.tx+=M2.cvx*dt; M2.tz+=M2.cvz*dt;
+  const bx=M2.tx, bz=M2.tz; limitMallet(M2,true); if(M2.tx!==bx) M2.cvx=0; if(M2.tz!==bz) M2.cvz=0;   // stopped by a rail or the centre line
 }
 
 // ═══════════════════════════════════════════════════════
@@ -305,6 +312,7 @@ const owner={};                                   // pointerId → 1 or 2
 function pointer(e){ if(phase==='menu'||phase==='paused') return; const p=toTable(e.clientX,e.clientY); if(!p) return;
   let who=owner[e.pointerId]; if(!who){ who=settings.mode==='2p'&&p.z<0?2:1; if(e.type==='pointerdown') owner[e.pointerId]=who; }
   if(settings.mode!=='2p') who=1;
+  if(e.pointerType!=='mouse') p.z+=who===1?-TOUCH_LIFT:TOUCH_LIFT;   // ahead of the finger, toward the far end
   const m=who===1?M1:M2; m.tx=p.x; m.tz=p.z; limitMallet(m,who===2); }
 function bindInput(){ const el=renderer.domElement;
   el.addEventListener('pointerdown',e=>{ getAC(); e.preventDefault(); pointer(e); });
@@ -318,7 +326,7 @@ let msgT=0, ledFlash=0, ledCol=0x22d4ff;
 function showMsg(t,col){ const m=document.getElementById('msg'); m.textContent=t; m.style.color=col||'#ffd54a'; m.classList.add('show'); msgT=1.1; }
 function names(){ return settings.mode==='2p'?['P1','P2']:['YOU','CPU']; }
 function drawScore(){ const n=names(); document.getElementById('score').innerHTML=`<span class="who s1">${n[0]}</span><span class="s1">${score[0]}</span><span class="dash">–</span><span class="s2">${score[1]}</span><span class="who s2">${n[1]}</span><span class="to">TO ${settings.to}</span>`; }
-function resetMallets(){ for(const [m,s] of [[M1,1],[M2,-1]]){ m.x=m.tx=m.px=0; m.z=m.tz=m.pz=s*(HL-20); m.vx=m.vz=0; m.gx=m.gz=null; } }
+function resetMallets(){ for(const [m,s] of [[M1,1],[M2,-1]]){ m.x=m.tx=m.px=0; m.z=m.tz=m.pz=s*(HL-20); m.vx=m.vz=0; m.gx=m.gz=null; m.cvx=m.cvz=0; m.ex=m.ez=m.exT=m.ezT=0; m.ewT=0; } cpuWasAttacking=false; }
 function newGame(mode){ settings.mode=mode; saveSettings(); score=[0,0]; drawScore(); resetMallets(); servingTo=1; serve(); phase='countdown'; pauseT=0.9; showMsg(mode==='2p'?'FACE OFF':'GO!');
   document.getElementById('ov').classList.remove('show'); }
 function gameOver(w){ const n=names(), ov=document.getElementById('ov');
