@@ -339,7 +339,7 @@ body.lefty #row{flex-direction:row-reverse;}
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.13 · Updated Nov 28, 2026</div>
+  <div id="ver">Version 0.9.14 · Updated Nov 28, 2026</div>
 </div>
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
   <svg aria-hidden="true"><defs><mask id="tourMask"><rect width="100%" height="100%" fill="#fff"/><g id="tourHoles"></g></mask></defs>
@@ -1447,9 +1447,16 @@ function coastTint(x,z,c,out){ const k=seaK(x,z); if(k<=0.02){ out[0]=c[0]; out[
   const r=smooth(clamp((k-0.02)/0.1,0,1)), sb=smooth(clamp((k-0.5)/0.2,0,1)), n=0.9+NZ.n2(x*0.3,z*0.3)*0.2;
   for(let i=0;i<3;i++){ const rock=[132,122,108][i]*n, bed=[120,128,112][i]; out[i]=mix(mix(c[i],rock,r),bed,sb); } return out; }
 // City Park: past out of bounds a sidewalk, a street (with its centre line) and another sidewalk, then the city
+// beyond that, a street grid squared to the hole (tee → green) with city blocks between the roads
 let _rd=0, _rs=0;
-function cityTint(c,out){ const e=_rd-H.ob; let k=c;
-  if(e>3.5&&e<5.5||e>17.5&&e<20) k=[172,170,164]; else if(e>=5.5&&e<=17.5) k=(Math.abs(e-11.5)<0.14&&(((_rs/3)|0)&1))?[226,196,60]:[64,66,70]; else if(e>=20) k=[146,142,134];
+const CELL=66, ROAD=14;
+function gridSetup(){ const [tx,tz]=H.tee, gx=H.green.c[0]-tx, gz=H.green.c[1]-tz, l=Math.hypot(gx,gz)||1, ax=gx/l, az=gz/l; return {ox:tx-ax*CELL*0.5,oz:tz-az*CELL*0.5,ax,az}; }
+const gmod=(a,m)=>((a%m)+m)%m;
+function cityTint(c,out,x,z){ const e=_rd-H.ob; let k=c;
+  if(e>3.5&&e<5.5||e>17.5&&e<20) k=[172,170,164]; else if(e>=5.5&&e<=17.5) k=(Math.abs(e-11.5)<0.14&&(((_rs/3)|0)&1))?[226,196,60]:[64,66,70];
+  else if(e>=20){ const G=H._grid, dx=x-G.ox, dz=z-G.oz, u=dx*G.ax+dz*G.az, v=-dx*G.az+dz*G.ax, fu=gmod(u,CELL), fv=gmod(v,CELL);
+    if(fu<ROAD||fv<ROAD){ const along=fu<ROAD?v:u, mid=fu<ROAD?fu:fv; k=(Math.abs(mid-ROAD/2)<0.14&&((gmod(along,6))<3)&&!(fu<ROAD&&fv<ROAD))?[226,196,60]:[64,66,70]; }   // the cross streets, dashed down the middle
+    else k=(fu<ROAD+2.5||fv<ROAD+2.5||fu>CELL-2.5||fv>CELL-2.5)?[172,170,164]:[146,142,134]; }   // pavement round each block
   out[0]=k[0]; out[1]=k[1]; out[2]=k[2]; return out; }
 let G0=0;                                          // ground height at the green centre (computed once)
 function baseH(x,z){ const x0=x, z0=z, o=H&&H.ter; if(o){ x+=o[0]; z+=o[1]; }
@@ -1513,7 +1520,7 @@ function surfPixel(x,z,out){                      // sRGB surface colour for the
   else if(s==='deep'||s==='ob') k=0.88+NZ.n2(x*0.15,z*0.15)*0.2;
   else if(s==='sand'){ let r=0; for(const B of H.bunkers) r=Math.max(r,ellR(B,x,z)<1?ellR(B,x,z):0); k=(0.95+NZ.n2(x*2.1,z*2.1)*0.08)*(0.8+0.2*smooth(clamp((0.98-r)/0.2,0,1))); }   // shaded face under the lip
   if(s!=='water'&&s!=='green') k*=wetK(x,z);
-  if(H.city&&s==='ob'){ const cc=cityTint(c,[0,0,0]), n=1+(NZ.n2(x*3.1,z*3.1)-0.5)*0.04; out[0]=clamp(cc[0]*n,0,255); out[1]=clamp(cc[1]*n,0,255); out[2]=clamp(cc[2]*n,0,255); out[3]=255; return out; }
+  if(H.city&&s==='ob'){ const cc=cityTint(c,[0,0,0],x,z), n=1+(NZ.n2(x*3.1,z*3.1)-0.5)*0.04; out[0]=clamp(cc[0]*n,0,255); out[1]=clamp(cc[1]*n,0,255); out[2]=clamp(cc[2]*n,0,255); out[3]=255; return out; }
   if(H._sea&&s==='ob'){ const cc=coastTint(x,z,c,[0,0,0]), n=1+(NZ.n2(x*3.1,z*3.1)-0.5)*0.05; out[0]=clamp(cc[0]*k*n,0,255); out[1]=clamp(cc[1]*k*n,0,255); out[2]=clamp(cc[2]*k*n,0,255); out[3]=255; return out; }
   const n=1+(NZ.n2(x*3.1,z*3.1)-0.5)*0.05; out[0]=clamp(c[0]*k*n,0,255); out[1]=clamp(c[1]*k*n,0,255); out[2]=clamp(c[2]*k*n,0,255); out[3]=s==='sand'?128:255; return out;
 }
@@ -1523,7 +1530,7 @@ function surfColor(x,z,out){
   else if(s==='green'){ k=(Math.floor((x*0.8+z*0.6)/2.4)&1)?1.05:0.96; }
   else if(s==='rough'||s==='deep'||s==='ob') k=0.9+NZ.n2(x*0.15,z*0.15)*0.2;
   if(s!=='water') k*=wetK(x,z);
-  const cc=H._sea&&s==='ob'?coastTint(x,z,c,[0,0,0]):H.city&&s==='ob'?cityTint(c,[0,0,0]):c;
+  const cc=H._sea&&s==='ob'?coastTint(x,z,c,[0,0,0]):H.city&&s==='ob'?cityTint(c,[0,0,0],x,z):c;
   out[0]=Math.pow(cc[0]*k/255,2.2); out[1]=Math.pow(cc[1]*k/255,2.2); out[2]=Math.pow(cc[2]*k/255,2.2); return out; }
 
 const BALL_TYPES=[
@@ -1885,7 +1892,7 @@ function flagPixTex(){ if(flagPixTex.t) return flagPixTex.t; const c=mkCanvas(10
   const t=toTex(c); t.magFilter=THREE.NearestFilter; t.minFilter=THREE.NearestFilter; t.generateMipmaps=false; return flagPixTex.t=t; }
 function buildHole(){
   { const SK=THEMES[roundSkin()]||THEMES.default, own=THEMES[H.theme]||THEMES.default;          // dress the hole in the round's theme (its layout stays as made)
-    H.surf=SK.surf; H.trees=SK.trees; H.walls=SK.walls; H.haze=SK.haze; H.pixel=!!SK.pixel; H.cyber=!!SK.cyber; H.apoc=!!SK.apoc; H.snow=!!SK.snow; H.sketch=!!SK.sketch; H.space=!!SK.space; H.denseK=SK.dense/own.dense; H.sea=!!SK.sea; H.mtn=!!SK.mtn; H.city=!!SK.city; H.wood=SK.wood; H.land=SK.land; H.farCol=SK.far; H._sea=H.sea?seaSetup():null; }
+    H.surf=SK.surf; H.trees=SK.trees; H.walls=SK.walls; H.haze=SK.haze; H.pixel=!!SK.pixel; H.cyber=!!SK.cyber; H.apoc=!!SK.apoc; H.snow=!!SK.snow; H.sketch=!!SK.sketch; H.space=!!SK.space; H.denseK=SK.dense/own.dense; H.sea=!!SK.sea; H.mtn=!!SK.mtn; H.city=!!SK.city; H._grid=H.city?gridSetup():null; H.wood=SK.wood; H.land=SK.land; H.farCol=SK.far; H._sea=H.sea?seaSetup():null; }
   SURF_COL=H.surf?Object.assign({},SURF_BASE,H.surf):SURF_BASE;
   pixelLook(!!H.pixel); postLook(H.cyber?0:H.sketch?1:-1); themeSky();
   if(holeGroup) disposeGroup(holeGroup);
@@ -1963,18 +1970,25 @@ function facadeTex(lit){ const S=PERF?64:128, c=mkCanvas(S,S), g=c.getContext('2
     else { const k=40+Math.random()*30; g.fillStyle=`rgb(${k},${k+12},${k+28})`; g.fillRect(x,y,w,h); g.fillStyle='rgba(255,255,255,.18)'; g.fillRect(x,y,w,h*0.3); } }
   const t=toTex(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; return t; }
 function buildCity(){
-  CITY=[]; const rnd=NZ.rnd, rr=(a,b)=>a+rnd()*(b-a), L=H.len, P0=routePoint(0), P1=routePoint(L);
-  const at=s=>{ if(s<0) return [P0[0]+P0[2]*s,P0[1]+P0[3]*s,P0[2],P0[3]]; if(s>L) return [P1[0]+P1[2]*(s-L),P1[1]+P1[3]*(s-L),P1[2],P1[3]]; return routePoint(s); };
-  const clear=(cx,cz,ax,az,hw,hd,min)=>{ for(const [u,v] of [[0,0],[1,1],[1,-1],[-1,1],[-1,-1]]){ const x=cx+ax*hw*u-az*hd*v, z=cz+az*hw*u+ax*hd*v; if(routeInfo(x,z).d<min) return false; if(Math.hypot(x-H.tee[0],z-H.tee[1])<H.ob+20) return false; } return true; };
-  const add=(cx,cz,ax,az,hw,hd,h)=>{ for(const B of CITY) if(Math.hypot(B.cx-cx,B.cz-cz)<Math.max(B.hw,B.hd)+Math.max(hw,hd)-2) return false;
-    CITY.push({cx,cz,ax,az,hw,hd,h,col:[[0.66,0.38,0.3],[0.78,0.7,0.56],[0.64,0.64,0.66],[0.5,0.6,0.7],[0.84,0.83,0.8],[0.56,0.5,0.46]][(rnd()*6)|0]}); return true; };
-  for(const side of [-1,1]) for(let row=0;row<(PERF?1:2);row++){ let s=-60;
-    while(s<L+90){ const w=rr(16,30), d=rr(16,26), [px,pz,dx,dz]=at(s+w/2), off=H.ob+21+d/2+(row?rr(36,46):rr(0,4));
-      const cx=px-dz*off*side, cz=pz+dx*off*side, h=row?rr(30,95):(rnd()<0.12?rr(45,90):rr(12,36));
-      if(clear(cx,cz,dx,dz,w/2,d/2,H.ob+19)) add(cx,cz,dx,dz,w/2,d/2,h); s+=w+rr(3,9); } }
-  { let cx0=0,cz0=0; for(const [x,z] of H.route){ cx0+=x; cz0+=z; } cx0/=H.route.length; cz0/=H.route.length;                // the skyline out past the terrain
-    for(let i=0;i<(PERF?30:70);i++){ const a=rnd()*6.283, r=rr(H.len*0.55+260,H.len*0.55+900), cx=cx0+Math.cos(a)*r, cz=cz0+Math.sin(a)*r, t=rr(0,3.14);
-      add(cx,cz,Math.cos(t),Math.sin(t),rr(14,34),rr(14,34),rnd()<0.3?rr(90,200):rr(30,90)); } }
+  CITY=[]; const rnd=NZ.rnd, rr=(a,b)=>a+rnd()*(b-a), G=H._grid, near=H.ob+20, rings=PERF?1:2;
+  const W=(u,v)=>[G.ox+G.ax*u-G.az*v,G.oz+G.az*u+G.ax*v], dOf=(x,z)=>Math.min(routeInfo(x,z).d,Math.hypot(x-H.tee[0],z-H.tee[1]));
+  const COLS=[[0.66,0.38,0.3],[0.78,0.7,0.56],[0.64,0.64,0.66],[0.5,0.6,0.7],[0.84,0.83,0.8],[0.56,0.5,0.46],[0.72,0.5,0.4]];
+  const add=(cx,cz,hw,hd,h)=>{ CITY.push({cx,cz,ax:G.ax,az:G.az,hw,hd,h,col:COLS[(rnd()*COLS.length)|0]}); };
+  let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9; for(const [x,z] of H.route){ const dx=x-G.ox, dz=z-G.oz, u=dx*G.ax+dz*G.az, v=-dx*G.az+dz*G.ax; u0=Math.min(u0,u); u1=Math.max(u1,u); v0=Math.min(v0,v); v1=Math.max(v1,v); }
+  const pad=near+rings*CELL+CELL, B=CELL-ROAD, lot=(B-5)/2;
+  for(let i=Math.floor((u0-pad)/CELL);i<=Math.ceil((u1+pad)/CELL);i++) for(let j=Math.floor((v0-pad)/CELL);j<=Math.ceil((v1+pad)/CELL);j++){
+    const bu=i*CELL+ROAD, bv=j*CELL+ROAD; let dmin=1e9;                                                  // a block: is it clear of the park, and which ring is it in?
+    for(const [a,b] of [[0,0],[1,0],[0,1],[1,1],[0.5,0.5],[0.5,0],[0,0.5],[1,0.5],[0.5,1]]){ const [x,z]=W(bu+a*B,bv+b*B); dmin=Math.min(dmin,dOf(x,z)); }
+    if(dmin<near) continue; const ring=Math.floor((dmin-near)/CELL); if(ring>=rings) continue;
+    const tall=ring===1, ht=()=>tall?(rnd()<0.18?rr(105,170):rr(38,95)):(rnd()<0.1?rr(40,64):rr(12,34)), kind=rnd();
+    if(kind<0.22){ const [x,z]=W(bu+B/2,bv+B/2); add(x,z,B/2-2.5,B/2-2.5,ht()); }                      // one building filling the block
+    else if(kind<0.45){ const along=rnd()<0.5; for(const k of [0,1]){ const [x,z]=along?W(bu+2.5+lot/2+k*(lot+1),bv+B/2):W(bu+B/2,bv+2.5+lot/2+k*(lot+1)); add(x,z,along?lot/2:B/2-2.5,along?B/2-2.5:lot/2,ht()); } }   // two halves
+    else for(const a of [0,1]) for(const b of [0,1]){ if(rnd()<0.08) continue; const [x,z]=W(bu+2.5+lot/2+a*(lot+1),bv+2.5+lot/2+b*(lot+1)); add(x,z,lot/2-rr(0,2),lot/2-rr(0,2),ht()); }   // four lots (now and then an empty one)
+  }
+  { const n0=CITY.length; let cx0=0,cz0=0; for(const [x,z] of H.route){ cx0+=x; cz0+=z; } cx0/=H.route.length; cz0/=H.route.length;   // a skyline further out, for depth
+    for(let i=0,tries=0;i<(PERF?24:60)&&tries<600;tries++){ const a=rnd()*6.283, r=rr(H.len*0.5+near+rings*CELL+120,H.len*0.5+1000), cx=cx0+Math.cos(a)*r, cz=cz0+Math.sin(a)*r;
+      if(dOf(cx,cz)<near+rings*CELL+60) continue; const hw=rr(14,30); let ok=true; for(let k=n0;k<CITY.length;k++){ const Q=CITY[k]; if(Math.hypot(Q.cx-cx,Q.cz-cz)<Q.hw+hw+6){ ok=false; break; } } if(!ok) continue;
+      add(cx,cz,hw,rr(14,30),rnd()<0.3?rr(100,210):rr(40,100)); i++; } }
   const pos=[], nor=[], uv=[], col=[], rp=[], rn=[], TILE=12;
   for(const B of CITY){ const c=(u,v)=>[B.cx+B.ax*B.hw*u-B.az*B.hd*v,B.cz+B.az*B.hw*u+B.ax*B.hd*v], cs=[c(1,1),c(-1,1),c(-1,-1),c(1,-1)];
     let lo=1e9, hi=-1e9; for(const [x,z] of cs){ const y=baseH(x,z); lo=Math.min(lo,y); hi=Math.max(hi,y); } B.y0=lo-3; B.top=hi+B.h;
@@ -2737,7 +2751,7 @@ function drawMap(rebuild){
   const sx=W/(x1-x0), sz=Hh/(z1-z0), m=(x,z)=>[ (x1-x)*sx, Hh-(z-z0)*sz ];   // screen-left is world +x
   if(rebuild||!mapBase){ mapBase=mkCanvas(W,Hh); const b=mapBase.getContext('2d'), img=b.createImageData(W,Hh), d=img.data, c3=[0,0,0];
     for(let py=0;py<Hh;py++) for(let px=0;px<W;px++){ const x=x1-(px+0.5)/sx, z=z0+(Hh-py-0.5)/sz, s=surfAt(x,z), c=SURF_COL[s==='water'?'water':s], i=(py*W+px)*4;
-      const k=s==='water'||H._sea&&seaK(x,z)>0.45?(H.apoc?[255,96,24]:H.snow?[200,226,242]:[50,110,190]):H._sea&&s==='ob'?coastTint(x,z,c,[0,0,0]):H.city&&s==='ob'?cityTint(c,[0,0,0]):c; d[i]=k[0]; d[i+1]=k[1]; d[i+2]=k[2]; d[i+3]=255; }
+      const k=s==='water'||H._sea&&seaK(x,z)>0.45?(H.apoc?[255,96,24]:H.snow?[200,226,242]:[50,110,190]):H._sea&&s==='ob'?coastTint(x,z,c,[0,0,0]):H.city&&s==='ob'?cityTint(c,[0,0,0],x,z):c; d[i]=k[0]; d[i+1]=k[1]; d[i+2]=k[2]; d[i+3]=255; }
     b.putImageData(img,0,0);
     if(H.city){ b.fillStyle='rgba(70,72,80,.95)'; for(const B of CITY){ b.beginPath(); for(const [u,v] of [[1,1],[1,-1],[-1,-1],[-1,1]]){ const [qx,qy]=m(B.cx+B.ax*B.hw*u-B.az*B.hd*v,B.cz+B.az*B.hw*u+B.ax*B.hd*v); b.lineTo(qx,qy); } b.fill(); } }   // the city blocks
     b.fillStyle='rgba(20,60,20,.85)'; for(const T of TREES){ const [px,py]=m(T.x,T.z); b.beginPath(); b.arc(px,py,Math.max(1.4,T.cr*sx*0.8),0,7); b.fill(); } }
