@@ -43,8 +43,14 @@ html,body{width:100dvw;height:100dvh;background:#08060e;font-family:'Segoe UI',A
 #celebrate.green{color:#5dff9a;text-shadow:0 0 30px rgba(40,255,140,.75),0 5px 0 #0a6a30;}
 @keyframes celebpop{ 0%{opacity:0;transform:scale(.3) rotate(-9deg);} 14%{opacity:1;transform:scale(1.18) rotate(3deg);} 28%{transform:scale(1) rotate(0);} 72%{opacity:1;transform:scale(1);} 100%{opacity:0;transform:scale(1.12);} }
 #info{position:fixed;left:10px;z-index:7;background:rgba(0,0,0,.5);border-radius:10px;padding:7px 11px;display:flex;flex-direction:column;gap:2px;
-  font-size:clamp(.68rem,2.2vw,.86rem);font-weight:700;pointer-events:none;}
-#info span{display:flex;justify-content:space-between;gap:12px;min-width:120px;} #info b{color:#ffd54a;}
+  font-size:clamp(.85rem,2.75vw,1.075rem);font-weight:700;pointer-events:none;}
+#info span{display:flex;justify-content:space-between;gap:12px;min-width:150px;} #info b{color:#ffd54a;} #info .wrow{display:none;}   /* (the wind is the compass below) */
+#windBox{position:fixed;left:10px;z-index:7;display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.5);border-radius:12px;padding:6px 14px 6px 6px;pointer-events:none;}
+#windBox .dial{width:clamp(68px,18vw,88px);height:clamp(68px,18vw,88px);display:block;}
+#wArrow{transition:transform .25s ease-out;transform-box:view-box;transform-origin:0 0;}   /* (turns about the dial's centre) */
+#wSpeed{color:#ffd54a;font-weight:800;font-size:clamp(1.3rem,5vw,1.7rem);line-height:1.1;text-align:center;}
+#wSpeed small{display:block;color:#e8e2f4;font-size:.62em;font-weight:700;letter-spacing:.5px;}
+
 #map{position:fixed;right:10px;z-index:7;width:clamp(76px,16vw,120px);height:auto;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:#1b3a1a;box-shadow:0 4px 14px rgba(0,0,0,.4);}
 #ctrl{position:fixed;left:0;right:0;bottom:0;z-index:8;display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 12px calc(14px + env(safe-area-inset-bottom));pointer-events:none;}
 /* thumb-sized controls in the bottom corners: clubs on one side, SWING on the other (Settings can swap them for left-handers) */
@@ -238,7 +244,14 @@ body.lefty #row{flex-direction:row-reverse;}
 <body>
 <div id="hud"><div id="board"></div></div>
 <div id="msg"></div>
-<div id="info"><span>Stroke<b id="iStroke">1</b></span><span>To pin<b id="iDist">—</b></span><span>Lie<b id="iLie">Tee</b></span><span>Wind<b id="iWind">—</b></span></div>
+<div id="info"><span>Stroke<b id="iStroke">1</b></span><span>To pin<b id="iDist">—</b></span><span>Lie<b id="iLie">Tee</b></span><span class="wrow">Wind<b id="iWind">—</b></span></div>
+<div id="windBox" aria-hidden="true"><svg class="dial" viewBox="-50 -50 100 100">
+  <circle r="44" fill="rgba(0,0,0,.25)" stroke="rgba(255,255,255,.55)" stroke-width="3"/>
+  <g stroke="rgba(255,255,255,.7)" stroke-width="3" stroke-linecap="round"><path d="M0-44v9M44 0h-9M0 44v-9M-44 0h9"/><path d="M31-31l-5 5M31 31l-5-5M-31 31l5-5M-31-31l5 5" stroke-width="2" stroke="rgba(255,255,255,.45)"/></g>
+  <path d="M0-49l7 11h-14z" fill="#ffd54a"/>
+  <g id="wArrow"><path d="M0 30V-18" stroke="#000" stroke-width="13" stroke-linecap="round"/><path d="M0-36l15 22H-15z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M0 30V-18" stroke="#fff" stroke-width="7" stroke-linecap="round"/><path d="M0-34l12 18H-12z" fill="#fff"/></g>
+</svg><b id="wSpeed">—</b></div>
 <canvas id="map" width="150" height="300"></canvas>
 <div id="ctrl">
   <div id="hint"></div>
@@ -347,7 +360,7 @@ body.lefty #row{flex-direction:row-reverse;}
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.18 · Updated Nov 28, 2026</div>
+  <div id="ver">Version 0.9.19 · Updated Nov 28, 2026</div>
 </div>
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
   <svg aria-hidden="true"><defs><mask id="tourMask"><rect width="100%" height="100%" fill="#fff"/><g id="tourHoles"></g></mask></defs>
@@ -2596,6 +2609,8 @@ function updateUI(){
   document.getElementById('iLie').textContent=(SURF[ball.lie]||SURF.fairway).label;
   // wind arrow relative to the way you're aiming
   const rel=aim-Math.atan2(wind.x,wind.z); document.getElementById('iWind').textContent=wind.mph?ARROWS[((Math.round(rel/(Math.PI/4))%8)+8)%8]+' '+wind.mph+' mph':'calm';
+  { const wa=document.getElementById('wArrow'); let deg=rel*180/Math.PI; const last=updateUI.wDeg; if(last!=null) deg=last+((((deg-last)%360)+540)%360-180); updateUI.wDeg=deg;   // (turn the short way round)
+    wa.style.transform=`rotate(${deg}deg)`; wa.style.display=wind.mph?'':'none'; document.getElementById('wSpeed').innerHTML=wind.mph?`${wind.mph}<small>MPH</small>`:'Calm'; }
   const c=CLUBS[clubIdx]; document.getElementById('clubName').textContent=c.n;
   document.getElementById('clubCarry').textContent=c.putter?(drawing()?'pull back from the ball':'tap SWING to putt'):Math.round(stockCarry(clubIdx)*YD)+' yd carry';
   const putting=c.putter, mp=putting&&!drawing(); document.getElementById('meter').style.visibility=drawing()?'hidden':'visible';
@@ -3157,7 +3172,9 @@ function setupSettings(){
   muteBtn.innerHTML=muteIcon(_muted); muteBtn.title=_muted?'Unmute':'Mute'; muteBtn.addEventListener('click',()=>{ getAC(); applyMute(!_muted); if(ambient) ambient.g.gain.value=_muted?0:0.045; });
   viewBtn.addEventListener('click',()=>{ viewOn=!viewOn; viewBtn.classList.toggle('on',viewOn); });
   const placeCtrls=()=>{ const hud=document.getElementById('hud'), top=(hud?hud.offsetHeight:0)+10; document.getElementById('cog').style.top=top+'px'; muteBtn.style.top=top+'px'; viewBtn.style.top=(top+muteBtn.offsetHeight+14)+'px';
-    document.getElementById('info').style.top=(top+document.getElementById('cog').offsetHeight+16)+'px'; { const mp=document.getElementById('map'), mt=top+muteBtn.offsetHeight*2+34, row=document.getElementById('row'), rr=row.getBoundingClientRect(), want=Math.max(76,Math.min(innerWidth*0.16,120));
+    const info=document.getElementById('info'), wb=document.getElementById('windBox'), iTop=top+document.getElementById('cog').offsetHeight+16; info.style.top=iTop+'px';
+    { const below=iTop+info.offsetHeight+8;                                       // below the box, unless that leaves under 130 px for the bottom controls (short landscape screens): then beside it
+      if(innerHeight-(below+wb.offsetHeight)<130){ wb.style.top=iTop+'px'; wb.style.left=(10+info.offsetWidth+8)+'px'; } else { wb.style.top=below+'px'; wb.style.left='10px'; } } { const mp=document.getElementById('map'), mt=top+muteBtn.offsetHeight*2+34, row=document.getElementById('row'), rr=row.getBoundingClientRect(), want=Math.max(76,Math.min(innerWidth*0.16,120));
       // the map sits above the bottom-corner controls; if that leaves it too short (landscape), it moves in beside the right-hand control instead
       let right=10, room=rr.top-10-mt; if(matchMedia('(hover:hover) and (pointer:fine)').matches){ room=document.getElementById('ctrl').getBoundingClientRect().top-10-mt; if(room<want*2) room=innerHeight-14-mt; }
       else if(room<want*2){ const rc=[...row.children].reduce((a,c)=>{ const r=c.getBoundingClientRect(); return r.right>a.right?r:a; },{right:-1,left:innerWidth}); right=innerWidth-rc.left+10; room=innerHeight-14-mt; }
