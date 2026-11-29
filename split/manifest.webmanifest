@@ -1,6 +1,6 @@
 {
-  "name": "Just Split",
-  "short_name": "Just Split",
+  "name": "Split",
+  "short_name": "Split",
   "description": "Build walls to box in the bouncing orbs and fill 75% of the field.",
   "start_url": "./",
   "scope": "./",
