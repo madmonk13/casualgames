@@ -203,6 +203,8 @@ html, body {
   /* the HUD spans the full width on phones; sit just below it */
   #btn-mute,
   #btn-pause { top: calc(160px + env(safe-area-inset-top)); }
+  /* with no HUD up (menus), the speaker goes back to the top corner */
+  body:has(#hud.hidden) #btn-mute { top: calc(12px + env(safe-area-inset-top)); }
 }
 
 /* ---------- Start hint, order panel, map, joysticks ---------- */
@@ -283,7 +285,11 @@ html, body {
 /* the mode buttons on the menu: each with its own best underneath */
 .modes { display: flex; flex-direction: column; gap: 10px; }
 .mode-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.mode-btn small { font-size: 12px; font-weight: 500; opacity: 0.8; }
+.mode-btn small { font-size: 12px; font-weight: 500; opacity: 0.85; }
+/* the mode buttons as a traffic light */
+.btn.light-red { background: #e8332a; border-color: #b8231c; color: #fff; box-shadow: 0 4px 0 #b8231c; }
+.btn.light-amber { background: #f5b81c; border-color: #c48e0a; color: #3a2a00; box-shadow: 0 4px 0 #c48e0a; }
+.btn.light-green { background: #2fb36b; border-color: #1f8a50; color: #fff; box-shadow: 0 4px 0 #1f8a50; }
 .menu-row { display: flex; flex-direction: column; gap: 12px; }
 .side-chip {
   font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px; cursor: pointer;

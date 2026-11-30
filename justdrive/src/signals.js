@@ -58,7 +58,7 @@ export class Signals {
       this.boxes.setMatrixAt(k, m);
       for (let c = 0; c < 3; c++) {
         // the lamp faces sit on the box's front face (its local +z, which points at the drivers)
-        m.compose(p.set(x - fx * 0.19, y + POLE_H + 1.15 - c * 0.55, z - fz * 0.19), q, one);
+        m.compose(p.set(x - fx * 0.22, y + POLE_H + 1.15 - c * 0.55, z - fz * 0.22), q, one); // 4 cm proud of the box
         this.lamps[c].setMatrixAt(k, m);
         this.lamps[c].setColorAt(k, DARK[c]);
       }

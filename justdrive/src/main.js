@@ -246,7 +246,7 @@ input.onKeyDown = (code) => {
   if (paused || ui.prefsOpen) return;
   if (state === 'results' && code === 'Enter') startRun(run.mode);
   if (state === 'menu') {
-    const mode = { Digit1: 'delivery', Digit2: 'getaway', Digit3: 'joyride' }[code];
+    const mode = { Digit1: 'getaway', Digit2: 'delivery', Digit3: 'joyride' }[code]; // top to bottom on the menu
     if (mode) startRun(mode);
   }
 };

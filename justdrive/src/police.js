@@ -43,8 +43,8 @@ function buildCop() {
   bar.position.set(0, top + 0.02, -0.2);
   v.group.add(bar);
   // a black band along each side
-  const band = new THREE.Mesh(new THREE.BoxGeometry(v.spec.W + 0.04, 0.32, v.spec.L * 0.5), new THREE.MeshLambertMaterial({ color: 0x1d2230 }));
-  band.position.set(0, 0.78, 0.1);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(v.spec.W + 0.12, 0.32, v.spec.L * 0.5), new THREE.MeshLambertMaterial({ color: 0x1d2230 }));
+  band.position.set(0, 0.66, 0.1); // its top stays below the body's top
   v.group.add(band);
   // each cop gets its own light materials so they can flash out of step
   red.material = lightRed.clone();

@@ -72,7 +72,7 @@ export const STYLES = {
     wing: null,
     extras: (add, m) => {
       // a cover over the load bed, and a light bar on the cab roof
-      add(new THREE.BoxGeometry(CAR_W - 0.16, 0.04, 1.5).translate(0, 1.14, -1.38), m.dark, false);
+      add(new THREE.BoxGeometry(CAR_W - 0.16, 0.06, 1.5).translate(0, 1.15, -1.38), m.dark, false);
       add(new THREE.BoxGeometry(1.1, 0.1, 0.16).translate(0, 1.66, -0.05), m.dark, false);
       for (const sx of [-0.36, 0, 0.36]) add(new THREE.BoxGeometry(0.22, 0.07, 0.03).translate(sx, 1.66, 0.04), headMat, false);
     },
@@ -89,7 +89,7 @@ export const STYLES = {
     wing: { y: 1.12, z: -2.02, w: CAR_W, strut: 0.24 },
     extras: (add, m) => {
       // side intakes behind the doors
-      for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.03, 0.22, 0.6).translate(sx * (CAR_W / 2 + 0.005), 0.55, -0.85), m.dark, false);
+      for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.05, 0.22, 0.6).translate(sx * (CAR_W / 2 + 0.015), 0.55, -0.85), m.dark, false);
     },
   },
   roadster: {
@@ -104,27 +104,58 @@ export const STYLES = {
     wing: null,
     extras: (add, m) => {
       // cockpit, two seats with headrests, roll hoops and the windscreen
-      add(new THREE.BoxGeometry(CAR_W - 0.34, 0.05, 1.5).translate(0, 0.83, -0.25), m.dark, false);
+      add(new THREE.BoxGeometry(CAR_W - 0.34, 0.06, 1.5).translate(0, 0.86, -0.25), m.dark, false);
       for (const sx of [-0.4, 0.4]) {
         add(new THREE.BoxGeometry(0.5, 0.42, 0.14).rotateX(-0.2).translate(sx, 1.02, -0.72), m.dark);
         add(new THREE.BoxGeometry(0.3, 0.2, 0.1).translate(sx, 1.32, -0.78), m.dark, false);
         add(new THREE.TorusGeometry(0.24, 0.035, 5, 10, Math.PI).translate(sx, 1.06, -0.95), m.rims);
       }
       add(new THREE.BoxGeometry(CAR_W - 0.12, 0.42, 0.04).rotateX(-0.55).translate(0, 1.0, 0.66), glassMat, false);
-      add(new THREE.BoxGeometry(CAR_W - 0.06, 0.05, 0.06).rotateX(-0.55).translate(0, 1.18, 0.55), m.dark, false);
+      add(new THREE.BoxGeometry(CAR_W - 0.06, 0.05, 0.12).rotateX(-0.55).translate(0, 1.18, 0.55), m.dark, false);
     },
   },
 };
 
-// The windows: windscreen, side windows and rear glass, just proud of the body
+// The windows: windscreen, side windows and rear glass. The windscreen and rear window stand
+// GLASS_LIFT off the body, clear of the racing stripes (STRIPE_LIFT) that run under them; along
+// the roof the glass tucks under the painted roof, where the stripes ride on top.
+const STRIPE_LIFT = 0.025, GLASS_LIFT = 0.05;
 function glassProfile(body, [ci, fi, bi, di]) {
-  const [cowl, rf, rb, deck] = [body[ci], body[fi], body[bi], body[di]];
-  const belt = cowl[1] + 0.02;
+  const out = inflate(body, GLASS_LIFT);
+  const [cowl, rf, rb, deck] = [out[ci], out[fi], out[bi], out[di]];
+  const [rf0, rb0] = [body[fi], body[bi]];
+  const belt = body[ci][1] + 0.02;
   return [
-    [cowl[0] + 0.04, cowl[1] + 0.015], [rf[0] + 0.03, rf[1] + 0.02], [rf[0] - 0.09, rf[1] - 0.01],
-    [rb[0] + 0.05, rb[1] - 0.03], [rb[0] - 0.01, rb[1] + 0.015], [deck[0] - 0.04, deck[1] + 0.01],
-    [deck[0] + 0.15, belt], [cowl[0] - 0.15, belt],
+    cowl, rf, [rf0[0] - 0.12, rf0[1] - 0.06],
+    [rb0[0] + 0.08, rb0[1] - 0.06], rb, deck,
+    [body[di][0] + 0.15, belt], [body[ci][0] - 0.15, belt],
   ];
+}
+
+// The same outline grown outward by d along every edge (corners mitred), for layers that sit
+// on the body (the racing stripes). Lifting a copy straight up isn't enough: on steep faces
+// (the nose, the tail) it would sit right on the paint and flicker through it.
+function inflate(points, d) {
+  let area = 0;
+  for (let i = 0; i < points.length; i++) {
+    const [z0, y0] = points[i], [z1, y1] = points[(i + 1) % points.length];
+    area += z0 * y1 - z1 * y0;
+  }
+  const out = Math.sign(area) || 1; // which side of each edge is outside
+  const n = points.length;
+  const normal = (a, b) => {
+    const dz = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dz, dy) || 1;
+    return [(dy / l) * out, (-dz / l) * out];
+  };
+  return points.map((p, i) => {
+    const n1 = normal(points[(i - 1 + n) % n], p), n2 = normal(p, points[(i + 1) % n]);
+    let mz = n1[0] + n2[0], my = n1[1] + n2[1];
+    const k = Math.max(0.3, (mz * n2[0] + my * n2[1]) / (Math.hypot(mz, my) || 1)); // mitre, capped at sharp corners
+    const l = Math.hypot(mz, my) || 1;
+    mz /= l;
+    my /= l;
+    return [p[0] + (mz * d) / k, p[1] + (my * d) / k];
+  });
 }
 
 function profileGeo(points, width, lift = 0) {
@@ -177,16 +208,18 @@ export function buildCar(styleName = DEFAULT_STYLE) {
       return m;
     };
     add(profileGeo(S.body, CAR_W), paint);
-    if (S.cabin) add(profileGeo(glassProfile(S.body, S.cabin), CAR_W + 0.02), glassMat, false);
-    for (const sx of [-0.18, 0.18]) add(profileGeo(S.body, 0.2, 0.012).translate(sx, 0, 0), stripe, false);
+    // (every layer on the body stands a few centimetres clear of it, so they never flicker)
+    if (S.cabin) add(profileGeo(glassProfile(S.body, S.cabin), CAR_W + 0.06), glassMat, false);
+    for (const sx of [-0.18, 0.18]) add(profileGeo(inflate(S.body, STRIPE_LIFT), 0.2).translate(sx, 0, 0), stripe, false);
 
     // front bumper hangs from its left end, so it can droop at the right when it's damaged
     const [byF, bzF, byR, bzR] = S.bumper;
     bumper = new THREE.Group();
-    bumper.position.set(-(CAR_W + 0.04) / 2, byF, bzF);
-    add(box(CAR_W + 0.04, 0.16, 0.12, (CAR_W + 0.04) / 2, 0, 0), dark, true, bumper);
+    const BW = CAR_W + 0.12; // bumpers stand 6 cm past the body sides
+    bumper.position.set(-BW / 2, byF, bzF);
+    add(box(BW, 0.16, 0.12, BW / 2, 0, 0), dark, true, bumper);
     tilt.add(bumper);
-    add(box(CAR_W + 0.04, 0.16, 0.12, 0, byR, bzR), dark, false);
+    add(box(BW, 0.16, 0.12, 0, byR, bzR), dark, false);
 
     // spoiler, on a pivot at its left end so it can work loose
     wing = null;
@@ -202,9 +235,10 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     const [hy, hz, ht] = S.head, [ty, tz, tt] = S.tail, [ey, ez] = S.exhaust;
     for (const sx of [-1, 1]) {
       // tilted to sit flush on the nose (rotate before placing, or it swings round the origin)
-      add(new THREE.BoxGeometry(0.42, 0.11, 0.05).rotateX(ht).translate(sx * 0.62, hy, hz), headMat, false);
-      add(new THREE.BoxGeometry(0.46, 0.12, 0.05).rotateX(tt).translate(sx * 0.62, ty, tz), tailMat, false);
-      add(box(0.1, 0.08, 0.3, sx * 0.4, ey, ez), dark, false); // exhausts
+      // (lights stand 3 cm proud of the body along their facing; exhausts sit under the bumper)
+      add(new THREE.BoxGeometry(0.42, 0.11, 0.05).translate(0, 0, 0.03).rotateX(ht).translate(sx * 0.62, hy, hz), headMat, false);
+      add(new THREE.BoxGeometry(0.46, 0.12, 0.05).translate(0, 0, -0.03).rotateX(tt).translate(sx * 0.62, ty, tz), tailMat, false);
+      add(box(0.1, 0.08, 0.3, sx * 0.4, Math.min(ey, byR - 0.13), ez), dark, false); // exhausts
     }
     S.extras?.(add, mats);
 
@@ -230,13 +264,15 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     // wheels: a pivot (steers) holding a spinner (rolls) holding tyre and rim
     wheelR = S.wheel.r;
     const tyreGeo = new THREE.CylinderGeometry(wheelR, wheelR, 0.28, 14).rotateZ(Math.PI / 2);
-    const rimGeo = new THREE.CylinderGeometry(wheelR * 0.62, wheelR * 0.62, 0.3, 10).rotateZ(Math.PI / 2);
-    const spokeGeo = new THREE.BoxGeometry(0.31, wheelR * 1.15, 0.07);
+    // tyre 0.28 wide; the rim 3 cm proud of each face, the spokes 3 cm proud of the rim and
+    // short enough to stay inside it, so no two faces sit close enough to flicker
+    const rimGeo = new THREE.CylinderGeometry(wheelR * 0.62, wheelR * 0.62, 0.34, 10).rotateZ(Math.PI / 2);
+    const spokeGeo = new THREE.BoxGeometry(0.4, wheelR * 1.0, 0.07);
     geos.push(tyreGeo, rimGeo, spokeGeo);
     wheels = [];
     for (const [sx, z, front] of [[-1, S.wheel.front, true], [1, S.wheel.front, true], [-1, S.wheel.rear, false], [1, S.wheel.rear, false]]) {
       const pivot = new THREE.Group();
-      pivot.position.set(sx * (CAR_W / 2 - 0.12), wheelR, z);
+      pivot.position.set(sx * (CAR_W / 2 - 0.06), wheelR, z); // the tyres stand 8 cm proud of the body sides
       const spinner = new THREE.Group();
       pivot.add(spinner);
       const tyre = new THREE.Mesh(tyreGeo, dark);
@@ -244,6 +280,7 @@ export function buildCar(styleName = DEFAULT_STYLE) {
       spinner.add(tyre, new THREE.Mesh(rimGeo, rims));
       for (let k = 0; k < 2; k++) {
         const sp = new THREE.Mesh(spokeGeo, rims);
+        if (k) sp.scale.x = 1.15; // the crossed spoke a touch wider, so their ends don't share a plane
         sp.rotation.x = (k * Math.PI) / 2;
         spinner.add(sp);
       }

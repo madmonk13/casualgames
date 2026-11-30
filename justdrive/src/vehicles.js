@@ -64,37 +64,38 @@ function partsFor(type) {
   if (s.cabin) {
     const [y0, y1] = s.lower;
     P.paint.push(box(W, y1 - y0, L, 0, (y0 + y1) / 2, 0));
-    P.dark.push(box(W + 0.04, 0.18, 0.14, 0, y0 + 0.08, L / 2), box(W + 0.04, 0.18, 0.14, 0, y0 + 0.08, -L / 2));
+    P.dark.push(box(W + 0.12, 0.18, 0.14, 0, y0 + 0.05, L / 2), box(W + 0.12, 0.18, 0.14, 0, y0 + 0.05, -L / 2));
     const c = s.cabin;
     const cw = W - c.inset * 2;
     P.glass.push(box(cw, c.y1 - y1, c.z1 - c.z0, 0, (y1 + c.y1) / 2, (c.z0 + c.z1) / 2));
-    P.paint.push(box(cw + 0.02, 0.07, c.z1 - c.z0 - 0.3, 0, c.y1 + 0.03, (c.z0 + c.z1) / 2 - 0.05));
+    // the roof sits on top of the glass (not hanging over its sides), 3 cm wider each side than the pillars
+    P.paint.push(box(cw + 0.12, 0.07, c.z1 - c.z0 - 0.3, 0, c.y1 + 0.035, (c.z0 + c.z1) / 2 - 0.05));
     // pillars either side of the side windows
-    for (const z of [c.z0 + 0.12, (c.z0 + c.z1) / 2, c.z1 - 0.12]) P.paint.push(box(cw + 0.03, c.y1 - y1, 0.1, 0, (y1 + c.y1) / 2, z));
+    for (const z of [c.z0 + 0.12, (c.z0 + c.z1) / 2, c.z1 - 0.12]) P.paint.push(box(cw + 0.06, c.y1 - y1 + 0.06, 0.1, 0, (y1 + c.y1) / 2, z));
     if (s.bed) {
       const bz0 = -L / 2, bz1 = c.z0;
       for (const sx of [-1, 1]) P.paint.push(box(0.08, 0.42, bz1 - bz0, sx * (W / 2 - 0.04), y1 + 0.21, (bz0 + bz1) / 2));
-      P.paint.push(box(W, 0.42, 0.08, 0, y1 + 0.21, bz0 + 0.04));
-      P.dark.push(box(W - 0.16, 0.02, bz1 - bz0 - 0.1, 0, y1 + 0.01, (bz0 + bz1) / 2));
+      P.paint.push(box(W - 0.16, 0.42, 0.08, 0, y1 + 0.21, bz0 + 0.04));
+      P.dark.push(box(W - 0.22, 0.05, bz1 - bz0 - 0.1, 0, y1 + 0.025, (bz0 + bz1) / 2));
     }
     tailY = y1 - 0.14;
     headY = y1 - 0.18;
   } else if (s.tall) {
     const t = s.tall;
     P.paint.push(box(W, t.y1 - t.y0, L, 0, (t.y0 + t.y1) / 2, 0));
-    P.glass.push(box(W + 0.03, t.band[1] - t.band[0], L - 0.5, 0, (t.band[0] + t.band[1]) / 2, -0.1));
-    P.glass.push(box(W - 0.3, t.band[1] - t.band[0] + 0.15, 0.04, 0, (t.band[0] + t.band[1]) / 2 + 0.05, L / 2 + 0.01));
-    P.dark.push(box(W + 0.04, 0.22, 0.14, 0, t.y0 + 0.1, L / 2), box(W + 0.04, 0.22, 0.14, 0, t.y0 + 0.1, -L / 2));
+    P.glass.push(box(W + 0.1, t.band[1] - t.band[0], L - 0.5, 0, (t.band[0] + t.band[1]) / 2, -0.1));
+    P.glass.push(box(W - 0.3, t.band[1] - t.band[0] + 0.15, 0.06, 0, (t.band[0] + t.band[1]) / 2 + 0.05, L / 2 + 0.02));
+    P.dark.push(box(W + 0.12, 0.22, 0.14, 0, t.y0 + 0.1, L / 2), box(W + 0.12, 0.22, 0.14, 0, t.y0 + 0.1, -L / 2));
     tailY = t.y0 + 0.55;
     headY = t.y0 + 0.4;
   } else {
     const c = s.cab, g = s.cargo;
     P.paint.push(box(W, c.y1 - c.y0, c.z1 - c.z0, 0, (c.y0 + c.y1) / 2, (c.z0 + c.z1) / 2));
-    P.glass.push(box(W + 0.03, c.band[1] - c.band[0], c.z1 - c.z0 - 0.6, 0, (c.band[0] + c.band[1]) / 2, (c.z0 + c.z1) / 2 - 0.1));
-    P.glass.push(box(W - 0.3, c.band[1] - c.band[0], 0.04, 0, (c.band[0] + c.band[1]) / 2, c.z1 + 0.01));
+    P.glass.push(box(W + 0.1, c.band[1] - c.band[0], c.z1 - c.z0 - 0.6, 0, (c.band[0] + c.band[1]) / 2, (c.z0 + c.z1) / 2 - 0.1));
+    P.glass.push(box(W - 0.3, c.band[1] - c.band[0], 0.06, 0, (c.band[0] + c.band[1]) / 2, c.z1 + 0.02));
     P.cargo.push(box(W + 0.04, g.y1 - g.y0, g.z1 - g.z0, 0, (g.y0 + g.y1) / 2, (g.z0 + g.z1) / 2));
-    P.dark.push(box(W - 0.3, 0.32, L, 0, 0.62, 0));
-    P.dark.push(box(W + 0.04, 0.24, 0.14, 0, c.y0 + 0.1, L / 2), box(W + 0.04, 0.24, 0.14, 0, 0.7, -L / 2));
+    P.dark.push(box(W - 0.3, 0.32, L - 0.2, 0, 0.62, 0));
+    P.dark.push(box(W + 0.12, 0.24, 0.14, 0, c.y0 + 0.1, L / 2), box(W + 0.12, 0.24, 0.14, 0, 0.7, -L / 2));
     tailY = 0.95;
     headY = c.y0 + 0.4;
   }
@@ -115,7 +116,7 @@ function partsFor(type) {
     for (const sx of [-1, 1]) {
       // the tyres stand proud of the body sides: flush faces flicker through each other at a distance
       P.dark.push(new THREE.CylinderGeometry(s.wheelR, s.wheelR, tw, 10).rotateZ(Math.PI / 2).translate(sx * (W / 2 - tw / 2 + 0.09), s.wheelR, z));
-      P.chrome.push(new THREE.CylinderGeometry(s.wheelR * 0.55, s.wheelR * 0.55, 0.02, 8).rotateZ(Math.PI / 2).translate(sx * (W / 2 + 0.1), s.wheelR, z));
+      P.chrome.push(new THREE.CylinderGeometry(s.wheelR * 0.55, s.wheelR * 0.55, 0.06, 8).rotateZ(Math.PI / 2).translate(sx * (W / 2 + 0.11), s.wheelR, z));
     }
   }
   const out = { glow, beam };

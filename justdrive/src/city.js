@@ -285,7 +285,7 @@ export class City {
         let alley = null;
         if (this.isPark(i, j, r)) {
           this.parks.add(`${i},${j}`);
-          grass.grid(cx - lot, cz - lot, cx + lot, cz + lot, 5, 5, CURB + 0.03, col.setHex(0x6fae55));
+          grass.grid(cx - lot, cz - lot, cx + lot, cz + lot, 5, 5, CURB + 0.07, col.setHex(0x6fae55)); // clear of the pavement under it, even on a slope
           this.plantPark(cx, cz, lot, trees, r);
         } else if (hash2(i, j, 77) < ALLEY_CHANCE) {
           // an alley straight through the middle, north-south or east-west, with buildings either side
@@ -293,7 +293,7 @@ export class City {
           const a = ALLEY_W / 2;
           const strip = alley === 'z' ? { x0: cx - a, z0: z0, x1: cx + a, z1: z1 } : { x0: x0, z0: cz - a, x1: x1, z1: cz + a };
           this.alleys.push(strip);
-          road.grid(strip.x0, strip.z0, strip.x1, strip.z1, alley === 'z' ? ALLEY_W : 4, alley === 'z' ? 4 : ALLEY_W, CURB + 0.04, asphalt);
+          road.grid(strip.x0, strip.z0, strip.x1, strip.z1, alley === 'z' ? ALLEY_W : 4, alley === 'z' ? 4 : ALLEY_W, CURB + 0.07, asphalt);
           if (alley === 'z') {
             this.buildBlock(cx, cz, cx - lot, cz - lot, cx - a - 1, cz + lot, { e: false }, false, walls, roofs, awnings, signs, r);
             this.buildBlock(cx, cz, cx + a + 1, cz - lot, cx + lot, cz + lot, { w: false }, false, walls, roofs, awnings, signs, r);

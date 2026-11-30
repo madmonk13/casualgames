@@ -78,12 +78,13 @@
     <div class="card menu-card">
       <h1>Just <span>Drive</span></h1>
       <p class="tag">One hilly city. Three ways to drive it.</p>
+      <!-- the modes stacked like a traffic light: red, amber, green -->
       <div class="modes">
-        <button id="btn-delivery" class="btn primary mode-btn">🥡 Delivery<small id="best-delivery">Best shift $0.00</small></button>
-        <button id="btn-getaway" class="btn primary mode-btn">🚨 Getaway<small id="best-getaway">Best 0 · longest 0:00</small></button>
-        <button id="btn-joyride" class="btn mode-btn">🚗 Joyride<small id="best-joyride">Free driving, no clock</small></button>
+        <button id="btn-getaway" class="btn mode-btn light-red">🚨 Getaway<small id="best-getaway">Best 0 · longest 0:00</small></button>
+        <button id="btn-delivery" class="btn mode-btn light-amber">🥡 Delivery<small id="best-delivery">Best shift $0.00</small></button>
+        <button id="btn-joyride" class="btn mode-btn light-green">🚗 Joyride<small id="best-joyride">Free driving, no clock</small></button>
       </div>
-      <p class="menu-note">Left thumb: gas and brake. Right thumb: steer.</p>
+      <p class="menu-note"><span class="hint-touch">Left thumb: gas and brake. Right thumb: steer.</span><span class="hint-keys">↑/↓ gas and brake · ←/→ steer · 1, 2, 3 pick a mode</span></p>
       <div class="menu-row">
         <button id="btn-prefs" class="btn">⚙️ Settings</button>
       </div>
