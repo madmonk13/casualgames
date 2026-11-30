@@ -269,6 +269,23 @@ html, body {
 }
 
 
+/* speed lines: faint streaks round the edges of the screen at speed (main.js sets the opacity) */
+#speed-lines {
+  position: fixed;
+  inset: -10%;
+  pointer-events: none;
+  opacity: 0;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 255, 255, 0) 0deg 5deg, rgba(255, 255, 255, 0.7) 5deg 5.35deg, rgba(255, 255, 255, 0) 5.35deg 9deg);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, transparent 42%, black 78%);
+  mask-image: radial-gradient(ellipse at 50% 50%, transparent 42%, black 78%);
+  animation: speed-lines 0.24s steps(3) infinite;
+}
+@keyframes speed-lines {
+  0% { transform: rotate(0deg) scale(1); }
+  33% { transform: rotate(1.7deg) scale(1.02); }
+  66% { transform: rotate(-1.2deg) scale(1.01); }
+}
+
 #zone-hint {
   position: fixed;
   left: 50%;

@@ -53,12 +53,14 @@ const TOURS = {
     { t: 'Busted', el: ['#meter-bust'], b: () => '<p>Stop or crawl with a cop right on you and this fills. Fill it and you\'re caught. Keep moving and it drains.</p>' },
     { t: 'Lose \'em', el: ['#meter-evade'], b: () => '<p>Once they\'ve spotted you, get out of every cop\'s sight (round a corner, behind a block) and this fills. Fill it to drop a star, for a big bonus.</p>' },
     { t: 'The map', el: ['#map'], b: () => '<p>Cops flash red and blue on the map. Listen too: the siren gets louder and sharper as they close in.</p>' },
+    { t: 'Roadblocks', el: [], b: () => '<p>From three stars, the police park across the street ahead of you. There\'s one tight gap to thread; or smash through (it hurts), or find a way round. Getting past one scores a bonus.</p>' },
     damage('and you\'re done'),
     PAUSE,
   ],
   joyride: [
     DRIVE,
-    { t: 'Joyride', el: ['.hud-row'], b: () => '<p>No clock, no orders, no police. Explore the city, and see how much air you can catch where the streets tip over the hills. Your best airtime is saved.</p>' },
+    { t: 'Joyride', el: ['.hud-row'], b: () => '<p>No clock, no orders, no police. Explore the city: there\'s a clock tower, a stadium and a TV mast on the highest hill.</p>' },
+    { t: 'Stunts', el: ['.hud-row'], b: () => '<p>Score points for <b>air</b> (where the streets tip over the hills), <b>drifts</b> (brake hard into a turn) and <b>near misses</b> (squeeze past traffic without touching it). Your best is saved.</p>' },
     damage('(here it just gets patched up)'),
     PAUSE,
   ],
@@ -210,7 +212,7 @@ export class UI {
     this.save = save;
     $('best-delivery').textContent = save.bestCash > 0 ? `Best shift ${money(save.bestCash)} · ${save.bestDrops} drop${save.bestDrops === 1 ? '' : 's'}` : 'Race takeout across town';
     $('best-getaway').textContent = save.bestScore > 0 ? `Best ${fmt(save.bestScore)} · longest ${clock(save.longest)}` : 'Shake off the police';
-    $('best-joyride').textContent = save.bestAir > 0 ? `Best air ${save.bestAir.toFixed(1)}s` : 'Free driving, no clock';
+    $('best-joyride').textContent = save.bestStunts > 0 ? `Best stunts ${fmt(save.bestStunts)} · air ${save.bestAir.toFixed(1)}s` : 'Jumps, drifts and near misses';
     this.show('menu');
     this.setMode('menu');
   }
@@ -364,7 +366,7 @@ export class UI {
     else if (run.mode === 'getaway') this.getawayHud(run, mph);
     else {
       this.stat(1, 'Time', clock(run.time));
-      this.stat(2, 'Best air', `${run.bestAir.toFixed(1)}s`);
+      this.big('Stunts', fmt(run.stunts));
       this.stat(3, 'Speed', mph);
     }
   }
@@ -471,6 +473,13 @@ export class UI {
       ctx.fillRect(tx(s + ROAD_W / 2), tz(HALF + ROAD_W / 2), ROAD_W * k, (2 * HALF + ROAD_W) * k);
       ctx.fillRect(tx(HALF + ROAD_W / 2), tz(s + ROAD_W / 2), (2 * HALF + ROAD_W) * k, ROAD_W * k);
     }
+    // the landmarks, as little icons
+    if (city?.landmarks) {
+      ctx.font = '22px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const l of city.landmarks) ctx.fillText({ clock: '🕰️', stadium: '🏟️', mast: '📡' }[l.kind], tx(l.x), tz(l.z));
+    }
     ctx.fillStyle = '#e8ecf2';
     for (const v of traffic.vehicles) {
       if (!v.path) continue;
@@ -555,6 +564,7 @@ export class UI {
       $('res-lost').textContent = String(r.lost);
       $('res-rams').textContent = String(r.rams);
       $('res-air').textContent = `${r.bestAir.toFixed(1)}s`;
+      $('res-blocks').textContent = String(r.blocks || 0);
       $('res-best').textContent = fmt(save.bestScore);
     }
     this.setMode('results');

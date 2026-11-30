@@ -35,7 +35,7 @@ const HIT_FREE = 2.5; // closing slower than this is a nudge, not a hit
 // where the impact is how fast you were closing on it (m/s) along the direction you hit it
 export const MAX_HEALTH = 100;
 const HIT_DAMAGE = 1.6;
-const HARDNESS = { building: 1.3, wall: 1.3, lamp: 0.9, tree: 0.7, cop: 1.1 };
+const HARDNESS = { building: 1.3, wall: 1.3, lamp: 0.9, tree: 0.7, cop: 1.1, barrier: 1.2, cone: 0.25 };
 const LAND_HURT = 10; // landing harder than this (m/s into the ground) dents the suspension...
 const LAND_DAMAGE = 2.5; // ...this much per m/s over
 const CONK_DECEL = 7; // engine dead, rolling to a stop
@@ -180,6 +180,7 @@ export class Car {
 
     // grip: a hard brake into a turn at speed breaks the back loose
     const sliding = this.braking && Math.abs(ctl.steer) > 0.4 && Math.abs(vf) > 9;
+    this.sliding = sliding; // (the game scores these as drifts)
     if (this.contact) vl *= Math.exp(-(sliding ? SLIDE_GRIP : GRIP) * dt);
     // gravity along the slope: downhill speeds you up, uphill slows you down
     if (this.contact) {

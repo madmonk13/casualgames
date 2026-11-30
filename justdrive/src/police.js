@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { buildVehicle } from './vehicles.js';
 import { Car } from './driving.js';
-import { BLOCKS, BLOCK, HALF, streetAt, nearestStreet, LANE_W, heightAt } from './city.js';
+import { BLOCKS, BLOCK, HALF, ROAD_W, streetAt, nearestStreet, LANE_W, heightAt } from './city.js';
 import { addLamp } from './nightlights.js';
 
 const SPAWN_MIN = 60, SPAWN_MAX = 130; // new cops turn up this far from you...
@@ -17,6 +17,12 @@ const WAYPOINT = 9; // close enough to an intersection to pick the next one
 const STUCK_TIME = 1.1; // crawling this long with the pedal down means it's wedged...
 const REVERSE_TIME = 1.0; // ...so it backs up for this long
 const MAX_COPS = 7;
+// Roadblocks: from ROADBLOCK_LEVEL stars, every so often three police cars park across the
+// street a couple of blocks ahead of you, with one tight gap. Thread it, crash through, or
+// find a way round (an alley). Getting past one scores a bonus.
+const ROADBLOCK_LEVEL = 3;
+const ROADBLOCK_EVERY = 18; // seconds between roadblocks...
+const ROADBLOCK_LIFE = 45; // ...and how long one stays put
 
 // cops on the road at each wanted level (1-5 stars), and how fast they drive against you
 export const COPS_AT = [0, 2, 3, 4, 6, MAX_COPS];
@@ -59,6 +65,15 @@ export class Police {
     this.cops = [];
     this.hits = []; // { cop, speed, x, z } bumps between you and a cop since the game last read them
     this.clock = 0;
+    this.block = null; // the current roadblock: { cars, x, z, fx, fz, age, passed }
+    this.blockWait = ROADBLOCK_EVERY;
+    this.passed = []; // roadblocks got past since the game last read them
+    this.blockCars = Array.from({ length: 3 }, () => {
+      const model = buildCop();
+      model.group.visible = false;
+      scene.add(model.group);
+      return { model, solid: { kind: 'cop', box: { x: 0, z: 0, hw: model.spec.W / 2, hl: model.spec.L / 2, rot: 0 } } };
+    });
     for (let n = 0; n < MAX_COPS; n++) {
       const model = buildCop();
       const cop = { model, body: new Car(), active: false, wp: null, stuck: 0, reverse: 0, seen: false, phase: Math.random() };
@@ -75,6 +90,76 @@ export class Police {
       c.model.group.visible = false;
     }
     this.hits.length = 0;
+    this.clearBlock();
+    this.blockWait = ROADBLOCK_EVERY;
+  }
+
+  // ---------- roadblocks ----------
+  clearBlock() {
+    if (!this.block) return;
+    for (const c of this.blockCars) {
+      c.model.group.visible = false;
+      const at = this.city.dynamic.indexOf(c.solid);
+      if (at >= 0) this.city.dynamic.splice(at, 1);
+    }
+    this.block = null;
+  }
+
+  // Set one up across the street you're on, two blocks ahead (if you're on a street at all)
+  placeBlock(player) {
+    const p = player.pos, fx = Math.sin(player.facing), fz = Math.cos(player.facing);
+    const alongX = Math.abs(fx) > Math.abs(fz);
+    const across = alongX ? p.z : p.x, street = streetAt(nearestStreet(across));
+    if (Math.abs(across - street) > ROAD_W / 2) return false; // not on a street
+    const dir = Math.sign(alongX ? fx : fz) || 1;
+    const along = alongX ? p.x : p.z;
+    // the middle of the block of street two intersections on
+    const n = Math.round((along + HALF) / BLOCK) + dir * 2;
+    const mid = streetAt(Math.max(0, Math.min(BLOCKS, n))) - (dir * BLOCK) / 2;
+    if (Math.abs(mid) > HALF || (mid - along) * dir < 50) return false;
+    const x = alongX ? mid : street, z = alongX ? street : mid;
+    this.block = { x, z, fx: alongX ? dir : 0, fz: alongX ? 0 : dir, age: 0, passed: false };
+    // three cars across the road, angled a little, with one tight gap (about 2.2 m, a car's width
+    // and a bit) to thread through, on a random side
+    const side = Math.random() < 0.5 ? 1 : -1;
+    const offs = [-5.8, -1.2, 5.8].map((o) => o * side);
+    this.blockCars.forEach((c, k) => {
+      const off = offs[k], ang = (k % 2 ? 0.35 : -0.35);
+      const cx = alongX ? x : x + off, cz = alongX ? z + off : z;
+      const yaw = (alongX ? 0 : Math.PI / 2) + ang;
+      const g = c.model.group;
+      g.position.set(cx, heightAt(cx, cz), cz);
+      g.rotation.set(0, yaw, 0);
+      g.visible = true;
+      Object.assign(c.solid.box, { x: cx, z: cz, rot: yaw });
+      this.city.dynamic.push(c.solid);
+    });
+    return true;
+  }
+
+  updateBlock(dt, level, player) {
+    if (this.block) {
+      const b = this.block, p = player.pos;
+      b.age += dt;
+      const ahead = (p.x - b.x) * b.fx + (p.z - b.z) * b.fz, side = Math.abs((p.x - b.x) * b.fz - (p.z - b.z) * b.fx);
+      if (!b.passed && ahead > 4 && side < ROAD_W) {
+        b.passed = true;
+        this.passed.push(b);
+      }
+      // flash the lights
+      for (const c of this.blockCars) {
+        const t = (this.clock * 3) % 1;
+        c.model.red.material.emissive.copy(t < 0.5 ? FLASH_RED : DARK);
+        c.model.blue.material.emissive.copy(t >= 0.5 ? FLASH_BLUE : DARK);
+      }
+      if (b.age > ROADBLOCK_LIFE || ahead > 80 || Math.hypot(p.x - b.x, p.z - b.z) > 260) this.clearBlock();
+      return;
+    }
+    if (level < ROADBLOCK_LEVEL) return;
+    this.blockWait -= dt;
+    if (this.blockWait <= 0 && player.speed > 8) {
+      this.blockWait = this.placeBlock(player) ? ROADBLOCK_EVERY : 1;
+    }
   }
 
   get active() {

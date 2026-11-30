@@ -10,6 +10,8 @@ import { setNight } from './nightlights.js';
 import { Car, CAR_HW, CAR_HL, MAX_HEALTH, boxOverlap } from './driving.js';
 import { Traffic } from './traffic.js';
 import { Signals } from './signals.js';
+import { Construction } from './construction.js';
+import { Skids } from './skids.js';
 import { Deliveries } from './deliveries.js';
 import { Police } from './police.js';
 import { Input } from './input.js';
@@ -39,6 +41,13 @@ const POINTS = 10; // per second per star
 const EVADE_BONUS = 250; // per star you had when you lost them
 const LIE_LOW = 10; // after shaking off a one-star chase, the next one starts this much later
 const BUSTED_TIME = 2.2; // seconds to watch them close in before the results
+const ROADBLOCK_BONUS = 150; // per star, for getting past a roadblock
+// Joyride stunts: points per second in the air, per second of drift, and per near miss
+const AIR_POINTS = 100, DRIFT_POINTS = 80, NEAR_MISS_POINTS = 50;
+const DRIFT_SLIP = 3.5; // sliding this fast sideways (m/s) at speed, or braking into a slide, is a drift...
+const DRIFT_MIN = 0.4; // ...and one this long scores
+const NEAR_GAP = 1.0; // squeezing past traffic with less room than this (m) is a near miss
+const NEAR_SPEED = 8; // (at least this much faster than it)
 
 // ---------- renderer & scene ----------
 const canvas = document.getElementById('game');
@@ -66,9 +75,14 @@ const SUN_DIST = 120;
 const clouds = new Clouds(scene);
 const env = new Environment(scene, { hemi, sun, clouds });
 const smoke = new Smoke(scene);
+const skids = new Skids(scene);
 const city = new City(scene, CITY_SEED);
 const signals = new Signals(scene, city);
+const works = new Construction(scene, city, START);
+// no delivery address inside the roadworks
+city.spots = city.spots.filter((s) => !works.inside(s.x, s.z));
 const traffic = new Traffic(scene, city, signals);
+traffic.works = works;
 const deliveries = new Deliveries(scene, city);
 const police = new Police(scene, city);
 const sfx = new Sfx();
@@ -135,6 +149,7 @@ function parkAtStart() {
 
 function startRun(mode) {
   parkAtStart();
+  skids.clear();
   car.reset();
   traffic.reset(body.pos.x, body.pos.z);
   police.reset();
@@ -145,6 +160,7 @@ function startRun(mode) {
     // Delivery
     cash: 0, fares: 0, tips: 0, drops: 0, onTime: 0, food: 0,
     // Getaway (the first cops turn up a few seconds in)
+    stunts: 0, blocks: 0,
     score: 0, heat: 0, level: 1, topLevel: 1, bust: 0, evade: 0, hidden: 0, seen: false, chasers: 0, spotted: false, lost: 0, rams: 0, calm: 3,
   };
   countdown = 0;
@@ -173,9 +189,14 @@ function endRun(how = {}) {
   deliveries.hide();
   input.release();
   save.plays += 1;
+  police.reset(); // (clears any roadblock)
   if (run.mode === 'joyride') {
     // nothing to score: straight back to the menu
     save.bestAir = Math.max(save.bestAir, run.bestAir);
+    if (run.stunts > save.bestStunts) {
+      save.bestStunts = run.stunts;
+      ui.toast(`New stunt best: ${run.stunts}!`);
+    }
     writeSave(save);
     state = 'menu';
     parkAtStart();
@@ -284,7 +305,11 @@ function updateRun(dt) {
 
   if (run.mode === 'delivery') updateDelivery(dt);
   else if (run.mode === 'getaway') updateGetaway(dt);
-  else run.time += dt;
+  else {
+    run.time += dt;
+    handleDrift(dt);
+    handleNearMisses();
+  }
   if (state === 'run') ui.updateHud(run, body, deliveries);
 }
 
@@ -329,6 +354,15 @@ function onDeliveryEvent(e) {
 function updateGetaway(dt) {
   run.calm = Math.max(0, run.calm - dt);
   police.update(dt, run.level, body, traffic, run.calm <= 0);
+  police.updateBlock(dt, run.level, body);
+  for (const b of police.passed) {
+    const bonus = ROADBLOCK_BONUS * run.level;
+    run.score += bonus;
+    run.blocks = (run.blocks || 0) + 1;
+    sfx.chime();
+    ui.toast(`Through the roadblock! +${bonus}`);
+  }
+  police.passed.length = 0;
   bumpCops();
   run.chasers = police.active.length;
   run.seen = police.anySeeing();
@@ -472,8 +506,9 @@ function handleHits() {
   for (const hit of body.hits) {
     if (hit.kind === 'traffic') {
       sfx.crash(hit.speed * 1.5);
+      if (hit.vehicle) hit.vehicle.touched = true; // no near miss for a car you hit
     } else {
-      sfx.thud(hit.kind === 'tree' ? 'hay' : hit.kind === 'lamp' ? 'barrel' : 'barrier');
+      sfx.thud(hit.kind === 'tree' ? 'hay' : hit.kind === 'lamp' || hit.kind === 'cone' ? 'barrel' : 'barrier');
       if (hit.speed > 8) sfx.crash(hit.speed * 1.5);
     }
     if (hit.speed > 5) smoke.sparks({ x: hit.x, y: body.pos.y + 0.5, z: hit.z, side: 0 }, body.vel);
@@ -505,18 +540,69 @@ function handleHits() {
 function handleAir(dt) {
   if (body.airborne) airClock += dt;
   else if (airClock > 0) {
-    if (airClock > 0.5) {
-      ui.toast(`Airtime ${airClock.toFixed(1)}s!`);
-      sfx.chime();
+    // (Joyride scores even a short hop; elsewhere only a real jump gets a callout)
+    if (airClock > (run.mode === 'joyride' ? 0.3 : 0.5)) {
       run.bestAir = Math.max(run.bestAir, airClock);
+      if (run.mode === 'joyride') stunt(`Air ${airClock.toFixed(1)}s`, Math.round(airClock * AIR_POINTS));
+      else ui.toast(`Airtime ${airClock.toFixed(1)}s!`);
+      sfx.chime();
     }
     airClock = 0;
   }
   if (body.landing > 0) {
     sfx.landing(body.landing * 2);
     shake = Math.max(shake, Math.min(0.6, body.landing * 0.05));
+    camKick = Math.max(camKick, Math.min(0.9, body.landing * 0.07)); // the camera dips with the landing
     deliveries.bump(body.landing * 0.6);
     body.landing = 0;
+  }
+}
+
+// ---------- Joyride stunts ----------
+function stunt(what, points) {
+  run.stunts += points;
+  ui.toast(`${what} +${points}`);
+}
+
+// drifts: sliding sideways at speed; scored when the slide ends
+let driftClock = 0, driftCalm = 0;
+function handleDrift(dt) {
+  if (body.contact && body.speed > 8 && (body.sliding || body.slip - (body.braking ? 2.6 : 0) > DRIFT_SLIP) && !body.crashed) {
+    driftClock += dt;
+    driftCalm = 0;
+  } else if (driftClock > 0) {
+    driftCalm += dt;
+    if (driftCalm > 0.25) {
+      if (driftClock > DRIFT_MIN) {
+        stunt(`Drift ${driftClock.toFixed(1)}s`, Math.round(driftClock * DRIFT_POINTS));
+        sfx.chime();
+      }
+      driftClock = 0;
+    }
+  }
+}
+
+// near misses: how close you came to each car you passed; scored once you're clear of it,
+// as long as you didn't touch it
+function handleNearMisses() {
+  const p = body.pos;
+  for (const v of traffic.vehicles) {
+    if (!v.path) continue;
+    const dx = p.x - v.x, dz = p.z - v.z, d = Math.hypot(dx, dz);
+    if (d < 10) {
+      const c = Math.cos(v.yaw), s = Math.sin(v.yaw);
+      // the gap between your car and its box, roughly
+      const gap = Math.max(Math.abs(dx * c - dz * s) - v.spec.W / 2, Math.abs(dx * s + dz * c) - v.spec.L / 2) - CAR_HW;
+      const rel = Math.hypot(body.vel.x - v.vx, body.vel.z - v.vz);
+      if (rel > NEAR_SPEED) v.nearGap = Math.min(v.nearGap ?? Infinity, gap);
+    } else if (d > 14 && v.nearGap !== undefined) {
+      if (v.nearGap < NEAR_GAP && !v.touched) {
+        stunt('Near miss', NEAR_MISS_POINTS);
+        sfx.horn(v.type === 'bus' || v.type === 'boxtruck');
+      }
+      v.nearGap = undefined;
+      v.touched = false;
+    }
   }
 }
 
@@ -561,6 +647,8 @@ const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 let camYaw = 0;
 let prefsShift = 0;
+let camKick = 0; // metres the chase camera dips after a hard landing, easing back
+let camLean = 0; // radians it rolls into a turn
 
 function updateCamera(dt, snap = false) {
   const p = view.pos;
@@ -593,7 +681,8 @@ function updateCamera(dt, snap = false) {
     }
     // never under a hill either
     camTarget.y = Math.max(camTarget.y, city.groundAt(camTarget.x, camTarget.z) + 1.6);
-    lookTarget.set(p.x + fx * 7, p.y + 1.1, p.z + fz * 7);
+    camTarget.y -= camKick;
+    lookTarget.set(p.x + fx * 7, p.y + 1.1 - camKick * 0.5, p.z + fz * 7);
   }
 
   if (snap) {
@@ -605,6 +694,11 @@ function updateCamera(dt, snap = false) {
   }
   camera.position.copy(camPos);
   camera.lookAt(camLook);
+  camKick *= Math.exp(-dt * 5);
+  // lean a little into turns, more the faster you're going
+  const lean = state === 'run' ? steerSmooth * 0.045 * Math.min(1, body.speed / 22) : 0;
+  camLean += (lean - camLean) * Math.min(1, dt * 4);
+  camera.rotateZ(camLean);
   if (shake > 0) {
     shake = Math.max(0, shake - dt * 1.4);
     const a = shake * shake;
@@ -667,6 +761,8 @@ function frameGap(idle) {
 }
 
 const player = { x: 0, z: 0, hw: CAR_HW, hl: CAR_HL, rot: 0, vx: 0, vz: 0 };
+const speedLines = document.getElementById('speed-lines');
+let speedLinesShown = 0;
 
 let last = performance.now();
 function frame(now) {
@@ -692,8 +788,19 @@ function frame(now) {
   player.rot = body.facing;
   traffic.update(dt, player);
   signals.update(traffic.clock);
+  city.update(time);
+  works.update(time);
   smoke.emit(body, dt);
   smoke.update(dt);
+  // tyre marks while sliding or braking hard
+  const skidding = state !== 'menu' && body.contact && body.speed > 4 && (body.slip > 3 || (body.braking && body.forwardSpeed > 8));
+  skids.update(body, city, skidding);
+  // speed lines at the edges of the screen above about 50 mph
+  const lines = state === 'run' ? Math.max(0, Math.min(1, (body.speed - 22) / 10)) : 0;
+  if (Math.abs(lines - speedLinesShown) > 0.02) {
+    speedLinesShown = lines;
+    speedLines.style.opacity = (lines * 0.5).toFixed(2);
+  }
   const playing = state === 'run' || state === 'ending';
   const chase = playing && run.mode === 'getaway';
   sfx.update({
@@ -720,4 +827,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, traffic, signals, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer };
+window.__justdrive = { input, body, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer };

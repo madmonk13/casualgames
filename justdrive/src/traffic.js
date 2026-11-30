@@ -41,7 +41,7 @@ function pickType() {
 const inGrid = (i, j) => i >= 0 && j >= 0 && i <= BLOCKS && j <= BLOCKS;
 
 // The lane down a block: from node (i, j) heading dir d, lane k (0 inner, 1 kerb)
-function lanePath(i, j, d, k) {
+export function lanePath(i, j, d, k) {
   const [fx, fz] = DIRS[d];
   const rx = -fz, rz = fx; // right-hand side: traffic keeps right
   const ax = streetAt(i), az = streetAt(j), bx = streetAt(i + fx), bz = streetAt(j + fz);
@@ -54,12 +54,14 @@ function lanePath(i, j, d, k) {
 // turn: 0 straight, 1 right, -1 left
 const turnDir = (d, turn) => (d + (turn === 1 ? 1 : turn === -1 ? 3 : 0)) % 4; // DIRS turns right as the index rises
 const laneFor = (k, turn) => (turn === 1 ? 1 : turn === -1 ? 0 : k);
+export const laneKey = (lane) => `${lane.i},${lane.j},${lane.d},${lane.k}`;
 
 // The curve through intersection (ni, nj) from the end of one lane to the start of the next
 const turnCache = new Map();
-function turnPath(from, turn) {
-  const d2 = turnDir(from.d, turn), k2 = laneFor(from.k, turn);
-  const key = `${from.ni},${from.nj},${from.d},${from.k},${turn}`;
+// (k2: the lane to come out in; by default the one the turn naturally leads to)
+function turnPath(from, turn, k2 = laneFor(from.k, turn)) {
+  const d2 = turnDir(from.d, turn);
+  const key = `${from.ni},${from.nj},${from.d},${from.k},${turn},${k2}`;
   let t = turnCache.get(key);
   if (t) return t;
   const out = lanePath(from.ni, from.nj, d2, k2);
@@ -127,6 +129,7 @@ export class Traffic {
     this.scene = scene;
     this.city = city;
     this.signals = signals; // the traffic lights (signals.js), if there are any
+    this.works = null; // the roadworks (construction.js): closed lanes to keep out of
     this.vehicles = [];
     this.nodes = new Map(); // "i,j" -> vehicles in that intersection
     this.honks = []; // vehicles that honked since the game last read them
@@ -161,6 +164,7 @@ export class Traffic {
       const [fx, fz] = DIRS[d];
       if (!inGrid(i + fx, j + fz)) continue;
       const lane = lanePath(i, j, d, Math.random() < 0.5 ? 0 : 1);
+      if (this.works?.isClosed(lane)) continue;
       const s = Math.random() * lane.len;
       sample(lane, s, tmp);
       const dist = Math.hypot(tmp.x - px, tmp.z - pz);
@@ -249,6 +253,7 @@ export class Traffic {
       gap = Math.min(gap, along - myHalf - hl);
     };
     const myYaw = Math.atan2(fx, fz);
+    for (const s of this.city?.dynamic ?? []) check(s.box.x, s.box.z, 2.2, 2.2);
     for (const o of this.vehicles) {
       if (o === v || !o.path) continue;
       // squeezing through a jammed intersection: ignore the cars crossing our path, but never
@@ -318,7 +323,11 @@ export class Traffic {
     while (v.s >= v.path.len) {
       v.s -= v.path.len;
       if (v.path.kind === 'lane') {
-        const t = turnPath(v.path, v.turn);
+        // come out in the other lane if roadworks have this one closed
+        let k2 = laneFor(v.path.k, v.turn);
+        const d2 = turnDir(v.path.d, v.turn);
+        if (this.works?.isClosed(lanePath(v.path.ni, v.path.nj, d2, k2))) k2 = 1 - k2;
+        const t = turnPath(v.path, v.turn, k2);
         v.wait = 0;
         v.path = t;
         this.nodeList(t.ni, t.nj).push(v);

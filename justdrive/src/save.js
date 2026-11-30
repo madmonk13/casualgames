@@ -19,6 +19,7 @@ export function defaultSave() {
     bestScore: 0, // Getaway: best score
     longest: 0, // Getaway: longest time free, in seconds
     bestAir: 0, // Joyride: longest jump, in seconds
+    bestStunts: 0, // Joyride: most stunt points in one ride
     plays: 0,
     intros: { delivery: true, getaway: true, joyride: true }, // show each mode's intro tips when it starts
     style: DEFAULT_STYLE, // preference: the car's body style

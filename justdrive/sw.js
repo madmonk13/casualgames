@@ -3,11 +3,11 @@
 // falling back to the cached copy. Three.js and the font come from CDNs and are
 // cache-first, since those URLs never change.
 
-const CACHE = 'just-drive-v8';
+const CACHE = 'just-drive-v11';
 const SHELL = [
   './', 'index.html', 'style.css', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
-  'src/main.js', 'src/city.js', 'src/driving.js', 'src/traffic.js', 'src/signals.js', 'src/deliveries.js', 'src/police.js', 'src/vehicles.js', 'src/car.js',
+  'src/main.js', 'src/city.js', 'src/driving.js', 'src/traffic.js', 'src/signals.js', 'src/construction.js', 'src/skids.js', 'src/deliveries.js', 'src/police.js', 'src/vehicles.js', 'src/car.js',
   'src/ui.js', 'src/scenery.js', 'src/save.js', 'src/rng.js', 'src/input.js', 'src/audio.js',
   'src/environment.js', 'src/nightlights.js',
 ];

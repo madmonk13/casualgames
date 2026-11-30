@@ -10,8 +10,9 @@ import { mulberry32, hash2 } from './rng.js';
 import { addLamp } from './nightlights.js';
 
 export const BLOCKS = 8; // blocks across the drivable city (roads = BLOCKS + 1 each way)
-export const BLOCK = 64; // metres between street centre lines
-export const ROAD_W = 14; // kerb to kerb: two 3.5 m lanes each way
+export const BLOCK = 80; // metres between street centre lines
+export const ROAD_W = 17; // kerb to kerb: two 3.5 m lanes each way, plus a 1.5 m bike lane or shoulder each side
+export const SHOULDER = (ROAD_W - 4 * 3.5) / 2;
 export const LANE_W = 3.5;
 export const SIDEWALK = 3;
 export const CURB = 0.15; // sidewalks and blocks sit this high
@@ -21,6 +22,12 @@ const LOT_INSET = 1; // gap between neighbouring buildings (half of it on each s
 const EDGE_DEPTH = 36; // how deep the wall of buildings round the edge of town is
 const ALLEY_W = 7; // an alley cut through the middle of a block
 const ALLEY_CHANCE = 0.17; // share of (non-park) blocks that have one
+// each district (3×3 blocks) has its own shade of asphalt
+const ASPHALT = [0x55585f, 0x5c5955, 0x4f545c, 0x5a5d5e, 0x52565a];
+const districtAsphalt = (i, j) => ASPHALT[Math.floor(hash2(Math.floor(i / 3), Math.floor(j / 3), 61) * ASPHALT.length)];
+const bikeStreet = (i, ns) => hash2(ns ? i : 99, ns ? 99 : i, ns ? 41 : 42) < 0.3; // green bike lanes either side
+// the landmarks: a clock tower downtown by the start, a stadium out east, a TV mast on the highest hill
+const CLOCK_BLOCK = [3, 3], STADIUM_BLOCK = [6, 1];
 const CELL = 16; // spatial hash cell for collision lookups
 
 // x (or z) of street i, 0..BLOCKS
@@ -34,13 +41,15 @@ export const nearestStreet = (x) => Math.max(0, Math.min(BLOCKS, Math.round((x +
 // kerb to kerb. Where the grade changes at an intersection there's a sharp crest, and taken fast
 // that throws you into the air. The blocks between the streets slope to meet all four sides.
 // Node heights come from a few broad rises plus a little jitter, so neighbouring blocks differ.
+// (laid out for 64 m blocks; HILL_SCALE stretches them to the city's real size)
+const HILL_SCALE = BLOCK / 64;
 const HILLS = [
   { x: 120, z: -110, r: 105, h: 26 },
   { x: -150, z: 140, r: 95, h: 21 },
   { x: -70, z: -180, r: 70, h: 11 },
   { x: 190, z: 175, r: 80, h: 14 },
-];
-const JITTER = 2.5; // metres of random rise or fall at each intersection
+].map((b) => ({ ...b, x: b.x * HILL_SCALE, z: b.z * HILL_SCALE, r: b.r * HILL_SCALE }));
+const JITTER = 3.2; // metres of random rise or fall at each intersection
 const NODE_H = [];
 for (let i = 0; i <= BLOCKS; i++) {
   NODE_H.push([]);
@@ -195,6 +204,17 @@ class Builder {
     }
   }
 
+  // a strip of quads across [a0, a1] with a vertex at every cut along its length (axis 'x': cuts
+  // are x values; 'z': z values), lifted lift above the ground
+  strip(cuts, a0, a1, axis, lift, color) {
+    for (let k = 0; k < cuts.length - 1; k++) {
+      const [u0, u1] = [cuts[k], cuts[k + 1]];
+      if (u1 - u0 < 1e-6) continue;
+      if (axis === 'x') this.grid(u0, a0, u1, a1, Infinity, Infinity, lift, color);
+      else this.grid(a0, u0, a1, u1, Infinity, Infinity, lift, color);
+    }
+  }
+
   // the kerb face along a block edge, from just under the road up to the sidewalk, facing (nx, nz)
   skirt(xa, za, xb, zb, nx, nz, step, color) {
     // order the ends so the quads face outward (left to right as seen from outside)
@@ -227,6 +247,7 @@ export class City {
     this.group = new THREE.Group();
     scene.add(this.group);
     this.solids = []; // { x0, z0, x1, z1, kind, h } boxes the car can't drive through
+    this.dynamic = []; // { box, kind } temporary ones (roadblocks), checked as well
     this.grid = new Map(); // cell key -> solids overlapping it
     this.spots = []; // delivery addresses: { x, z, dir: [dx, dz] along the kerb, normal: [nx, nz] toward the building, name, restaurant }
     this.parks = new Set(); // "i,j" of park blocks
@@ -242,11 +263,14 @@ export class City {
     });
     const walls = WALL_TINTS.map(() => new Builder());
     const roofs = new Builder();
+    const clutter = new Builder(); // rooftop AC units and the like
+    this.clutter = clutter;
     const awnings = new Builder();
     const ground = new Builder();
     const road = new Builder();
     const marks = new Builder();
     const grass = new Builder();
+    const lm = new Builder(); // the landmarks, in vertex colours
     const signs = [];
     const trees = [];
     const lamps = [];
@@ -264,28 +288,47 @@ export class City {
       for (let j = 0; j <= BLOCKS; j++) {
         const z = streetAt(j);
         road.grid(s - ROAD_W / 2, z - ROAD_W / 2, s + ROAD_W / 2, z + ROAD_W / 2, ROAD_W, ROAD_W, 0, asphalt);
-        if (j < BLOCKS) road.grid(s - ROAD_W / 2, z + ROAD_W / 2, s + ROAD_W / 2, streetAt(j + 1) - ROAD_W / 2, ROAD_W, 4, 0, asphalt);
+        // (each block of street is one straight ramp, level across: a single flat piece does it)
+        if (j < BLOCKS) road.grid(s - ROAD_W / 2, z + ROAD_W / 2, s + ROAD_W / 2, streetAt(j + 1) - ROAD_W / 2, ROAD_W, Infinity, 0, col.setHex(districtAsphalt(i, j)));
       }
       for (let b = 0; b < BLOCKS; b++) {
-        road.grid(streetAt(b) + ROAD_W / 2, s - ROAD_W / 2, streetAt(b + 1) - ROAD_W / 2, s + ROAD_W / 2, 4, LANE_W, 0, asphalt);
+        road.grid(streetAt(b) + ROAD_W / 2, s - ROAD_W / 2, streetAt(b + 1) - ROAD_W / 2, s + ROAD_W / 2, Infinity, ROAD_W, 0, col.setHex(districtAsphalt(b, i)));
       }
     }
     const pavement = new THREE.Color(0xc4c2bc);
+    // the TV mast goes on whichever ordinary block sits highest
+    this.landmarkBlocks = new Map([[CLOCK_BLOCK.join(','), 'clock'], [STADIUM_BLOCK.join(','), 'stadium']]);
+    let mast = null, mastH = -Infinity;
+    for (let i = 0; i < BLOCKS; i++) {
+      for (let j = 0; j < BLOCKS; j++) {
+        if (this.landmarkBlocks.has(`${i},${j}`)) continue;
+        const hh = heightAt(streetAt(i) + BLOCK / 2, streetAt(j) + BLOCK / 2);
+        if (hh > mastH) [mast, mastH] = [`${i},${j}`, hh];
+      }
+    }
+    this.landmarkBlocks.set(mast, 'mast');
+    this.landmarks = []; // { kind, x, z } for the minimap
+    this.tanks = []; // rooftop water tanks: { x, z, y }
     for (let i = 0; i < BLOCKS; i++) {
       for (let j = 0; j < BLOCKS; j++) {
         const cx = streetAt(i) + BLOCK / 2, cz = streetAt(j) + BLOCK / 2;
         const h = BLOCK / 2 - ROAD_W / 2;
         const x0 = cx - h, x1 = cx + h, z0 = cz - h, z1 = cz + h;
-        ground.grid(x0, z0, x1, z1, 6, 6, CURB, pavement);
-        ground.skirt(x0, z1, x1, z1, 0, 1, 6, pavement);
-        ground.skirt(x0, z0, x1, z0, 0, -1, 6, pavement);
-        ground.skirt(x1, z0, x1, z1, 1, 0, 6, pavement);
-        ground.skirt(x0, z0, x0, z1, -1, 0, 6, pavement);
+        // a block's top only twists gently (bilinear between its four corners): a 3×3 grid is plenty
+        ground.grid(x0, z0, x1, z1, (x1 - x0) / 3, (z1 - z0) / 3, CURB, pavement);
+        // (a block's edges run straight between its corners, so one piece per kerb)
+        ground.skirt(x0, z1, x1, z1, 0, 1, Infinity, pavement);
+        ground.skirt(x0, z0, x1, z0, 0, -1, Infinity, pavement);
+        ground.skirt(x1, z0, x1, z1, 1, 0, Infinity, pavement);
+        ground.skirt(x0, z0, x0, z1, -1, 0, Infinity, pavement);
         const lot = h - SIDEWALK;
         let alley = null;
-        if (this.isPark(i, j, r)) {
+        const landmark = this.landmarkBlocks.get(`${i},${j}`);
+        if (landmark) {
+          this.buildLandmark(landmark, cx, cz, lot, lm, grass, trees, col);
+        } else if (this.isPark(i, j, r)) {
           this.parks.add(`${i},${j}`);
-          grass.grid(cx - lot, cz - lot, cx + lot, cz + lot, 5, 5, CURB + 0.07, col.setHex(0x6fae55)); // clear of the pavement under it, even on a slope
+          grass.grid(cx - lot, cz - lot, cx + lot, cz + lot, (2 * lot) / 3, (2 * lot) / 3, CURB + 0.07, col.setHex(0x6fae55)); // clear of the pavement under it, even on a slope
           this.plantPark(cx, cz, lot, trees, r);
         } else if (hash2(i, j, 77) < ALLEY_CHANCE) {
           // an alley straight through the middle, north-south or east-west, with buildings either side
@@ -293,7 +336,7 @@ export class City {
           const a = ALLEY_W / 2;
           const strip = alley === 'z' ? { x0: cx - a, z0: z0, x1: cx + a, z1: z1 } : { x0: x0, z0: cz - a, x1: x1, z1: cz + a };
           this.alleys.push(strip);
-          road.grid(strip.x0, strip.z0, strip.x1, strip.z1, alley === 'z' ? ALLEY_W : 4, alley === 'z' ? 4 : ALLEY_W, CURB + 0.07, asphalt);
+          road.grid(strip.x0, strip.z0, strip.x1, strip.z1, alley === 'z' ? ALLEY_W : (strip.x1 - strip.x0) / 3, alley === 'z' ? (strip.z1 - strip.z0) / 3 : ALLEY_W, CURB + 0.07, asphalt);
           if (alley === 'z') {
             this.buildBlock(cx, cz, cx - lot, cz - lot, cx - a - 1, cz + lot, { e: false }, false, walls, roofs, awnings, signs, r);
             this.buildBlock(cx, cz, cx + a + 1, cz - lot, cx + lot, cz + lot, { w: false }, false, walls, roofs, awnings, signs, r);
@@ -310,10 +353,13 @@ export class City {
     // the edge of town: a sidewalk round the outside of the outer streets, then an unbroken
     // wall of tall buildings, so it's plain there's nowhere further to go
     const edge = HALF + ROAD_W / 2, wall = LIMIT + EDGE_DEPTH;
-    ground.grid(-wall, edge, wall, wall, 6, 6, CURB, pavement); // north
-    ground.grid(-wall, -wall, wall, -edge, 6, 6, CURB, pavement); // south
-    ground.grid(edge, -edge, wall, edge, 6, 6, CURB, pavement); // east (+x)
-    ground.grid(-wall, -edge, -edge, edge, 6, 6, CURB, pavement); // west
+    const cuts = [];
+    for (let i = 0; i <= BLOCKS; i++) cuts.push(streetAt(i) - ROAD_W / 2, streetAt(i) + ROAD_W / 2);
+    const xs = [-wall, ...cuts, wall], inner = [-edge, ...cuts.filter((c) => c > -edge && c < edge), edge];
+    ground.strip(xs, edge, wall, 'x', CURB, pavement); // north
+    ground.strip(xs, -wall, -edge, 'x', CURB, pavement); // south
+    ground.strip(inner, edge, wall, 'z', CURB, pavement); // east (+x)
+    ground.strip(inner, -wall, -edge, 'z', CURB, pavement); // west
     ground.skirt(-edge, edge, edge, edge, 0, -1, 6, pavement);
     ground.skirt(-edge, -edge, edge, -edge, 0, 1, 6, pavement);
     ground.skirt(edge, -edge, edge, edge, -1, 0, 6, pavement);
@@ -330,15 +376,19 @@ export class City {
     };
     walls.forEach((b, k) => add(b, this.wallMats[k]));
     add(roofs, new THREE.MeshLambertMaterial({ color: 0x6d727a }));
+    add(clutter, new THREE.MeshLambertMaterial({ color: 0x9aa0a8, flatShading: true }));
     add(awnings, new THREE.MeshLambertMaterial({ vertexColors: true }));
     add(ground, new THREE.MeshLambertMaterial({ vertexColors: true }), { shadow: false, receive: true });
     add(road, new THREE.MeshLambertMaterial({ vertexColors: true }), { shadow: false, receive: true });
     add(grass, new THREE.MeshLambertMaterial({ vertexColors: true }), { shadow: false, receive: true });
     const markMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     add(marks, markMat, { shadow: false, receive: true });
+    add(lm, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
     this.buildSigns(signs);
     this.buildTrees(trees);
     this.buildLamps(lamps);
+    this.buildTanks();
+    this.buildLandmarkExtras();
   }
 
   // An unbroken row of tall buildings round the outside of the drivable city, shoulder to
@@ -361,11 +411,158 @@ export class City {
         const base = Math.min(...corners) - 0.8, top = Math.max(...corners) + CURB + height;
         walls[Math.floor(r() * walls.length)].box(x0, base, z0, x1, top, z1, { wallUV: true, top: false });
         roofs.flat(x0, z0, x1, z1, top);
-        roofs.box(x0 - 0.2, top, z0 - 0.2, x1 + 0.2, top + 0.6, z1 + 0.2);
+        roofs.box(x0, top, z0, x1, top + 0.6, z1); // (shoulder to shoulder, so no overhang into the next one)
         this.addSolid(x0, z0, x1, z1, 'building', height);
         t += w;
       }
     }
+  }
+
+  // ---------- landmarks ----------
+  buildLandmark(kind, cx, cz, lot, lm, grass, trees, col) {
+    const g = (x, z) => heightAt(x, z) + CURB;
+    const low = Math.min(g(cx - lot, cz - lot), g(cx + lot, cz - lot), g(cx - lot, cz + lot), g(cx + lot, cz + lot)) - 1;
+    const C = (hex) => col.setHex(hex).clone();
+    if (kind === 'clock') {
+      // a plaza with a brick clock tower in the middle and a tree at each corner
+      const y = g(cx, cz);
+      lm.box(cx - 5, low, cz - 5, cx + 5, y + 6, cz + 5, { color: C(0xb8a88a) }); // stone base
+      lm.box(cx - 3.5, y + 6, cz - 3.5, cx + 3.5, y + 36, cz + 3.5, { color: C(0xa0522d) }); // brick shaft
+      lm.box(cx - 4.2, y + 36, cz - 4.2, cx + 4.2, y + 44, cz + 4.2, { color: C(0xe8e0cc) }); // clock stage
+      // a copper pyramid roof
+      const t = y + 44, k = 4.6, peak = [cx, t + 10, cz], copper = C(0x4f8f7a);
+      for (const [a, b, n] of [[[cx - k, t, cz + k], [cx + k, t, cz + k], [0, 0.4, 1]], [[cx + k, t, cz + k], [cx + k, t, cz - k], [1, 0.4, 0]],
+        [[cx + k, t, cz - k], [cx - k, t, cz - k], [0, 0.4, -1]], [[cx - k, t, cz - k], [cx - k, t, cz + k], [-1, 0.4, 0]]]) {
+        lm.quad(a, b, peak, peak, n, undefined, copper);
+      }
+      lm.box(cx - k, t, cz - k, cx + k, t + 0.05, cz + k, { color: copper }); // the eaves, sitting on (not in) the clock stage
+      this.clockFaces = { x: cx, z: cz, y: y + 40, half: 4.2 };
+      this.addSolid(cx - 5, cz - 5, cx + 5, cz + 5, 'building', 50);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const tx = cx + dx * (lot - 4), tz = cz + dz * (lot - 4);
+        trees.push({ x: tx, z: tz, s: 1.3 });
+        this.addSolid(tx - 0.35, tz - 0.35, tx + 0.35, tz + 0.35, 'tree', 3);
+      }
+    } else if (kind === 'stadium') {
+      // a round stadium filling the block; the walls are built as extras (cylinders)
+      this.stadium = { x: cx, z: cz, low, r: lot - 1, h: 18 };
+      this.addSolid(cx - lot + 1, cz - lot + 1, cx + lot - 1, cz + lot - 1, 'building', 18);
+    } else if (kind === 'mast') {
+      // a hilltop park with a red-and-white TV mast and its equipment hut
+      grass.grid(cx - lot, cz - lot, cx + lot, cz + lot, (2 * lot) / 3, (2 * lot) / 3, CURB + 0.07, col.setHex(0x6fae55));
+      const y = g(cx, cz);
+      lm.box(cx + 4, low, cz - 3, cx + 10, y + 3.5, cz + 3, { color: C(0xb9bec6) }); // hut
+      const sections = 10, sh = 7;
+      for (let k = 0; k < sections; k++) {
+        const w0 = 1.6 - (k / sections) * 1.1;
+        lm.box(cx - w0, k ? y + k * sh : low, cz - w0, cx + w0, y + (k + 1) * sh, cz + w0, { color: C(k % 2 ? 0xf2f2ee : 0xd8332a) });
+      }
+      this.mastTop = { x: cx, z: cz, y: y + sections * sh };
+      this.addSolid(cx - 1.6, cz - 1.6, cx + 1.6, cz + 1.6, 'building', 70);
+      this.addSolid(cx + 4, cz - 3, cx + 10, cz + 3, 'building', 4);
+    }
+    this.landmarks.push({ kind, x: cx, z: cz });
+  }
+
+  // the parts of the landmarks that aren't boxes: the clock faces, the stadium bowl and its
+  // floodlights, the mast's beacon
+  buildLandmarkExtras() {
+    if (this.clockFaces) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const x = c.getContext('2d');
+      x.fillStyle = '#f7f3e6';
+      x.beginPath();
+      x.arc(64, 64, 60, 0, Math.PI * 2);
+      x.fill();
+      x.lineWidth = 6;
+      x.strokeStyle = '#2b2622';
+      x.stroke();
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        x.lineWidth = k % 3 ? 3 : 6;
+        x.beginPath();
+        x.moveTo(64 + Math.sin(a) * 44, 64 - Math.cos(a) * 44);
+        x.lineTo(64 + Math.sin(a) * 54, 64 - Math.cos(a) * 54);
+        x.stroke();
+      }
+      x.lineCap = 'round';
+      for (const [a, len, w] of [[(10 / 12) * Math.PI * 2, 28, 7], [(2 / 12) * Math.PI * 2, 42, 5]]) {
+        x.lineWidth = w;
+        x.beginPath();
+        x.moveTo(64, 64);
+        x.lineTo(64 + Math.sin(a) * len, 64 - Math.cos(a) * len);
+        x.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.MeshLambertMaterial({ map: tex, transparent: true, emissive: 0x000000, emissiveMap: tex });
+      addLamp(mat, 0xfff2cc); // the faces glow after dark
+      const f = this.clockFaces, b = new Builder(), s = 3.2;
+      // four faces, each 6 cm proud of the clock stage
+      for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+        const px = f.x + nx * (f.half + 0.06), pz = f.z + nz * (f.half + 0.06), rx = nz, rz = -nx;
+        b.quad([px - rx * s, f.y - s, pz - rz * s], [px + rx * s, f.y - s, pz + rz * s], [px + rx * s, f.y + s, pz + rz * s], [px - rx * s, f.y + s, pz - rz * s], [nx, 0, nz]);
+      }
+      this.group.add(new THREE.Mesh(b.geometry(), mat));
+    }
+    if (this.stadium) {
+      const S = this.stadium;
+      const wall = new THREE.CylinderGeometry(S.r, S.r + 0.6, S.h, 36, 1, true).translate(S.x, S.low + S.h / 2, S.z);
+      const band = new THREE.CylinderGeometry(S.r + 0.12, S.r + 0.14, 2.2, 36, 1, true).translate(S.x, S.low + S.h - 3, S.z); // 12 cm proud of the wall
+      const rim = new THREE.CylinderGeometry(S.r + 0.3, S.r + 0.3, 0.6, 36, 1, true).translate(S.x, S.low + S.h + 0.3, S.z);
+      const bowl = new THREE.CylinderGeometry(S.r, S.r * 0.62, 10, 36, 1, true).translate(S.x, S.low + S.h - 5, S.z);
+      const field = new THREE.CircleGeometry(S.r * 0.62, 36).rotateX(-Math.PI / 2).translate(S.x, S.low + S.h - 9.9, S.z);
+      const parts = [
+        [wall, 0xd9dde4, THREE.FrontSide], [band, 0x2f6fbf, THREE.FrontSide], [rim, 0xb8bec6, THREE.DoubleSide],
+        [bowl, 0x8f949e, THREE.BackSide], [field, 0x5fae4a, THREE.FrontSide],
+      ];
+      for (const [geo, color, side] of parts) {
+        const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color, side }));
+        m.castShadow = geo === wall;
+        this.group.add(m);
+      }
+      // four floodlight towers round the rim
+      const lightMat = new THREE.MeshLambertMaterial({ color: 0xfff6d8, emissive: 0x222018 });
+      addLamp(lightMat, 0xfff0c0);
+      for (let k = 0; k < 4; k++) {
+        const a = Math.PI / 4 + (k * Math.PI) / 2, px = S.x + Math.cos(a) * (S.r + 2.5), pz = S.z + Math.sin(a) * (S.r + 2.5);
+        const pole = new THREE.Mesh(new THREE.BoxGeometry(0.6, 32, 0.6).translate(px, S.low + 16, pz), new THREE.MeshLambertMaterial({ color: 0x8f949e }));
+        const head = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.6, 0.6).translate(0, 0, 0), lightMat);
+        head.position.set(px, S.low + 32.5, pz);
+        head.lookAt(S.x, S.low + 20, S.z);
+        pole.castShadow = true;
+        this.group.add(pole, head);
+      }
+    }
+    if (this.mastTop) {
+      // the beacon on top blinks red, night and day
+      this.beacon = new THREE.Mesh(new THREE.SphereGeometry(0.7, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff2a1e }));
+      this.beacon.position.set(this.mastTop.x, this.mastTop.y + 0.9, this.mastTop.z);
+      this.group.add(this.beacon);
+    }
+  }
+
+  buildTanks() {
+    if (!this.tanks.length) return;
+    const n = this.tanks.length;
+    const parts = [
+      [new THREE.BoxGeometry(2.0, 1.3, 2.0).translate(0, 0.65, 0), 0x3b3f46], // the stand
+      [new THREE.CylinderGeometry(1.2, 1.2, 2.4, 12).translate(0, 1.3 + 1.2, 0), 0x8a6a4a], // the tank
+      [new THREE.ConeGeometry(1.35, 0.9, 12).translate(0, 1.3 + 2.4 + 0.45, 0), 0x6d727a], // its lid
+    ];
+    const m = new THREE.Matrix4();
+    for (const [geo, color] of parts) {
+      const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }), n);
+      this.tanks.forEach((t, k) => im.setMatrixAt(k, m.makeTranslation(t.x, t.y, t.z)));
+      im.castShadow = true;
+      this.group.add(im);
+    }
+  }
+
+  // blink the mast's beacon (clock: seconds)
+  update(clock) {
+    if (this.beacon) this.beacon.visible = clock % 1.6 < 0.5;
   }
 
   isPark(i, j, r) {
@@ -398,6 +595,8 @@ export class City {
         for (const s of list) if (!out.includes(s)) out.push(s);
       }
     }
+    // and anything temporary (the police's roadblocks) that's close
+    for (const s of this.dynamic) if (Math.abs(s.box.x - x) < reach + 4 && Math.abs(s.box.z - z) < reach + 4) out.push(s);
     return out;
   }
 
@@ -460,6 +659,16 @@ export class City {
         roofs.flat(bx0, bz0, bx1, bz1, top);
         // a parapet round the roof
         if (height > 14) roofs.box(bx0 - 0.2, top, bz0 - 0.2, bx1 + 0.2, top + 0.6, bz1 + 0.2);
+        // rooftop clutter: a few AC units, and now and then a water tank on legs
+        const roofY = height > 14 ? top + 0.6 : top;
+        if (height > 10 && bx1 - bx0 > 7 && bz1 - bz0 > 7) {
+          const units = Math.floor(r() * 4);
+          for (let k = 0; k < units; k++) {
+            const ax = bx0 + 1.5 + r() * (bx1 - bx0 - 4.6), az = bz0 + 1.5 + r() * (bz1 - bz0 - 4.2);
+            this.clutter.box(ax, roofY, az, ax + 1.6, roofY + 1.0 + r() * 0.4, az + 1.2);
+          }
+          if (r() < 0.3) this.tanks.push({ x: (bx0 + bx1) / 2 + (r() - 0.5) * 2, z: (bz0 + bz1) / 2 + (r() - 0.5) * 2, y: roofY });
+        }
         this.addSolid(bx0, bz0, bx1, bz1, 'building', height);
         if (outer) continue;
         // its street-facing sides; the address goes on one of them
@@ -483,13 +692,13 @@ export class City {
     let sx, sz, dir;
     if (f.nx) {
       const street = streetAt(nearestStreet(f.nx > 0 ? bx1 + 6 : bx0 - 6));
-      sx = street - f.nx * (ROAD_W / 2 - LANE_W / 2);
+      sx = street - f.nx * LANE_W * 1.5; // the kerb lane
       sz = mz;
       dir = [0, 1];
     } else {
       const street = streetAt(nearestStreet(f.nz > 0 ? bz1 + 6 : bz0 - 6));
       sx = mx;
-      sz = street - f.nz * (ROAD_W / 2 - LANE_W / 2);
+      sz = street - f.nz * LANE_W * 1.5;
       dir = [1, 0];
     }
     // keep spots out of intersections
@@ -544,11 +753,11 @@ export class City {
   // Lane lines: double yellow down the middle, dashed white between lanes, stop lines and zebra
   // crossings at each intersection, all as flat quads just above the road.
   paintStreets(m) {
-    const white = new THREE.Color(0xf2f2ee), yellow = new THREE.Color(0xf2c230);
+    const white = new THREE.Color(0xf2f2ee), yellow = new THREE.Color(0xf2c230), green = new THREE.Color(0x3f9a5a);
     const lift = 0.04;
-    // a painted rectangle on the road, cut into pieces no longer than 3 m so it hugs the hills
+    // a painted rectangle on the road (one piece: each block of street is a straight ramp)
     const paint = (x0, z0, x1, z1, c) => {
-      const n = Math.max(1, Math.ceil(Math.max(x1 - x0, z1 - z0) / 3));
+      const n = 1;
       const alongX = x1 - x0 > z1 - z0;
       for (let k = 0; k < n; k++) {
         const ax = alongX ? x0 + ((x1 - x0) * k) / n : x0, bx = alongX ? x0 + ((x1 - x0) * (k + 1)) / n : x1;
@@ -566,6 +775,23 @@ export class City {
           const rect = (u0, v0, u1, v1, c) => (vertical ? paint(s + u0, v0, s + u1, v1, c) : paint(v0, s + u0, v1, s + u1, c));
           rect(-0.3, a0 + 3, -0.12, a1 - 3, yellow);
           rect(0.12, a0 + 3, 0.3, a1 - 3, yellow);
+          // a solid white edge line between the traffic lanes and the shoulder (or bike lane)
+          const edgeIn = 2 * LANE_W, edgeOut = edgeIn + 0.15;
+          rect(-edgeOut, a0 + 3.6, -edgeIn, a1 - 3.6, white);
+          rect(edgeIn, a0 + 3.6, edgeOut, a1 - 3.6, white);
+          if (bikeStreet(i, vertical)) {
+            // green bike lanes in the shoulders (clear of the edge lines, stop lines and crossings)
+            rect(-ROAD_W / 2 + 0.2, a0 + 3.6, -edgeOut - 0.1, a1 - 3.6, green);
+            rect(edgeOut + 0.1, a0 + 3.6, ROAD_W / 2 - 0.2, a1 - 3.6, green);
+          } else if (hash2(i * 17 + b, vertical ? 1 : 2, 43) < 0.2) {
+            // a bus stop: a yellow box in the shoulder, mid-block
+            const mid = (a0 + a1) / 2, u0 = edgeOut + 0.15, u1 = ROAD_W / 2 - 0.15;
+            rect(u0, mid - 6, u1, mid - 5.85, yellow);
+            rect(u0, mid + 5.85, u1, mid + 6, yellow);
+            rect(u0, mid - 5.85, u0 + 0.15, mid + 5.85, yellow);
+            rect(u1 - 0.15, mid - 5.85, u1, mid + 5.85, yellow);
+            for (let d = mid - 4.5; d < mid + 5; d += 1.5) rect(u0 + 0.3, d, u1 - 0.3, d + 0.15, yellow);
+          }
           for (const lane of [-LANE_W, LANE_W]) {
             for (let d = a0 + 4; d < a1 - 5; d += 6) rect(lane - 0.08, d, lane + 0.08, d + 3, white);
           }
