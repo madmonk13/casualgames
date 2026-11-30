@@ -360,7 +360,7 @@ body.lefty #row{flex-direction:row-reverse;}
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.19 · Updated Nov 28, 2026</div>
+  <div id="ver">Version 0.9.20 · Updated Nov 29, 2026</div>
 </div>
 <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tourTitle">
   <svg aria-hidden="true"><defs><mask id="tourMask"><rect width="100%" height="100%" fill="#fff"/><g id="tourHoles"></g></mask></defs>
@@ -1674,6 +1674,7 @@ function ballLook(bt,tex){   // glow, plasma veins, or plain
   ballMat.emissive.set(pl||bt.glow?0xffffff:0x000000); ballMat.emissiveMap=pl?ballLook.plasma:bt.glow?tex:null; ballMat.emissiveIntensity=pl?1.2:bt.glow||1; ballMat.userData.pulse=pl; ballMat.needsUpdate=true; }
 // ~330 dimples spread evenly (Fibonacci sphere), baked into a bump map in the sphere's UV layout
 let _dimples=null;
+const DIMPLE=0.003;                                   // dimple depth: they show on the ball close up (putting, the chase camera, replays)
 function dimpleTex(){
   if(_dimples) return _dimples;
   const N=330, P=[]; for(let i=0;i<N;i++){ const y=1-2*(i+0.5)/N, r=Math.sqrt(1-y*y), a=i*2.39996323; P.push([Math.cos(a)*r,y,Math.sin(a)*r]); }
@@ -1821,7 +1822,7 @@ function initScene(){
 }
 function buildBall(){
   const bt=ballType(settings.ball), tex=toTex(ballCanvas(settings.ball));
-  ballMat=mat({map:tex,bumpMap:dimpleTex(),bumpScale:0.0004,roughness:0.32,clearcoat:0.9,clearcoatRoughness:0.12,emissive:bt.glow?0xffffff:0x000000,emissiveMap:bt.glow?tex:null,emissiveIntensity:bt.glow||1},true); ballLook(bt,tex);
+  ballMat=mat({map:tex,bumpMap:dimpleTex(),bumpScale:DIMPLE,roughness:0.32,clearcoat:0.9,clearcoatRoughness:0.12,emissive:bt.glow?0xffffff:0x000000,emissiveMap:bt.glow?tex:null,emissiveIntensity:bt.glow||1},true); ballLook(bt,tex);
   ballMesh=new THREE.Mesh(new THREE.SphereGeometry(BALL_R,PERF?20:36,PERF?14:24),ballMat); ballMesh.castShadow=!PERF; scene.add(ballMesh);
   const rim=new THREE.Mesh(ballMesh.geometry,new THREE.MeshBasicMaterial({color:0x0c1a0a,side:THREE.BackSide,transparent:true,opacity:0.6,depthWrite:false})); rim.scale.setScalar(1.13); ballMesh.add(rim);
   const c=mkCanvas(64,64), g=c.getContext('2d'), rg=g.createRadialGradient(32,32,2,32,32,32); rg.addColorStop(0,'rgba(0,0,0,.5)'); rg.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=rg; g.fillRect(0,0,64,64);
@@ -1870,7 +1871,7 @@ function pixelLook(on){
   if(!ballMesh) return; const U=ballMesh.userData; if(!U.sphere){ U.sphere=ballMesh.geometry; U.rim=ballMesh.children[0]; }
   if(U.px===on) return; U.px=on;
   ballMesh.geometry=on?voxelBallGeo():U.sphere; if(U.rim) U.rim.geometry=ballMesh.geometry;
-  if(ballMat){ ballMat.bumpScale=on?0:0.0004; for(const t of [ballMat.map,ballMat.emissiveMap]) if(t){ t.magFilter=on?THREE.NearestFilter:THREE.LinearFilter; t.needsUpdate=true; } }
+  if(ballMat){ ballMat.bumpScale=on?0:DIMPLE; for(const t of [ballMat.map,ballMat.emissiveMap]) if(t){ t.magFilter=on?THREE.NearestFilter:THREE.LinearFilter; t.needsUpdate=true; } }
   if(M.pano){ if(on&&!M.panoPx){ M.panoPx=toTex(panoramaCanvas(true)); M.panoPx.wrapS=THREE.RepeatWrapping; M.panoPx.magFilter=THREE.NearestFilter; } M.pano.material.map=on?M.panoPx:M.panoTex; M.pano.material.needsUpdate=true; } }
 // ── Cyber: the whole picture redrawn as glowing green code. Each screen cell shows a glyph lit by how bright the scene is
 // there (glyphs flick over now and then), sharp outlines trace every edge and surface boundary so the hole stays readable,
@@ -2133,7 +2134,6 @@ function buildSea(){ const S=H._sea;
   const ring=new THREE.Mesh(new THREE.RingGeometry(1900,9000,48,1),M.sea); ring.rotation.x=-Math.PI/2; ring.position.set(S.tx,seaY()-0.05,S.tz); holeGroup.add(ring); }
 function seaNoiseTex(){ const S=128, t=toTex(shade(S,S,(x,y,o)=>{ const n=NZ.fbm(x/S*5+11,y/S*5+3,4,5,5); o[0]=o[1]=o[2]=clamp(n*255,0,255); },false).color,{srgb:false});   // soft, tileable fbm (data, not colour)
   t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(1,1); return t; }
-function sfxWaves(){ if(!audioOK()) return; const t=_ac.currentTime; burst(t,3.4,0.06,'lowpass',380,0.6,1300,1.3); burst(t+1.2,2.2,0.035,'bandpass',2400,0.5,900,0.9); }
 // City Park: blocks of buildings along both sides past the street, a second, taller row behind, and a skyline further out.
 // All the walls are one mesh (window texture, a tint per building, windows that light at night) and the roofs another
 let CITY=[];
@@ -2217,24 +2217,42 @@ function buildGreenAids(){
     if(on(x0,z0)&&on(x1,z1)) pts.push(x0,hAt(x0,z0)+0.012,z0,x1,hAt(x1,z1)+0.012,z1); }
   const gg=new THREE.BufferGeometry(); gg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
   greenGrid=new THREE.LineSegments(gg,new THREE.LineBasicMaterial({color:settings.tod===3?0x9fd8ff:0x0b3a9e,transparent:true,opacity:settings.tod===3?0.8:0.7,depthWrite:false,toneMapped:false,fog:false})); greenGrid.visible=false; holeGroup.add(greenGrid);
-  // slope dots start from the grid's crossings (every 2nd line, wider apart on a big green) and run downhill for a set
-  // time before starting again from the same crossing; alternate crossings (a checkerboard) run half a cycle apart
-  const cap=PERF?140:360; let nodes=[]; for(let s2=sp*2;;s2+=sp){ nodes=[]; for(let i=0,x=cx-R;x<=cx+R;x+=s2,i++) for(let j=0,z=cz-R;z<=cz+R;z+=s2,j++) if(ellR(G,x,z)<0.97) nodes.push([x,z,((i+j)%2)*0.5]); if(nodes.length<=cap) break; }
-  const N=nodes.length, fp=new Float32Array(N*3), life=new Float32Array(N);
-  const fg=new THREE.BufferGeometry(); fg.setAttribute('position',new THREE.BufferAttribute(fp,3));
-  flowDots=new THREE.Points(fg,new THREE.PointsMaterial({map:dotTex(),color:0x6fe0ff,size:7,sizeAttenuation:false,transparent:true,alphaTest:0.2,depthWrite:false,toneMapped:false})); flowDots.visible=false; flowDots.frustumCulled=false; flowDots.userData={life,nodes}; holeGroup.add(flowDots);
-  for(let i=0;i<N;i++){ const [x,z,ph]=nodes[i]; life[i]=FLOW_LIFE*(1-ph); const [gx,gz]=grad(x,z), t=FLOW_LIFE*ph; fp.set([x-gx*FLOW_V*t,0,z-gz*FLOW_V*t],i*3); }
+  // slope dots, drifting downhill like a wind map: each runs for several seconds (5–15 m across the green), fading in
+  // and out, then starts again wherever the green is emptiest, so they keep an even spread instead of bunching in the low lines
+  const N=PERF?160:Math.round(clamp(G.rx*G.rz*0.9,150,340)), fp=new Float32Array(N*3), fade=new Float32Array(N), age=new Float32Array(N), life=new Float32Array(N), anc=new Float32Array(N*3);
+  const fg=new THREE.BufferGeometry(); fg.setAttribute('position',new THREE.BufferAttribute(fp,3)); fg.setAttribute('aFade',new THREE.BufferAttribute(fade,1));
+  const fm=new THREE.PointsMaterial({map:dotTex(),color:0x6fe0ff,size:7,sizeAttenuation:false,transparent:true,alphaTest:0.02,depthWrite:false,toneMapped:false});
+  fm.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aFade; varying float vFade;').replace('#include <begin_vertex>','#include <begin_vertex>\nvFade=aFade;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFade;').replace('#include <alphatest_fragment>','diffuseColor.a*=vFade;\n#include <alphatest_fragment>'); };
+  flowDots=new THREE.Points(fg,fm); flowDots.visible=false; flowDots.frustumCulled=false; flowDots.userData={age,life,anc,cell:new Map()}; holeGroup.add(flowDots);
+  for(let i=0;i<N;i++){ const [x,z]=flowSpawn(G,flowDots.userData,fp,i,N); fp.set([x,hAt(x,z)+0.02,z],i*3); age[i]=Math.random()*3; life[i]=age[i]+flowRnd(0.5,5); anc.set([x,z,0],i*3); }   // (staggered, so they don't all fade together)
 }
-const FLOW_LIFE=1.2, FLOW_V=26;   // each run: 1.2 s at a pace that grows with the slope (short enough to stay near its crossing)
+// pace: faster on steeper slopes, never slower than a readable crawl
+const FLOW_V=60, FLOW_MIN=1.6, FLOW_MAX=4, FLOW_FLAT=0.002, FLOW_CELL=1.4;
+const flowRnd=(a,b)=>a+Math.random()*(b-a);
+// a new start: the emptiest of a few random spots on the green (counted on a coarse grid of the other dots)
+function flowSpawn(G,U,fp,self,n){ const cell=U.cell; cell.clear(); for(let k=0;k<n;k++){ if(k===self) continue; const key=Math.floor(fp[k*3]/FLOW_CELL)+','+Math.floor(fp[k*3+2]/FLOW_CELL); cell.set(key,(cell.get(key)||0)+1); }
+  let best=null, bestN=1e9; for(let t=0;t<6;t++){ const a=Math.random()*Math.PI*2, r=Math.sqrt(Math.random())*0.94, x=G.c[0]+Math.cos(a)*G.rx*r, z=G.c[1]+Math.sin(a)*G.rz*r;
+    if(ellR(G,x,z)>0.95) continue; let c=0; const cx=Math.floor(x/FLOW_CELL), cz=Math.floor(z/FLOW_CELL); for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++) c+=cell.get((cx+dx)+','+(cz+dz))||0;
+    if(c<bestN){ bestN=c; best=[x,z]; } }
+  return best||[G.c[0],G.c[1]]; }
 function stepGreenAids(dt){
   const G0=H.green, near=phase==='aim'&&(toPin()-Math.max(G0.rx,G0.rz))*YD<=40;   /* chips and pitches: read the green from here too */
   const show=near||clubIdx===PUTTER&&(phase==='aim'||phase==='flight')&&(ball.lie==='green'||ball.lie==='fringe');
   greenGrid.visible=show; flowDots.visible=show; if(!show) return;
-  const G=H.green, p=flowDots.geometry.attributes.position, {life,nodes}=flowDots.userData;
-  for(let i=0;i<p.count;i++){ let x=p.getX(i), z=p.getZ(i);
-    if(life[i]<=0||ellR(G,x,z)>1.05){ x=nodes[i][0]; z=nodes[i][1]; life[i]=FLOW_LIFE; }
-    const [gx,gz]=grad(x,z); x-=gx*FLOW_V*dt; z-=gz*FLOW_V*dt; life[i]-=dt; p.setXYZ(i,x,hAt(x,z)+0.02,z); }
-  p.needsUpdate=true;
+  const G=H.green, p=flowDots.geometry.attributes.position, f=flowDots.geometry.attributes.aFade, U=flowDots.userData, {age,life,anc}=U, n=p.count, crowd=new Map();
+  for(let i=0;i<n;i++){ const key=Math.floor(p.getX(i)/FLOW_CELL)+','+Math.floor(p.getZ(i)/FLOW_CELL); crowd.set(key,(crowd.get(key)||0)+1); }
+  for(let i=0;i<n;i++){ let x=p.getX(i), z=p.getZ(i); const [gx,gz]=grad(x,z), g=Math.hypot(gx,gz);
+    if(g>=FLOW_FLAT){ const v=clamp(FLOW_V*g,FLOW_MIN,FLOW_MAX)*dt; x-=gx/g*v; z-=gz/g*v; }
+    age[i]+=dt; anc[i*3+2]+=dt; const left=life[i]-age[i];
+    if(left>0.45){ const key=Math.floor(x/FLOW_CELL)+','+Math.floor(z/FLOW_CELL);           // bunching up (in a low line or a dip), or settled: fade out now
+      if(crowd.get(key)>3&&Math.random()<dt*3){ life[i]=age[i]+0.45; crowd.set(key,crowd.get(key)-1); }
+      if(anc[i*3+2]>=1){ if(Math.hypot(x-anc[i*3],z-anc[i*3+1])<0.4) life[i]=age[i]+0.45; anc[i*3]=x; anc[i*3+1]=z; anc[i*3+2]=0; } }
+    const r=ellR(G,x,z);
+    if(age[i]>=life[i]||r>1.04){ [x,z]=flowSpawn(G,U,p.array,i,n); age[i]=0; life[i]=flowRnd(3.5,7); anc[i*3]=x; anc[i*3+1]=z; anc[i*3+2]=0; }   // a fresh run, where it's emptiest
+    const fi=Math.min(1,age[i]/0.4), fo=Math.min(1,(life[i]-age[i])/0.45), fe=clamp((1.04-ellR(G,x,z))/0.1,0,1);
+    f.setX(i,Math.min(fi,fo,fe)); p.setXYZ(i,x,hAt(x,z)+0.02,z); }
+  p.needsUpdate=true; f.needsUpdate=true;
 }
 // trees: instanced trunks + canopies lining the hole and in clumps, kept off fairway, greens, tees and water
 let TREES=[];
@@ -2932,7 +2950,7 @@ function drawMap(rebuild){
 // ═══════════════════════════════════════════════════════
 //  RENDER LOOP
 // ═══════════════════════════════════════════════════════
-let lastT=0, mapT=0, birdT=6, waveT=3;
+let lastT=0, mapT=0, birdT=6;
 // frame pacing: about 60 fps (30 on Low graphics) however fast the screen refreshes, and once nothing has moved for a moment
 // (aiming, the menu) about 30 (20) — the laptop's fans and battery notice, the player doesn't. Frames land on whole refreshes
 // (every 2nd on a 120 Hz screen, every 2nd on 144 Hz = 72 fps) so the pace is even rather than a beat of 2s and 3s
@@ -2995,7 +3013,7 @@ function loop(t){
       if(flagCloth){ const p=flagCloth.geometry.attributes.position, b=flagCloth.userData.base, ws=0.6+wind.mph/14; const st=H.pixel?0.034:0; for(let i=0;i<p.count;i++){ const x=st?Math.floor(b[i*3]/0.1)*0.1:b[i*3]; let v=Math.sin(clock*4*ws+x*9)*0.04*(x/0.5)*ws; if(st) v=Math.round(v/st)*st; p.setZ(i,v); } p.needsUpdate=true;   // 8 Bit: it flaps in steps
         pinMesh.rotation.y=Math.atan2(wind.x,wind.z)-Math.PI/2; pinMesh.visible=phase!=='replay'&&!(ball.lie==='green'&&toPin()<1.2&&ball.mode!=='rest'); }
       if(msgT>0){ msgT-=dt; if(msgT<=0) document.getElementById('msg').innerHTML=''; }
-      if(M.water.map) M.water.map.offset.x+=dt*0.01; if(H._sea&&M.sea){ M.sea.map.offset.x+=dt*0.004; M.sea.map.offset.y=Math.sin(clock*0.4)*0.02; waveT-=dt; if(waveT<0){ waveT=6+Math.random()*5; sfxWaves(); } }
+      if(M.water.map) M.water.map.offset.x+=dt*0.01; if(H._sea&&M.sea){ M.sea.map.offset.x+=dt*0.004; M.sea.map.offset.y=Math.sin(clock*0.4)*0.02; }
       if(H.space){ M.plasma.map.offset.x+=dt*0.03; M.plasma.map.offset.y-=dt*0.02; }
       if(ballMat&&ballMat.userData.pulse) ballMat.emissiveIntensity=1.15+0.45*Math.sin(clock*2.6)+0.15*Math.sin(clock*7.3);   // Plasma Core: the veins breathe
       if(H.apoc){ M.lava.map.offset.x+=dt*0.006; M.lava.map.offset.y+=dt*0.004; M.lava.color.setScalar(0.88+0.12*Math.sin(clock*1.3)); }   // slow churn and a breathing glow
