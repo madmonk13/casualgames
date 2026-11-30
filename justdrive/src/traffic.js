@@ -1,8 +1,9 @@
 // City traffic. Cars drive on the right along the street grid: each one follows a lane down a
 // block, then a curve through the intersection (straight on, or a right turn from the kerb
 // lane, a left from the inner one), signalling before it turns. They keep their distance from
-// whatever's ahead, you included, and take turns through intersections: a car only enters if
-// nothing crossing its path is already in there. There's a fixed pool of vehicles that is
+// whatever's ahead, you included, stop for red lights (and amber, unless they're too close to
+// stop), and on green still only go in if nothing crossing their path is in the intersection,
+// so a left turn waits for a gap in the oncoming traffic. There's a fixed pool of vehicles that is
 // moved round to stay near the player: one that falls far behind reappears somewhere you
 // can't see (round a corner, behind a block) or a long way off, so nothing pops into view.
 
@@ -21,9 +22,13 @@ const ACCEL = 3;
 const DECEL = 9;
 const GAP = 2.5; // bumper-to-bumper distance cars keep when stopped
 const SIGNAL = 30; // start signalling this far before a turn
+const STOP_DECEL = 4; // m/s² cars plan to brake at for a light (amber: too close to stop like this and they go)
 const WAIT_MAX = 5; // after waiting this long at an intersection, go anyway
 const STALL_MAX = 6; // stuck this long with something in the way: squeeze through it
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // +x, +z, -x, -z
+const TURN_SAMPLES = 40; // points along each curve through an intersection
+const TURN_PACE = 0.55; // share of cruising speed taken round a corner...
+const SLOW_IN = 0.45; // ...easing down to it over the approach (m/s less per metre closer)
 const TYPES = [['sedan', 30], ['hatch', 20], ['suv', 18], ['pickup', 8], ['van', 10], ['boxtruck', 7], ['bus', 7]];
 
 function pickType() {
@@ -61,14 +66,20 @@ function turnPath(from, turn) {
   const p0 = [from.x1, from.z1], p3 = [out.x0, out.z0];
   const h = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]) * (turn ? 0.55 : 0.33);
   const p1 = [p0[0] + from.fx * h, p0[1] + from.fz * h], p2 = [p3[0] - out.fx * h, p3[1] - out.fz * h];
-  // sample the bezier into a polyline with cumulative lengths
+  // sample the bezier finely, with its true heading (from the curve's derivative) at each point,
+  // so a car's heading turns smoothly rather than in steps
   const pts = [];
   let len = 0;
-  for (let n = 0; n <= 16; n++) {
-    const u = n / 16, a = (1 - u) ** 3, b = 3 * (1 - u) ** 2 * u, c = 3 * (1 - u) * u * u, e = u ** 3;
+  for (let n = 0; n <= TURN_SAMPLES; n++) {
+    const u = n / TURN_SAMPLES, a = (1 - u) ** 3, b = 3 * (1 - u) ** 2 * u, c = 3 * (1 - u) * u * u, e = u ** 3;
     const x = a * p0[0] + b * p1[0] + c * p2[0] + e * p3[0], z = a * p0[1] + b * p1[1] + c * p2[1] + e * p3[1];
+    const da = -3 * (1 - u) ** 2, db = 3 * (1 - u) ** 2 - 6 * u * (1 - u), dc = 6 * u * (1 - u) - 3 * u * u, de = 3 * u * u;
+    let fx = da * p0[0] + db * p1[0] + dc * p2[0] + de * p3[0], fz = da * p0[1] + db * p1[1] + dc * p2[1] + de * p3[1];
+    const fl = Math.hypot(fx, fz) || 1;
+    fx /= fl;
+    fz /= fl;
     if (pts.length) len += Math.hypot(x - pts[pts.length - 1].x, z - pts[pts.length - 1].z);
-    pts.push({ x, z, s: len });
+    pts.push({ x, z, fx, fz, s: len });
   }
   t = { kind: 'turn', turn, from: from.d, ni: from.ni, nj: from.nj, pts, len, out };
   turnCache.set(key, t);
@@ -92,9 +103,10 @@ function sample(path, s, o) {
   const u = Math.min(1, Math.max(0, (s - a.s) / Math.max(1e-6, b.s - a.s)));
   o.x = a.x + (b.x - a.x) * u;
   o.z = a.z + (b.z - a.z) * u;
-  const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-  o.fx = (b.x - a.x) / l;
-  o.fz = (b.z - a.z) / l;
+  // blend the headings either side, so it turns continuously between samples
+  const hx = a.fx + (b.fx - a.fx) * u, hz = a.fz + (b.fz - a.fz) * u, l = Math.hypot(hx, hz) || 1;
+  o.fx = hx / l;
+  o.fz = hz / l;
   return o;
 }
 
@@ -111,9 +123,10 @@ function choices(lane) {
 const tmp = { x: 0, z: 0, fx: 0, fz: 1 };
 
 export class Traffic {
-  constructor(scene, city) {
+  constructor(scene, city, signals = null) {
     this.scene = scene;
     this.city = city;
+    this.signals = signals; // the traffic lights (signals.js), if there are any
     this.vehicles = [];
     this.nodes = new Map(); // "i,j" -> vehicles in that intersection
     this.honks = []; // vehicles that honked since the game last read them
@@ -235,19 +248,41 @@ export class Traffic {
       if (along <= 0 || along > 40 || side > v.spec.W / 2 + hw + 0.5) return;
       gap = Math.min(gap, along - myHalf - hl);
     };
-    if (v.ghost <= 0) {
-      for (const o of this.vehicles) if (o !== v && o.path) check(o.x, o.z, o.spec.W / 2, o.spec.L / 2);
+    const myYaw = Math.atan2(fx, fz);
+    for (const o of this.vehicles) {
+      if (o === v || !o.path) continue;
+      // squeezing through a jammed intersection: ignore the cars crossing our path, but never
+      // the ones going our way (or we'd drive straight into the back of them)
+      if (v.ghost > 0) {
+        const d = Math.atan2(Math.sin(o.yaw - myYaw), Math.cos(o.yaw - myYaw));
+        if (Math.abs(d) > 0.5) continue;
+      }
+      check(o.x, o.z, o.spec.W / 2, o.spec.L / 2);
     }
     // the player, measured as the larger of their half sizes since they can be at any angle
     const pr = Math.max(player.hw, player.hl);
     check(player.x, player.z, pr, pr);
 
-    let want = v.cruise * (path.kind === 'turn' && path.turn ? 0.6 : 1);
+    let want = v.cruise * (path.kind === 'turn' && path.turn ? TURN_PACE : 1);
+    // coming up to a corner: ease down gradually rather than braking at the last moment
+    if (path.kind === 'lane' && v.turn) want = Math.min(want, v.cruise * TURN_PACE + (path.len - v.s) * SLOW_IN);
     if (gap < Infinity) want = Math.min(want, Math.max(0, gap - GAP) * 1.1);
 
-    // waiting our turn at the intersection
+    // the traffic light at the end of the lane: stop at the line for red, and for amber unless
+    // it's too late to stop comfortably
     const left = path.len - v.s;
-    if (path.kind === 'lane' && left < 14) {
+    let red = false;
+    if (path.kind === 'lane' && this.signals && left < 45) {
+      const light = this.signals.state(path.ni, path.nj, path.d, this.clock);
+      const stopIn = left - 0.5;
+      if (light === 'red' || (light === 'amber' && stopIn > (v.speed * v.speed) / (2 * STOP_DECEL))) {
+        red = true;
+        want = Math.min(want, Math.sqrt(2 * STOP_DECEL * Math.max(0, stopIn - 0.5)));
+        v.wait = 0;
+      }
+    }
+    // on green, waiting our turn: nothing crossing our path may be in the intersection
+    if (!red && path.kind === 'lane' && left < 14) {
       if (!this.mayEnter(v) && v.wait < WAIT_MAX) {
         want = Math.min(want, Math.max(0, left - 0.5) * 1.2);
         if (v.speed < 0.5) v.wait += dt;
@@ -255,13 +290,14 @@ export class Traffic {
     }
 
     // stuck behind something for ages (usually you): lean on the horn, then squeeze past
-    if (want < 0.5 && v.speed < 0.5) {
+    if (want < 0.5 && v.speed < 0.5 && !red) {
       v.stall += dt;
       if (v.stall > 2.5 && v.honked <= 0 && Math.hypot(player.x - v.x, player.z - v.z) < 16) {
         this.honks.push(v);
         v.honked = 4;
       }
-      if (v.stall > STALL_MAX) {
+      // (only inside an intersection, where cars can gridlock each other; a queue just waits)
+      if (v.stall > STALL_MAX && path.kind === 'turn') {
         v.ghost = 2;
         v.stall = 0;
       }
@@ -275,6 +311,8 @@ export class Traffic {
     }
     v.speed += Math.max(-DECEL * dt, Math.min(ACCEL * dt, want - v.speed));
     v.s += v.speed * dt;
+    // ended up inside the car in front (a shove, or a squeeze gone wrong): ease back out of it
+    if (gap < -0.5 && v.speed < 0.5) v.s = Math.max(0, v.s - Math.min(-gap, 3 * dt));
 
     // on to the next piece of road
     while (v.s >= v.path.len) {

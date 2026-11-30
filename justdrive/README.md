@@ -28,7 +28,8 @@ Then open http://localhost:5176.
 - **Driving:** real brakes and reverse. Brake hard while steering at speed and the back steps out into a slide. Sidewalks and parks are drivable; buildings, trees and lamps aren't. A few blocks have an alley straight through the middle: no traffic or police use them, so they make good shortcuts and escape routes. The edge of town is an unbroken wall of tall buildings.
 - **Hills:** every intersection is level, each block of street between two of them is one straight grade, and the roads are level from kerb to kerb. Downhill you pick up speed, uphill you lose it, and where the grade tips over at an intersection, take it fast and you catch air.
 - **Damage:** every crash costs the car health: how much depends on how fast you hit and how hard the thing is (walls and buildings worst, traffic by its size, police rams, trees and lamp posts less, hard landings too). Below half it smokes and the paint dulls; below a quarter the engine misfires. At zero it's totaled: it rolls to a stop, which ends a shift or a getaway (on a joyride it gets patched up after a moment).
-- **Traffic** drives on the right, two lanes each way. Cars signal and turn at intersections, queue behind each other and you, and take turns through intersections. Shove one and it stops for a moment and honks. New cars only appear out of your sight.
+- **Traffic lights** at every intersection alternate north–south and east–west (green, amber, then a moment of all-red), each intersection on its own offset. Traffic obeys them; you and the police don't have to.
+- **Traffic** drives on the right, two lanes each way. Cars signal and ease round corners at intersections, stop at red (and at amber unless they're too close to stop), queue behind each other and you, and on green a left turn still waits for a gap in the oncoming traffic. Shove one and it stops for a moment and honks. New cars only appear out of your sight.
 - **Day and night** cycle every five minutes, with lit windows and street lamps after dark, and rain showers now and then.
 - **Settings:** your car's body style and colours, and how sharply touch steering responds. Shared by all three modes.
 
@@ -57,7 +58,8 @@ Then open http://localhost:5176.
 | `src/main.js` | Renderer, game states (menu → ready → run → ending → results), the three modes' rules (shift clock and pay, heat, busting and losing the cops), damage and endings, chase camera, sounds |
 | `src/city.js` | The city: the hills (`heightAt`), street grid, lane markings and crossings, building blocks (merged into a few meshes), parks, street trees and lamps, alleys, the wall of buildings round the edge, collision boxes, line of sight, delivery addresses and restaurant signs |
 | `src/driving.js` | Car physics (yours and the police's): throttle, brakes, reverse, steering, grip and slides, slopes and jumps, collisions, damage |
-| `src/traffic.js` | City traffic: lane following, turns with signals, following distance, taking turns at intersections, getting shoved, the vehicle pool that follows the player |
+| `src/traffic.js` | City traffic: lane following, smooth turns with indicators, following distance, stopping for lights, giving way in intersections, getting shoved, the vehicle pool that follows the player |
+| `src/signals.js` | Traffic lights: the cycle at each intersection, and the poles and lamps (instanced, so a few draw calls for all of them) |
 | `src/deliveries.js` | Orders, pickup and drop-off markers, timers, food condition, pay and tips, the guide arrow |
 | `src/police.js` | Police cars: spawning out of sight, routing along the street grid, ramming, boxing you in, backing out when stuck, light bars |
 | `src/input.js` | Keyboard and the two split-screen thumb joysticks |
@@ -72,6 +74,6 @@ Then open http://localhost:5176.
 - **City:** `BLOCKS`, `BLOCK`, `ROAD_W` and `SIDEWALK` in `src/city.js`; the hills in `HILLS` and `JITTER`; the edge wall's depth in `EDGE_DEPTH`; building heights in `buildBlock()`; parks in `isPark()`; alleys in `ALLEY_W` and `ALLEY_CHANCE`; restaurant names in `RESTAURANTS`. `CITY_SEED` in `src/main.js` picks the layout.
 - **Car:** `ACCEL`, `TOP`, `BRAKE`, `REVERSE`, `REV_TOP`, `STEER_MAX`, `STEER_FALLOFF`, `GRIP`, `SLIDE_GRIP`, `GRAVITY` and `LAND_FREE` in `src/driving.js`. Touch sensitivity is the slider in Settings; `STEER_PX` and `PEDAL_PX` in `src/input.js`.
 - **Damage:** `MAX_HEALTH`, `HIT_DAMAGE`, `HARDNESS`, `VEHICLE_MASS`, `LAND_HURT` and `LAND_DAMAGE` in `src/driving.js`; `WRECK_TIME` in `src/main.js`.
-- **Traffic:** `COUNT`, `SPAWN`, `DESPAWN`, `SEEN`, `GAP`, `ACCEL`, `DECEL` and the `TYPES` mix in `src/traffic.js`.
+- **Traffic:** `COUNT`, `SPAWN`, `DESPAWN`, `SEEN`, `GAP`, `ACCEL`, `DECEL`, `STOP_DECEL`, `TURN_PACE`, `SLOW_IN` and the `TYPES` mix in `src/traffic.js`; the lights' `GREEN`, `AMBER` and `ALL_RED` times in `src/signals.js`.
 - **Delivery:** `SHIFT_TIME`, `BONUS_TIME` and `QUICK_BONUS` in `src/main.js`; `ZONE_R`, `STOP_SPEED`, `PICK_MIN/MAX`, `DROP_MIN/MAX`, `BASE_PAY`, `PAY_PER_M`, `TIME_BASE`, `TIME_PER_M` and `HIT_COST` in `src/deliveries.js`.
 - **Getaway:** `BUST_RANGE`, `BUST_SPEED`, `BUST_TIME`, `BUST_DRAIN`, `EVADE_TIME`, `HEAT_RATE`, `RAM_HEAT`, `RAM_SPEED`, `POINTS`, `EVADE_BONUS` and `LIE_LOW` in `src/main.js`; `COPS_AT`, `PACE_AT`, `SPAWN_MIN/MAX`, `DESPAWN` and `RAM_RANGE` in `src/police.js`; the siren in `SIREN_RANGE`, `SIREN_VOL`, `SIREN_FAR_HZ` and `SIREN_NEAR_HZ` in `src/audio.js`.

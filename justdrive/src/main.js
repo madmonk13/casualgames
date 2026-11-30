@@ -9,6 +9,7 @@ import { buildCar } from './car.js';
 import { setNight } from './nightlights.js';
 import { Car, CAR_HW, CAR_HL, MAX_HEALTH, boxOverlap } from './driving.js';
 import { Traffic } from './traffic.js';
+import { Signals } from './signals.js';
 import { Deliveries } from './deliveries.js';
 import { Police } from './police.js';
 import { Input } from './input.js';
@@ -66,7 +67,8 @@ const clouds = new Clouds(scene);
 const env = new Environment(scene, { hemi, sun, clouds });
 const smoke = new Smoke(scene);
 const city = new City(scene, CITY_SEED);
-const traffic = new Traffic(scene, city);
+const signals = new Signals(scene, city);
+const traffic = new Traffic(scene, city, signals);
 const deliveries = new Deliveries(scene, city);
 const police = new Police(scene, city);
 const sfx = new Sfx();
@@ -689,6 +691,7 @@ function frame(now) {
   player.z = body.pos.z;
   player.rot = body.facing;
   traffic.update(dt, player);
+  signals.update(traffic.clock);
   smoke.emit(body, dt);
   smoke.update(dt);
   const playing = state === 'run' || state === 'ending';
@@ -717,4 +720,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, traffic, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer };
+window.__justdrive = { input, body, traffic, signals, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer };
