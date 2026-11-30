@@ -818,6 +818,8 @@ function frame(now) {
   // tyre marks while sliding or braking hard
   const skidding = state !== 'menu' && body.contact && body.speed > 4 && (body.slip > 3 || (body.braking && body.forwardSpeed > 8));
   skids.update(body, city, skidding);
+  // and the screech that goes with them: harder the more sideways you are, or the faster you're braking from
+  const skid = skidding ? Math.min(1, Math.max(0.35 + (body.slip - 3) / 5, body.braking ? body.forwardSpeed / 30 : 0)) : 0;
   // speed lines at the edges of the screen above about 50 mph
   const lines = state === 'run' ? Math.max(0, Math.min(1, (body.speed - 22) / 10)) : 0;
   if (Math.abs(lines - speedLinesShown) > 0.02) {
@@ -828,7 +830,7 @@ function frame(now) {
   const chase = playing && run.mode === 'getaway';
   sfx.update({
     running: state === 'run', idle: state === 'ready', speed: body.speed, contact: body.contact,
-    slip: state === 'run' ? body.slip : 0, airborne: body.airborne, boosting: false, health: body.health / MAX_HEALTH,
+    slip: state === 'run' ? body.slip : 0, skid: state === 'run' ? skid : 0, airborne: body.airborne, boosting: false, health: body.health / MAX_HEALTH,
     // how hard the engine's working: your foot on the gas (or backing up), none while braking
     throttle: state === 'run' ? (body.reversing ? Math.abs(input.throttle()) : Math.max(0, input.throttle())) : 0,
   });
@@ -852,4 +854,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer };
+window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer };

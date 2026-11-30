@@ -7,7 +7,9 @@ const MUTE_KEY = 'justdrive.muted';
 const COIN_STEPS = [0, 2, 4, 7, 9, 12, 14, 16, 19]; // pentatonic climb for coin streaks
 const GEAR = 14; // m/s per gear, for the engine note
 const CABIN_HZ = 650; // how muffled the outside sounds are from in the car (lower: more so)
-const CABIN_GAIN = 1.6; // and how much louder to make them to make up for it
+const CABIN_GAIN = 1.6;
+const SCREECH_HZ = 1050; // the tyre screech's pitch (it climbs a little the harder you skid)
+const SCREECH_VOL = 0.045; // and how loud it is at full skid // and how much louder to make them to make up for it
 const SIREN_RANGE = 160; // the siren fades in from this far away (m)...
 const SIREN_VOL = 0.035; // ...to this loud right on you
 const SIREN_FAR_HZ = 380; // lowpass cutoff with the nearest cop at the edge of that range...
@@ -86,7 +88,32 @@ export class Sfx {
 
     this.wind = this.loop('lowpass', 300, 0.5);
     this.road = this.loop('lowpass', 500, 0.5);
-    this.squeal = this.loop('bandpass', 2200, 8);
+    // the screech while the tyres are leaving marks: a hiss of rubber, and over it a wavering
+    // tone (the tread sticking and slipping). It's loud enough to cut through the cabin, so it
+    // skips the cabin low-pass for a gentler one of its own.
+    const screechLp = ctx.createBiquadFilter();
+    screechLp.type = 'lowpass';
+    screechLp.frequency.value = 3200;
+    screechLp.Q.value = 0.5;
+    screechLp.connect(this.master);
+    this.squeal = this.loop('bandpass', 2200, 8, screechLp);
+    this.screech = ctx.createOscillator();
+    this.screech.type = 'sawtooth';
+    this.screech.frequency.value = SCREECH_HZ;
+    const wobble = ctx.createOscillator(); // the waver
+    wobble.frequency.value = 7;
+    const wobbleDepth = ctx.createGain();
+    wobbleDepth.gain.value = 45;
+    wobble.connect(wobbleDepth).connect(this.screech.frequency);
+    const screechBp = ctx.createBiquadFilter();
+    screechBp.type = 'bandpass';
+    screechBp.frequency.value = 1500;
+    screechBp.Q.value = 1.4;
+    this.screechGain = ctx.createGain();
+    this.screechGain.gain.value = 0;
+    this.screech.connect(screechBp).connect(this.screechGain).connect(screechLp);
+    this.screech.start();
+    wobble.start();
     this.rocket = this.loop('lowpass', 380, 0.9);
     this.rumble = ctx.createOscillator();
     this.rumble.type = 'sawtooth';
@@ -135,6 +162,7 @@ export class Sfx {
     this.putter.connect(putterDepth).connect(this.engineRough.gain);
     this.putter.start();
     this.gear = 0;
+    this.skid = 0; // how hard the tyres were screeching last frame
     this.shift = 0; // a moment of lift-off at each gear change
 
     // police siren: a soft triangle wave whose pitch wails up and down. A lowpass muffles it while
@@ -175,7 +203,7 @@ export class Sfx {
   }
 
   // A looping noise source through a filter into its own gain (starts silent).
-  loop(type, freq, q) {
+  loop(type, freq, q, out = this.cabin) {
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
     src.loop = true;
@@ -186,7 +214,7 @@ export class Sfx {
     filter.Q.value = q;
     const gain = this.ctx.createGain();
     gain.gain.value = 0;
-    src.connect(filter).connect(gain).connect(this.cabin); // (the driving loops are all outside the car)
+    src.connect(filter).connect(gain).connect(out); // (the driving loops are mostly outside the car: the cabin)
     src.start(0, Math.random() * 1.5);
     return { filter, gain };
   }
@@ -228,10 +256,14 @@ export class Sfx {
     this.road.gain.gain.setTargetAtTime(onGround ? Math.min(1, speed / 25) * 0.07 : 0, t, 0.05);
     this.road.filter.frequency.setTargetAtTime(300 + speed * 8, t, 0.08);
 
-    // squeal while sliding sideways
-    const sq = onGround ? Math.min(1, Math.max(0, s.slip - 2.5) / 5) : 0;
-    this.squeal.gain.gain.setTargetAtTime(sq * 0.1, t, 0.04);
+    // screech while the tyres leave marks (s.skid 0..1): bites in fast, tails off a little slower
+    const sk = onGround ? Math.min(1, Math.max(0, s.skid ?? 0)) : 0;
+    const bite = sk > this.skid ? 0.02 : 0.07;
+    this.skid = sk;
+    this.squeal.gain.gain.setTargetAtTime(sk * SCREECH_VOL * 1.6, t, bite);
     this.squeal.filter.frequency.setTargetAtTime(1900 + Math.random() * 500, t, 0.02);
+    this.screechGain.gain.setTargetAtTime(sk * SCREECH_VOL, t, bite);
+    this.screech.frequency.setTargetAtTime(SCREECH_HZ + sk * 250 + Math.random() * 60, t, 0.03);
 
     // engine revs climb through each gear and drop on the shift; it idles before the start
     const g = Math.floor(speed / GEAR);

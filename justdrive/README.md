@@ -30,10 +30,10 @@ Then open http://localhost:5176.
 - **Damage:** every crash costs the car health: how much depends on how fast you hit and how hard the thing is (walls and buildings worst, traffic by its size, police rams, trees and lamp posts less, hard landings too). Below half it smokes and the paint dulls; below a quarter the engine misfires. At zero it's totaled: it rolls to a stop, which ends a shift or a getaway (on a joyride it gets patched up after a moment).
 - **The city** has a clock tower downtown (right by where you start), a stadium out east, and a red-and-white TV mast on the highest hill, all marked on the minimap. Each district has its own shade of asphalt; streets have a shoulder (or a green bike lane) outside the traffic lanes, and some have bus stops. Roofs carry AC units and water tanks.
 - **Roadworks:** each time the game loads, two or three random blocks of street have a lane closed with cones, striped barriers and a flashing arrow board. Traffic changes lanes before them; no delivery address is inside one.
-- **Skid marks** are left on the road when you slide or brake hard; **speed lines** creep in round the edges of the screen above about 50 mph; and the camera dips on hard landings and leans into turns.
+- **Skid marks** are left on the road (with a tyre screech) when you slide or brake hard; **speed lines** creep in round the edges of the screen above about 50 mph; and the camera dips on hard landings and leans into turns.
 - **Traffic lights** at every intersection alternate north–south and east–west (green, amber, then a moment of all-red), each intersection on its own offset. Traffic obeys them; you and the police don't have to.
 - **Traffic** drives on the right, two lanes each way. Cars signal and ease round corners at intersections, stop at red (and at amber unless they're too close to stop), queue behind each other and you, and on green a left turn still waits for a gap in the oncoming traffic. Shove one and it stops for a moment and honks. New cars only appear out of your sight.
-- **Day and night** cycle every five minutes, with lit windows and street lamps after dark, and rain showers now and then.
+- **Day and night** cycle every ten minutes, with lit windows and street lamps after dark, and rain showers now and then.
 - **Settings:** your car's body style and colours, how sharply touch steering responds, and the view: behind the car, or in it looking out over the bonnet. Shared by all three modes.
 
 ### 🥡 Delivery
