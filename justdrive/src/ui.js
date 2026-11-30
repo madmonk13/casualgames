@@ -112,29 +112,34 @@ export class UI {
       b.onclick = () => this.setStyle(id);
       styles.append(b);
     }
-    for (const row of document.querySelectorAll('.pref[data-pref]')) {
-      const key = row.dataset.pref;
-      const box = row.querySelector('.swatches');
-      for (const color of PALETTE) {
-        const b = document.createElement('button');
-        b.className = 'swatch';
-        b.style.background = color;
-        b.dataset.color = color;
-        b.setAttribute('aria-label', `${key} ${color}`);
-        b.onclick = () => this.setColor(key, color);
-        box.append(b);
-      }
-      // any other colour, via the browser's own picker
-      const custom = document.createElement('label');
-      custom.className = 'swatch custom';
-      custom.title = 'Pick any colour';
-      const input = document.createElement('input');
-      input.type = 'color';
-      input.setAttribute('aria-label', `${key} custom colour`);
-      input.oninput = () => this.setColor(key, input.value);
-      custom.append(input);
-      box.append(custom);
+    // one row of swatches, for whichever part (paint, stripes, rims) is picked in the tabs above it
+    this.colorPart = 'body';
+    for (const t of document.querySelectorAll('.color-tabs .side-chip')) {
+      t.onclick = () => {
+        this.colorPart = t.dataset.part;
+        this.refreshPrefs();
+      };
     }
+    const box = document.querySelector('#pref-colors .swatches');
+    for (const color of PALETTE) {
+      const b = document.createElement('button');
+      b.className = 'swatch';
+      b.style.background = color;
+      b.dataset.color = color;
+      b.setAttribute('aria-label', `colour ${color}`);
+      b.onclick = () => this.setColor(this.colorPart, color);
+      box.append(b);
+    }
+    // any other colour, via the browser's own picker
+    const custom = document.createElement('label');
+    custom.className = 'swatch custom';
+    custom.title = 'Pick any colour';
+    const input = document.createElement('input');
+    input.type = 'color';
+    input.setAttribute('aria-label', 'custom colour');
+    input.oninput = () => this.setColor(this.colorPart, input.value);
+    custom.append(input);
+    box.append(custom);
     $('btn-prefs').onclick = () => this.showPrefs();
     $('btn-intros').onclick = () => {
       // one switch for all three: on brings every mode's intro back
@@ -195,17 +200,16 @@ export class UI {
     $('btn-intros').textContent = intros === 3 ? 'On' : intros === 0 ? 'Off' : 'On for some modes';
     $('btn-intros').classList.toggle('selected', intros > 0);
     for (const b of document.querySelectorAll('.style-chip')) b.classList.toggle('selected', b.dataset.style === this.save.style);
-    for (const row of document.querySelectorAll('.pref[data-pref]')) {
-      const current = this.save.colors[row.dataset.pref];
-      let matched = false;
-      for (const s of row.querySelectorAll('.swatch:not(.custom)')) {
-        const on = s.dataset.color === current;
-        s.classList.toggle('selected', on);
-        matched ||= on;
-      }
-      row.querySelector('.swatch.custom').classList.toggle('selected', !matched);
-      row.querySelector('input').value = current;
+    for (const t of document.querySelectorAll('.color-tabs .side-chip')) t.classList.toggle('selected', t.dataset.part === this.colorPart);
+    const row = $('pref-colors'), current = this.save.colors[this.colorPart];
+    let matched = false;
+    for (const s of row.querySelectorAll('.swatch:not(.custom)')) {
+      const on = s.dataset.color === current;
+      s.classList.toggle('selected', on);
+      matched ||= on;
     }
+    row.querySelector('.swatch.custom').classList.toggle('selected', !matched);
+    row.querySelector('input').value = current;
   }
 
   showMenu(save) {

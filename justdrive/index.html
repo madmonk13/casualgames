@@ -97,21 +97,34 @@
   <div id="prefs" class="overlay prefs hidden">
     <div class="card">
       <h2>Settings</h2>
-      <div class="pref" id="pref-style"><div class="pref-label">Car</div><div class="styles"></div></div>
-      <div class="pref" data-pref="body"><div class="pref-label">Paint</div><div class="swatches"></div></div>
-      <div class="pref" data-pref="stripe"><div class="pref-label">Stripes</div><div class="swatches"></div></div>
-      <div class="pref" data-pref="rims"><div class="pref-label">Rims</div><div class="swatches"></div></div>
-      <div class="pref pref-slider">
-        <div class="pref-label">Touch steering <span id="sens-value" class="pref-value"></span></div>
-        <input id="sens" type="range" aria-label="Touch steering sensitivity">
-        <div class="slider-ends"><span>Gentle</span><span>Sharp</span></div>
+      <!-- one column on a phone held upright, two side by side in landscape -->
+      <div class="prefs-cols">
+        <div class="prefs-col">
+          <div class="pref" id="pref-style"><div class="pref-label">Car</div><div class="styles"></div></div>
+          <!-- one row of swatches for whichever part is picked: paint, stripes or rims -->
+          <div class="pref" id="pref-colors">
+            <div class="styles color-tabs">
+              <button class="side-chip" data-part="body">Paint</button>
+              <button class="side-chip" data-part="stripe">Stripes</button>
+              <button class="side-chip" data-part="rims">Rims</button>
+            </div>
+            <div class="swatches"></div>
+          </div>
+        </div>
+        <div class="prefs-col">
+          <div class="pref pref-slider">
+            <div class="pref-label">Touch steering <span id="sens-value" class="pref-value"></span></div>
+            <input id="sens" type="range" aria-label="Touch steering sensitivity">
+            <div class="slider-ends"><span>Gentle</span><span>Sharp</span></div>
+          </div>
+          <div class="pref pref-inline">
+            <div class="pref-label">Mode intros</div>
+            <button id="btn-intros" class="side-chip">On</button>
+          </div>
+          <button id="btn-prefs-done" class="btn primary">Done</button>
+          <button id="btn-prefs-reset" class="link-btn">Reset settings</button>
+        </div>
       </div>
-      <div class="pref">
-        <div class="pref-label">Mode intros</div>
-        <button id="btn-intros" class="side-chip">On</button>
-      </div>
-      <button id="btn-prefs-done" class="btn primary">Done</button>
-      <button id="btn-prefs-reset" class="link-btn">Reset settings</button>
     </div>
   </div>
 

@@ -184,6 +184,9 @@ html, body {
 }
 #btn-mute:hover,
 #btn-pause:hover { opacity: 1; }
+/* the settings and results cards can reach the top corner: the speaker steps aside for them */
+body:has(#prefs:not(.hidden)) #btn-mute,
+body:has(#results:not(.hidden)) #btn-mute { display: none; }
 #btn-mute svg,
 #btn-pause svg {
   width: 42px;
@@ -497,6 +500,10 @@ h2 { margin: 0; font-size: 26px; }
 .pref { text-align: left; }
 .pref-label { font-weight: 600; margin-bottom: 6px; }
 .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.color-tabs { margin-bottom: 8px; }
+.prefs-cols, .prefs-col { display: flex; flex-direction: column; gap: 10px; }
+.pref-inline { display: flex; align-items: center; justify-content: space-between; }
+.pref-inline .pref-label { margin: 0; }
 .styles { display: flex; flex-wrap: wrap; gap: 6px; }
 .style-chip {
   font: inherit; font-size: 13px; font-weight: 600; padding: 6px 11px; border-radius: 999px; cursor: pointer;
@@ -536,6 +543,7 @@ h2 { margin: 0; font-size: 26px; }
 .big-dist { font-size: 52px; font-weight: 700; line-height: 1; }
 .res-table { width: 100%; border-collapse: collapse; font-size: 16px; }
 .res-table td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
+.res-table td:first-child { text-align: left; }
 .res-table td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .res-table tr.total td { border-bottom: none; font-size: 19px; color: var(--accent-dark); }
 
@@ -596,4 +604,22 @@ h2 { margin: 0; font-size: 26px; }
   h2 { font-size: 22px; }
   .btn { padding: 8px 14px; font-size: 16px; }
   #results .card, #pause .card { width: min(620px, 100%); }
+
+  /* results: the score and buttons on the left, the breakdown on the right */
+  #results .card { display: grid; grid-template-columns: 1fr 1.25fr; column-gap: 20px; row-gap: 8px; align-items: center; }
+  #results .card > * { grid-column: 1; }
+  #results .card > table { grid-column: 2; grid-row: 1 / span 6; }
+  .res-table { font-size: 14px; }
+  .res-table td { padding: 3px 4px; }
+  .big-dist { font-size: 40px; }
+
+  /* settings: two columns, down the left of the screen (the car turns on the right) */
+  .overlay.prefs .card { width: min(580px, 72vw); padding: 12px 16px; gap: 8px; }
+  .overlay.prefs h2 { font-size: 20px; }
+  .prefs-cols { flex-direction: row; gap: 18px; }
+  .prefs-col { flex: 1; min-width: 0; gap: 8px; }
+  .style-chip, .side-chip { font-size: 12px; padding: 5px 9px; }
+  .swatches { gap: 6px; }
+  .swatch { width: 28px; height: 28px; }
+  .pref-label { margin-bottom: 4px; }
 }
