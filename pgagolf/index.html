@@ -192,6 +192,7 @@ body.lefty #row{flex-direction:row-reverse;}
 #coursePick .cp-course{grid-column:1/-1;text-align:center;color:#ffd54a;font-size:.85rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;margin-bottom:-2px;}
 #coursePick button{justify-content:center;padding:13px 10px;font-size:1rem;}
 #ov p:empty,#cpLabel:empty{display:none;}
+#ov.panel>p{display:none;}
 #coursePick .cp-label,#genPanel .cp-label,#histPanel .cp-label{color:#a08cc0;font-size:.78rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;}
 #coursePick .cp-row,#genPanel .cp-row,#histPanel .cp-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;}
 #coursePick button,#genPanel .cp-row button,#histPanel .cp-row button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:92px;padding:10px 14px;border-radius:9px;border:1px solid #ffd54a;background:rgba(29,22,48,.9);color:#f2ecff;font-weight:800;font-size:.95rem;cursor:pointer;}
@@ -200,6 +201,7 @@ body.lefty #row{flex-direction:row-reverse;}
 #startbtn{margin-top:6px;padding:11px 34px;background:#ffd54a;color:#181000;border:none;border-radius:8px;
   font-size:clamp(.95rem,2.6vw,1.15rem);font-weight:800;cursor:pointer;letter-spacing:1px;}
 #startbtn:hover{background:#ffe27a;}
+#startbtn small{display:block;margin-top:3px;font-size:.62em;font-weight:600;letter-spacing:.2px;opacity:.75;}
 .iconbtn{position:fixed;top:6vh;z-index:25;border:none;background:none;color:#ddd3ee;display:flex;align-items:center;justify-content:center;
   height:1em;font-size:4em;line-height:1;padding:0;opacity:0.9;cursor:pointer;transition:transform .15s,opacity .15s;}
 .iconbtn:hover{opacity:1;}
@@ -371,7 +373,7 @@ body.lefty #row{flex-direction:row-reverse;}
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.22 · Updated Nov 30, 2026</div>
+  <div id="ver">Version 0.9.23 · Updated Nov 30, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -2525,12 +2527,12 @@ function buildGreenAids(){
   greenGrid=new THREE.LineSegments(gg,new THREE.LineBasicMaterial({color:settings.tod===3?0x9fd8ff:0x0b3a9e,transparent:true,opacity:settings.tod===3?0.8:0.7,depthWrite:false,toneMapped:false,fog:false})); greenGrid.visible=false; holeGroup.add(greenGrid);
   // slope dots, drifting downhill like a wind map: each runs for several seconds (5–15 m across the green), fading in
   // and out, then starts again wherever the green is emptiest, so they keep an even spread instead of bunching in the low lines
-  const N=PERF?160:Math.round(clamp(G.rx*G.rz*0.9,150,340)), fp=new Float32Array(N*3), fade=new Float32Array(N), age=new Float32Array(N), life=new Float32Array(N), anc=new Float32Array(N*3);
+  const N=PERF?160:Math.round(clamp(G.rx*G.rz*0.9,150,340)), fp=new Float32Array(N*3), fade=new Float32Array(N), age=new Float32Array(N), life=new Float32Array(N), anc=new Float32Array(N*3), dir=new Float32Array(N*2);
   const fg=new THREE.BufferGeometry(); fg.setAttribute('position',new THREE.BufferAttribute(fp,3)); fg.setAttribute('aFade',new THREE.BufferAttribute(fade,1));
   const fm=new THREE.PointsMaterial({map:dotTex(),color:0x6fe0ff,size:7,sizeAttenuation:false,transparent:true,alphaTest:0.02,depthWrite:false,toneMapped:false});
   fm.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aFade; varying float vFade;').replace('#include <begin_vertex>','#include <begin_vertex>\nvFade=aFade;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFade;').replace('#include <alphatest_fragment>','diffuseColor.a*=vFade;\n#include <alphatest_fragment>'); };
-  flowDots=new THREE.Points(fg,fm); flowDots.visible=false; flowDots.frustumCulled=false; flowDots.userData={age,life,anc,cell:new Map()}; holeGroup.add(flowDots);
+  flowDots=new THREE.Points(fg,fm); flowDots.visible=false; flowDots.frustumCulled=false; flowDots.userData={age,life,anc,dir,cell:new Map()}; holeGroup.add(flowDots);
   for(let i=0;i<N;i++){ const [x,z]=flowSpawn(G,flowDots.userData,fp,i,N); fp.set([x,hAt(x,z)+0.02,z],i*3); age[i]=Math.random()*3; life[i]=age[i]+flowRnd(0.5,5); anc.set([x,z,0],i*3); }   // (staggered, so they don't all fade together)
 }
 // pace: faster on steeper slopes, never slower than a readable crawl
@@ -2539,21 +2541,23 @@ const flowRnd=(a,b)=>a+Math.random()*(b-a);
 // a new start: the emptiest of a few random spots on the green (counted on a coarse grid of the other dots)
 function flowSpawn(G,U,fp,self,n){ const cell=U.cell; cell.clear(); for(let k=0;k<n;k++){ if(k===self) continue; const key=Math.floor(fp[k*3]/FLOW_CELL)+','+Math.floor(fp[k*3+2]/FLOW_CELL); cell.set(key,(cell.get(key)||0)+1); }
   let best=null, bestN=1e9; for(let t=0;t<6;t++){ const a=Math.random()*Math.PI*2, r=Math.sqrt(Math.random())*0.94, x=G.c[0]+Math.cos(a)*G.rx*r, z=G.c[1]+Math.sin(a)*G.rz*r;
-    if(ellR(G,x,z)>0.95) continue; let c=0; const cx=Math.floor(x/FLOW_CELL), cz=Math.floor(z/FLOW_CELL); for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++) c+=cell.get((cx+dx)+','+(cz+dz))||0;
+    if(ellR(G,x,z)>0.95) continue; let c=0; { const [gx,gz]=grad(x,z); if(Math.hypot(gx,gz)<FLOW_FLAT*1.5) c=1e6; } const cx=Math.floor(x/FLOW_CELL), cz=Math.floor(z/FLOW_CELL); for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++) c+=cell.get((cx+dx)+','+(cz+dz))||0;
     if(c<bestN){ bestN=c; best=[x,z]; } }
   return best||[G.c[0],G.c[1]]; }
 function stepGreenAids(dt){
   const G0=H.green, near=phase==='aim'&&(toPin()-Math.max(G0.rx,G0.rz))*YD<=40;   /* chips and pitches: read the green from here too */
   const show=near||clubIdx===PUTTER&&(phase==='aim'||phase==='flight')&&(ball.lie==='green'||ball.lie==='fringe');
   greenGrid.visible=show; flowDots.visible=show; if(!show) return;
-  const G=H.green, p=flowDots.geometry.attributes.position, f=flowDots.geometry.attributes.aFade, U=flowDots.userData, {age,life,anc}=U, n=p.count, crowd=new Map();
+  const G=H.green, p=flowDots.geometry.attributes.position, f=flowDots.geometry.attributes.aFade, U=flowDots.userData, {age,life,anc,dir}=U, n=p.count, crowd=new Map();
   for(let i=0;i<n;i++){ const key=Math.floor(p.getX(i)/FLOW_CELL)+','+Math.floor(p.getZ(i)/FLOW_CELL); crowd.set(key,(crowd.get(key)||0)+1); }
   for(let i=0;i<n;i++){ let x=p.getX(i), z=p.getZ(i); const [gx,gz]=grad(x,z), g=Math.hypot(gx,gz);
-    if(g>=FLOW_FLAT){ const v=clamp(FLOW_V*g,FLOW_MIN,FLOW_MAX)*dt; x-=gx/g*v; z-=gz/g*v; }
+    if(g>=FLOW_FLAT){ const v=clamp(FLOW_V*g,FLOW_MIN,FLOW_MAX)*dt; dir[i*2]=-gx/g; dir[i*2+1]=-gz/g; x+=dir[i*2]*v; z+=dir[i*2+1]*v; }
+    else { x+=dir[i*2]*FLOW_MIN*dt; z+=dir[i*2+1]*FLOW_MIN*dt; }   /* level ground: coast on while it fades, never sit still */
     age[i]+=dt; anc[i*3+2]+=dt; const left=life[i]-age[i];
     if(left>0.45){ const key=Math.floor(x/FLOW_CELL)+','+Math.floor(z/FLOW_CELL);           // bunching up (in a low line or a dip), or settled: fade out now
       if(crowd.get(key)>3&&Math.random()<dt*3){ life[i]=age[i]+0.45; crowd.set(key,crowd.get(key)-1); }
-      if(anc[i*3+2]>=1){ if(Math.hypot(x-anc[i*3],z-anc[i*3+1])<0.4) life[i]=age[i]+0.45; anc[i*3]=x; anc[i*3+1]=z; anc[i*3+2]=0; } }
+      if(g<FLOW_FLAT) life[i]=age[i]+0.45;
+      if(anc[i*3+2]>=0.5){ if(Math.hypot(x-anc[i*3],z-anc[i*3+1])<0.3) life[i]=age[i]+0.45; anc[i*3]=x; anc[i*3+1]=z; anc[i*3+2]=0; } }
     const r=ellR(G,x,z);
     if(age[i]>=life[i]||r>1.04){ [x,z]=flowSpawn(G,U,p.array,i,n); age[i]=0; life[i]=flowRnd(3.5,7); anc[i*3]=x; anc[i*3+1]=z; anc[i*3+2]=0; }   // a fresh run, where it's emptiest
     const fi=Math.min(1,age[i]/0.4), fo=Math.min(1,(life[i]-age[i])/0.45), fe=clamp((1.04-ellR(G,x,z))/0.1,0,1);
@@ -3576,16 +3580,22 @@ function drawTour(){ if(!tour.open) return; const S=TOUR[tour.i], W=innerWidth, 
     else if(U.t-12>=ch+8){ x=cx-cw/2; y=U.t-12-ch; }
     else { const room=Math.max(W-U.r,U.l)-24; cw=Math.min(340,room); card.style.width=cw+'px'; ch=card.offsetHeight; x=W-U.r>U.l?U.r+12:U.l-12-cw; y=cy-ch/2; } }
   card.style.left=Math.max(12,Math.min(W-cw-12,x))+'px'; card.style.top=Math.max(12,Math.min(Hh-ch-12,y))+'px'; }
-function showStart(mode,show){ const ov=document.getElementById('ov'), sb=document.getElementById('startbtn'); if(document.getElementById('histPanel').classList.contains('open')) openHist(false); document.getElementById('genPanel').classList.remove('open'); document.getElementById('coursePick').style.display=''; delete sb.dataset.was;
+function showStart(mode,show){ const ov=document.getElementById('ov'), sb=document.getElementById('startbtn'); ov.classList.remove('panel'); delete ov.dataset.t; if(document.getElementById('histPanel').classList.contains('open')) openHist(false); document.getElementById('genPanel').classList.remove('open'); document.getElementById('coursePick').style.display=''; delete sb.dataset.was;
   sb.style.display=mode==='resume'||mode==='newgame'?'':'none'; sb.textContent=mode==='resume'?'CONTINUE ROUND':'BACK TO ROUND';
+  if(mode==='resume'&&resumeSave){ const g=resumeSave, sm=document.createElement('small'); let nm='', no=g.holeIdx+1;
+    try{ if(g.course==='range') nm='Driving Range'; else if(g.course==='gen'&&g.gen) nm=courseTitle(g.gen); else if(g.course!=='test'){ nm=builtinLabel(g.course); if((courseOf(g.course)||{}).part==='back') no+=9; } }catch(e){}
+    sm.textContent=(nm?nm+' · ':'')+(g.course==='range'?'':'Hole '+no); sb.appendChild(sm); }
   document.getElementById('cpLabel').textContent=mode==='resume'?'Or start a new round':mode==='over'?'Play again':mode==='newgame'?'Start a new round':'';
   if((mode==='start'||mode==='resume')&&OV_TITLE){ ov.querySelector('h2').textContent=OV_TITLE; ov.querySelector('p').innerHTML=''; }
   if(mode==='newgame'){ ov.querySelector('h2').textContent=OV_TITLE; ov.querySelector('p').innerHTML='Starting a new round ends the one you\'re playing.'; }
   if(show!==false) ov.classList.add('show'); }
 let OV_TITLE='';
+// the Generated Course and History panels take over the card: the round's scorecard and score title step aside, and come back on Back
+function ovPanel(on){ const ov=document.getElementById('ov'), h=ov.querySelector('h2'); if(on===ov.classList.contains('panel')) return; ov.classList.toggle('panel',on);
+  if(on){ ov.dataset.t=h.textContent; if(OV_TITLE) h.textContent=OV_TITLE; } else if(ov.dataset.t!=null){ h.textContent=ov.dataset.t; delete ov.dataset.t; } }
 // ── Generate: pick a theme and a seed (a fresh one is offered; type one to replay a course), or a saved course ──
 let genTheme='default', genDiff='normal', genHoles=18, genOpt=parseOpt('');
-function openGen(on){ document.getElementById('genPanel').classList.toggle('open',on); document.getElementById('coursePick').style.display=on?'none':''; const sb=document.getElementById('startbtn');
+function openGen(on){ document.getElementById('genPanel').classList.toggle('open',on); ovPanel(on); document.getElementById('coursePick').style.display=on?'none':''; const sb=document.getElementById('startbtn');
   if(on){ sb.dataset.was=sb.style.display; sb.style.display='none'; genTheme=THEMES[settings.genTheme]&&document.querySelector(`#genThemeSel option[value="${settings.genTheme}"]`)?settings.genTheme:'default';   /* (a theme taken off the menu falls back to Default here) */ genDiff='normal'; genHoles=holesKey(settings.genHoles); genOpt=parseOpt(settings.genOpt); document.getElementById('genSeed').value=newSeed(); drawGenPanel(); } else if(sb.dataset.was!=null){ sb.style.display=sb.dataset.was; } }
 function drawGenPanel(){ document.getElementById('genThemeSel').value=genTheme; document.querySelectorAll('input[name=genHoles]').forEach(i=>i.checked=+i.value===genHoles); document.getElementById('genPlaySub').textContent=genHoles+' holes'; drawGenOpts();
   const a=savedCourses(), box=document.getElementById('genSaved'); document.getElementById('genSavedLbl').style.display=a.length?'':'none'; box.innerHTML='';
@@ -3630,7 +3640,7 @@ document.getElementById('expDlg').addEventListener('click',e=>{ if(e.target.id==
 document.getElementById('genExport').addEventListener('click',()=>{ const sd=cleanSeed(document.getElementById('genSeed').value)||newSeed(); document.getElementById('genSeed').value=sd;
   const c={seed:sd,theme:genTheme,diff:genDiff,holes:genHoles,opt:optKey(genOpt)}, e=savedFind(c); showExport(c,e&&e.name||''); });
 // ── History: every finished round, tap one for its scorecard ──
-function openHist(on){ document.getElementById('histPanel').classList.toggle('open',on); document.body.classList.toggle('hist-open',on); document.getElementById('coursePick').style.display=on?'none':'';
+function openHist(on){ document.getElementById('histPanel').classList.toggle('open',on); ovPanel(on); document.body.classList.toggle('hist-open',on); document.getElementById('coursePick').style.display=on?'none':'';
   const sb=document.getElementById('startbtn'), p=document.querySelector('#ov p'), h2=document.querySelector('#ov h2');
   if(on){ sb.dataset.hwas=sb.style.display; sb.style.display='none'; p.dataset.hwas=p.style.display; p.style.display='none'; h2.dataset.hwas=h2.style.display; h2.style.display='none'; openCal(); }
   else { if(sb.dataset.hwas!=null){ sb.style.display=sb.dataset.hwas; delete sb.dataset.hwas; } if(p.dataset.hwas!=null){ p.style.display=p.dataset.hwas; delete p.dataset.hwas; } if(h2.dataset.hwas!=null){ h2.style.display=h2.dataset.hwas; delete h2.dataset.hwas; } } }
