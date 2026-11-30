@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Just Drive</title>
+  <meta name="description" content="Drive a hilly city full of traffic three ways: race takeout to customers in Delivery, shake off the police in Getaway, or just cruise in Joyride.">
+  <meta name="theme-color" content="#1d2230">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Just Drive">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- In-run HUD: the three stats change with the mode -->
+  <div id="hud" class="hidden">
+    <div class="hud-row">
+      <div class="stat"><span id="label-1" class="label">Shift</span><span id="stat-1" class="value">2:00</span></div>
+      <div class="stat"><span id="label-2" class="label">Cash</span><span id="stat-2" class="value">$0</span></div>
+      <div class="stat"><span id="label-3" class="label">Speed</span><span id="stat-3" class="value">0 mph</span></div>
+    </div>
+    <div class="hud-side">
+    <div class="meters">
+      <div id="meter-health" class="meter"><span class="label">Car</span><div class="bar"><div class="fill"></div></div></div>
+    </div>
+    <!-- Delivery: the current order -->
+    <div id="order" class="order hidden">
+      <div class="order-line"><span id="order-text">Pick up an order</span><span id="order-dist" class="order-dist"></span></div>
+      <div id="order-meters" class="meters hidden">
+        <div id="meter-time" class="meter"><span class="label">Time</span><div class="bar"><div class="fill"></div></div><span id="order-left" class="meter-val">0s</span></div>
+        <div id="meter-food" class="meter"><span class="label">Food</span><div class="bar"><div class="fill"></div></div></div>
+      </div>
+    </div>
+    <!-- Getaway: how the chase is going -->
+    <div id="chase" class="order hidden">
+      <div id="status" class="order-line"><span id="status-text">The police are coming</span><span id="chase-speed" class="order-dist">0 mph</span></div>
+      <div class="meters">
+        <div id="meter-bust" class="meter"><span class="label">Busted</span><div class="bar"><div class="fill"></div></div></div>
+        <div id="meter-evade" class="meter"><span class="label">Lose 'em</span><div class="bar"><div class="fill"></div></div></div>
+      </div>
+    </div>
+    </div>
+  </div>
+  <canvas id="map" class="hidden" width="240" height="240"></canvas>
+  <div id="zone-hint" class="hidden">Stop here!</div>
+
+  <!-- Start hint, shown during the countdown -->
+  <div id="hint" class="hidden">
+    <div class="hint-touch">Left thumb: gas and brake · Right thumb: steer</div>
+    <div class="hint-keys">↑/↓ gas and brake (hold ↓ to reverse) · ←/→ steer · Space brakes</div>
+  </div>
+
+  <!-- the two thumb joysticks (drawn where each thumb lands) -->
+  <div id="stick-pedal" class="stick vertical"><div class="knob"></div></div>
+  <div id="stick-wheel" class="stick horizontal"><div class="knob"></div></div>
+
+  <div id="toast"></div>
+
+  <!-- Main menu -->
+  <div id="menu" class="overlay">
+    <div class="card menu-card">
+      <h1>Just <span>Drive</span></h1>
+      <p class="tag">One hilly city. Three ways to drive it.</p>
+      <div class="modes">
+        <button id="btn-delivery" class="btn primary mode-btn">🥡 Delivery<small id="best-delivery">Best shift $0.00</small></button>
+        <button id="btn-getaway" class="btn primary mode-btn">🚨 Getaway<small id="best-getaway">Best 0 · longest 0:00</small></button>
+        <button id="btn-joyride" class="btn mode-btn">🚗 Joyride<small id="best-joyride">Free driving, no clock</small></button>
+      </div>
+      <p class="menu-note">Left thumb: gas and brake. Right thumb: steer.</p>
+      <div class="menu-row">
+        <button id="btn-prefs" class="btn">⚙️ Settings</button>
+      </div>
+      <button id="btn-reset" class="link-btn">Reset scores</button>
+    </div>
+  </div>
+
+  <!-- Preferences: the car's style and colours (chips and swatches are built in ui.js) -->
+  <div id="prefs" class="overlay prefs hidden">
+    <div class="card">
+      <h2>Settings</h2>
+      <div class="pref" id="pref-style"><div class="pref-label">Car</div><div class="styles"></div></div>
+      <div class="pref" data-pref="body"><div class="pref-label">Paint</div><div class="swatches"></div></div>
+      <div class="pref" data-pref="stripe"><div class="pref-label">Stripes</div><div class="swatches"></div></div>
+      <div class="pref" data-pref="rims"><div class="pref-label">Rims</div><div class="swatches"></div></div>
+      <div class="pref pref-slider">
+        <div class="pref-label">Touch steering <span id="sens-value" class="pref-value"></span></div>
+        <input id="sens" type="range" aria-label="Touch steering sensitivity">
+        <div class="slider-ends"><span>Gentle</span><span>Sharp</span></div>
+      </div>
+      <div class="pref">
+        <div class="pref-label">Mode intros</div>
+        <button id="btn-intros" class="side-chip">On</button>
+      </div>
+      <button id="btn-prefs-done" class="btn primary">Done</button>
+      <button id="btn-prefs-reset" class="link-btn">Reset settings</button>
+    </div>
+  </div>
+
+  <!-- Results (Delivery and Getaway each fill their own table) -->
+  <div id="results" class="overlay hidden">
+    <div class="card">
+      <h2 id="res-title">Shift over</h2>
+      <div id="res-best-badge" class="badge hidden">NEW BEST!</div>
+      <div class="big-dist" id="res-big">$0</div>
+      <table id="res-delivery" class="res-table">
+        <tr><td>Deliveries</td><td id="res-drops">0</td></tr>
+        <tr><td>Fares</td><td id="res-fares">$0</td></tr>
+        <tr><td>Tips</td><td id="res-tips">$0</td></tr>
+        <tr><td>On time</td><td id="res-ontime">0</td></tr>
+        <tr><td>Food condition</td><td id="res-food">–</td></tr>
+        <tr><td>Bumps</td><td id="res-bumps">0</td></tr>
+      </table>
+      <table id="res-getaway" class="res-table">
+        <tr><td>Time free</td><td id="res-time">0:00</td></tr>
+        <tr><td>Top wanted level</td><td id="res-stars">★</td></tr>
+        <tr><td>Times you lost them</td><td id="res-lost">0</td></tr>
+        <tr><td>Cops rammed</td><td id="res-rams">0</td></tr>
+        <tr><td>Best airtime</td><td id="res-air">0.0s</td></tr>
+      </table>
+      <div class="pill-row"><div class="pill">🏆 Best <b id="res-best">0</b></div></div>
+      <button id="btn-again" class="btn primary">Go again</button>
+      <button id="btn-menu" class="btn">Menu</button>
+    </div>
+  </div>
+
+  <!-- Paused -->
+  <div id="pause" class="overlay hidden">
+    <div class="card">
+      <h2>Paused</h2>
+      <button id="btn-resume" class="btn primary">Resume</button>
+      <button id="btn-pause-end" class="btn">End shift</button>
+    </div>
+  </div>
+
+  <!-- Mode intro: a few tips, each pointing at the part of the screen it's about -->
+  <div id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <svg aria-hidden="true"><defs><mask id="tour-mask"><rect width="100%" height="100%" fill="#fff"/><g id="tour-holes"></g></mask></defs>
+      <rect width="100%" height="100%" fill="#0a0d16" fill-opacity=".62" mask="url(#tour-mask)"/></svg>
+    <div id="tour-rings"></div>
+    <div id="tour-card"><div class="tour-n" id="tour-n"></div><h3 id="tour-title"></h3><div id="tour-body"></div>
+      <label><input type="checkbox" id="tour-never"> Don't show again</label>
+      <div class="tour-foot"><div class="tour-dots" id="tour-dots"></div><div class="tour-btns"><button id="tour-skip">Skip</button><button id="tour-back">Back</button><button id="tour-next" class="primary">Next</button></div></div>
+    </div>
+  </div>
+
+  <button id="btn-mute" class="small-btn" aria-label="Mute sound"></button>
+  <button id="btn-pause" class="small-btn hidden" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.2"/><rect x="14" y="4" width="5" height="16" rx="1.2"/></svg></button>
+
+  <script type="module" src="src/main.js"></script>
+  <script>
+    // installable / offline support (service workers need https or localhost)
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
+  </script>
+</body>
+</html>

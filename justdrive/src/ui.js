@@ -1,0 +1,563 @@
+// DOM overlays: menu (with the three modes), settings, each mode's intro tips, the HUD (whose stats change with the
+// mode: the shift and the current order in Delivery, the wanted level and the Busted and Lose 'em
+// meters in Getaway), the minimap, the start hint and results.
+
+import { DEFAULT_COLORS, DEFAULT_STYLE, STYLE_IDS, DEFAULT_SENSITIVITY, SENS_MIN, SENS_MAX } from './save.js';
+import { STYLES } from './car.js';
+import { BLOCKS, BLOCK, streetAt, HALF, LIMIT, ROAD_W } from './city.js';
+import { MAX_HEALTH } from './driving.js';
+
+const $ = (id) => document.getElementById(id);
+export const MPH = 2.23694; // m/s -> mph
+export const money = (n) => `$${n.toFixed(2)}`;
+const fmt = (n) => Math.floor(n).toLocaleString();
+export const clock = (s) => {
+  const t = Math.max(0, Math.ceil(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+const metres = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
+export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
+const END_LABEL = { delivery: 'End shift', getaway: 'Give up', joyride: 'End joyride' };
+
+// ---------- mode intros ----------
+// A few tips when a mode starts, each pointing at the part of the screen it's about (el: CSS
+// selectors to spotlight; none for a card in the middle). b() is the tip's HTML.
+const touch = () => matchMedia('(pointer: coarse)').matches;
+const DRIVE = {
+  t: 'Driving', el: [],
+  b: () => (touch()
+    ? '<p><b>Left thumb</b> anywhere on the left half: push up to go, pull down to brake. Keep pulling once you\'ve stopped to reverse.</p><p><b>Right thumb</b> anywhere on the right half: slide left or right to steer.</p>'
+    : '<p><b>↑ / ↓</b> (or W / S) to go and brake; keep holding ↓ once you\'ve stopped to reverse. <b>Space</b> is the brake alone.</p><p><b>← / →</b> (or A / D) to steer.</p>')
+    + '<p>Brake hard into a turn and the back end slides round. Over a crest at speed, you\'ll fly.</p>',
+};
+const damage = (end) => ({
+  t: 'Damage', el: ['#meter-health'],
+  b: () => `<p>Every crash costs the car health: more the faster you hit and the harder the thing. Below half it smokes. At zero it's totaled ${end}.</p>`,
+});
+const PAUSE = {
+  t: 'Pause &amp; sound', el: ['#btn-pause', '#btn-mute'],
+  b: () => '<p>Pause any time (that\'s where you end the run too), and turn the sound on or off. These intros can be switched back on in <b>Settings</b>.</p>',
+};
+const TOURS = {
+  delivery: [
+    DRIVE,
+    { t: 'Pick up an order', el: ['#order'], b: () => '<p>Three orders glow <b class="or">orange</b> outside restaurants, each showing what it pays. Pull into one and <b>stop</b> to pick it up.</p>' },
+    { t: 'Deliver it', el: ['#map'], b: () => '<p>The customer\'s door glows <b class="gr">green</b>. Follow the arrow over your car, or the map, and stop in the circle before the order timer runs out.</p><p>Quick and careful earns a bigger tip. Late orders pay half.</p>' },
+    { t: 'The shift', el: ['.hud-row'], b: () => '<p>You start with two minutes on the clock, and every delivery buys more: more the quicker you were. When it runs out, the shift is over.</p>' },
+    damage('and the shift is over'),
+    PAUSE,
+  ],
+  getaway: [
+    DRIVE,
+    { t: 'Wanted', el: ['.hud-row'], b: () => '<p>The police are coming. The longer they chase you, and every cop you ram, the more <b>stars</b>: more cops, and faster ones. You score more every second at each star.</p>' },
+    { t: 'Busted', el: ['#meter-bust'], b: () => '<p>Stop or crawl with a cop right on you and this fills. Fill it and you\'re caught. Keep moving and it drains.</p>' },
+    { t: 'Lose \'em', el: ['#meter-evade'], b: () => '<p>Once they\'ve spotted you, get out of every cop\'s sight (round a corner, behind a block) and this fills. Fill it to drop a star, for a big bonus.</p>' },
+    { t: 'The map', el: ['#map'], b: () => '<p>Cops flash red and blue on the map. Listen too: the siren gets louder and sharper as they close in.</p>' },
+    damage('and you\'re done'),
+    PAUSE,
+  ],
+  joyride: [
+    DRIVE,
+    { t: 'Joyride', el: ['.hud-row'], b: () => '<p>No clock, no orders, no police. Explore the city, and see how much air you can catch where the streets tip over the hills. Your best airtime is saved.</p>' },
+    damage('(here it just gets patched up)'),
+    PAUSE,
+  ],
+};
+
+const PALETTE = [
+  '#e84a3a', '#ff9a2e', '#f5c518', '#2fb36b', '#1fb5b5',
+  '#2f7fd4', '#8a5cd0', '#f06292', '#f7f7f2', '#23262e',
+];
+
+export class UI {
+  constructor(handlers) {
+    this.h = handlers; // { play(mode), endRun, pause, reset, style(id), colors(colors), sensitivity(k), intros() }
+    this.prefsOpen = false; // the preferences panel is up; main.js frames the car close-up
+    this.tour = { open: false, steps: [], i: 0, mode: null, done: null };
+    this.buildTour();
+    this.lastBig = null;
+    this.lastStars = 0;
+    this.buildPrefs();
+    this.map = $('map');
+    this.mapCtx = this.map.getContext('2d');
+    for (const mode of ['delivery', 'getaway', 'joyride']) $(`btn-${mode}`).onclick = () => this.h.play(mode);
+    $('btn-again').onclick = () => this.h.play(this.mode);
+    $('btn-menu').onclick = () => this.showMenu(this.save);
+    $('btn-pause').onclick = () => this.h.pause(true);
+    $('btn-resume').onclick = () => this.h.pause(false);
+    $('btn-pause-end').onclick = () => {
+      this.h.pause(false);
+      this.h.endRun();
+    };
+    $('btn-reset').onclick = () => {
+      if (confirm('Reset your best scores?')) this.h.reset();
+    };
+  }
+
+  show(screen) {
+    for (const id of ['menu', 'results', 'prefs', 'pause']) $(id).classList.toggle('hidden', id !== screen);
+    this.prefsOpen = screen === 'prefs';
+  }
+
+  // ---------- preferences: body style; body, stripe and rim colours; steering ----------
+  buildPrefs() {
+    const styles = document.querySelector('#pref-style .styles');
+    for (const id of STYLE_IDS) {
+      const b = document.createElement('button');
+      b.className = 'style-chip';
+      b.dataset.style = id;
+      b.textContent = STYLES[id].name;
+      b.onclick = () => this.setStyle(id);
+      styles.append(b);
+    }
+    for (const row of document.querySelectorAll('.pref[data-pref]')) {
+      const key = row.dataset.pref;
+      const box = row.querySelector('.swatches');
+      for (const color of PALETTE) {
+        const b = document.createElement('button');
+        b.className = 'swatch';
+        b.style.background = color;
+        b.dataset.color = color;
+        b.setAttribute('aria-label', `${key} ${color}`);
+        b.onclick = () => this.setColor(key, color);
+        box.append(b);
+      }
+      // any other colour, via the browser's own picker
+      const custom = document.createElement('label');
+      custom.className = 'swatch custom';
+      custom.title = 'Pick any colour';
+      const input = document.createElement('input');
+      input.type = 'color';
+      input.setAttribute('aria-label', `${key} custom colour`);
+      input.oninput = () => this.setColor(key, input.value);
+      custom.append(input);
+      box.append(custom);
+    }
+    $('btn-prefs').onclick = () => this.showPrefs();
+    $('btn-intros').onclick = () => {
+      // one switch for all three: on brings every mode's intro back
+      const on = !Object.values(this.save.intros).some(Boolean);
+      for (const k of Object.keys(this.save.intros)) this.save.intros[k] = on;
+      this.h.intros();
+      this.refreshPrefs();
+    };
+    $('btn-prefs-done').onclick = () => this.showMenu(this.save);
+    $('btn-prefs-reset').onclick = () => {
+      this.save.style = DEFAULT_STYLE;
+      this.h.style(DEFAULT_STYLE);
+      this.save.colors = { ...DEFAULT_COLORS };
+      this.h.colors(this.save.colors);
+      this.save.touchSensitivity = DEFAULT_SENSITIVITY;
+      this.h.sensitivity(DEFAULT_SENSITIVITY);
+      for (const k of Object.keys(this.save.intros)) this.save.intros[k] = true;
+      this.h.intros();
+      this.refreshPrefs();
+    };
+    const sens = $('sens');
+    sens.min = SENS_MIN;
+    sens.max = SENS_MAX;
+    sens.step = 0.05;
+    sens.oninput = () => {
+      this.save.touchSensitivity = Number(sens.value);
+      this.h.sensitivity(this.save.touchSensitivity);
+      this.showSensitivity();
+    };
+  }
+
+  showPrefs() {
+    this.refreshPrefs();
+    this.show('prefs');
+  }
+
+  setStyle(id) {
+    this.save.style = id;
+    this.h.style(id);
+    this.refreshPrefs();
+  }
+
+  setColor(key, color) {
+    this.save.colors = { ...this.save.colors, [key]: color };
+    this.h.colors(this.save.colors);
+    this.refreshPrefs();
+  }
+
+  showSensitivity() {
+    $('sens').value = this.save.touchSensitivity;
+    $('sens-value').textContent = `${Math.round(this.save.touchSensitivity * 100)}%`;
+  }
+
+  // mark the swatch matching each current colour; a colour outside the palette lights up the custom one
+  refreshPrefs() {
+    this.showSensitivity();
+    const intros = Object.values(this.save.intros).filter(Boolean).length;
+    $('btn-intros').textContent = intros === 3 ? 'On' : intros === 0 ? 'Off' : 'On for some modes';
+    $('btn-intros').classList.toggle('selected', intros > 0);
+    for (const b of document.querySelectorAll('.style-chip')) b.classList.toggle('selected', b.dataset.style === this.save.style);
+    for (const row of document.querySelectorAll('.pref[data-pref]')) {
+      const current = this.save.colors[row.dataset.pref];
+      let matched = false;
+      for (const s of row.querySelectorAll('.swatch:not(.custom)')) {
+        const on = s.dataset.color === current;
+        s.classList.toggle('selected', on);
+        matched ||= on;
+      }
+      row.querySelector('.swatch.custom').classList.toggle('selected', !matched);
+      row.querySelector('input').value = current;
+    }
+  }
+
+  showMenu(save) {
+    this.save = save;
+    $('best-delivery').textContent = save.bestCash > 0 ? `Best shift ${money(save.bestCash)} · ${save.bestDrops} drop${save.bestDrops === 1 ? '' : 's'}` : 'Race takeout across town';
+    $('best-getaway').textContent = save.bestScore > 0 ? `Best ${fmt(save.bestScore)} · longest ${clock(save.longest)}` : 'Shake off the police';
+    $('best-joyride').textContent = save.bestAir > 0 ? `Best air ${save.bestAir.toFixed(1)}s` : 'Free driving, no clock';
+    this.show('menu');
+    this.setMode('menu');
+  }
+
+  // which in-world UI is visible for a game state, and for which mode
+  setMode(state, mode = this.mode) {
+    this.mode = mode;
+    const playing = state === 'intro' || state === 'ready' || state === 'run' || state === 'ending';
+    $('hud').classList.toggle('hidden', !playing);
+    $('map').classList.toggle('hidden', !playing);
+    $('btn-pause').classList.toggle('hidden', state !== 'run' && state !== 'intro');
+    $('hint').classList.toggle('hidden', state !== 'ready');
+    $('order').classList.toggle('hidden', mode !== 'delivery');
+    $('chase').classList.toggle('hidden', mode !== 'getaway');
+    $('btn-pause-end').textContent = END_LABEL[mode] || 'End';
+    if (!playing) $('zone-hint').classList.add('hidden');
+    if (state !== 'menu') this.show(null);
+  }
+
+  // ---------- mode intros ----------
+  buildTour() {
+    $('tour-next').onclick = () => this.tourStep(1);
+    $('tour-back').onclick = () => this.tourStep(-1);
+    $('tour-skip').onclick = () => this.closeTour();
+    window.addEventListener('keydown', (e) => {
+      if (!this.tour.open) return;
+      e.stopImmediatePropagation();
+      if (e.key === 'Escape') this.closeTour();
+      else if (e.key === 'ArrowRight' || e.key === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat) this.tourStep(1);
+      } else if (e.key === 'ArrowLeft') this.tourStep(-1);
+    }, { capture: true });
+    window.addEventListener('resize', () => this.drawTour());
+  }
+
+  // Show a mode's intro if it's still switched on; done() runs when it's closed (or straight away)
+  maybeTour(mode, done) {
+    if (!this.save.intros[mode]) return done();
+    Object.assign(this.tour, { open: true, steps: TOURS[mode], i: 0, mode, done });
+    $('tour-never').checked = false;
+    $('tour').classList.add('open');
+    // let the HUD lay itself out before measuring what to point at
+    requestAnimationFrame(() => this.drawTour());
+  }
+
+  closeTour() {
+    if (!this.tour.open) return;
+    this.tour.open = false;
+    $('tour').classList.remove('open');
+    if ($('tour-never').checked) {
+      this.save.intros[this.tour.mode] = false;
+      this.h.intros();
+    }
+    this.tour.done?.();
+  }
+
+  tourStep(d) {
+    const n = this.tour.i + d;
+    if (n < 0) return;
+    if (n >= this.tour.steps.length) return this.closeTour();
+    this.tour.i = n;
+    this.drawTour();
+  }
+
+  // Punch a hole in the dimmer over each thing the tip is about, ring it, and put the card
+  // beside it (below, else above, else to the side), or in the middle when it's about nothing
+  drawTour() {
+    const T = this.tour;
+    if (!T.open) return;
+    const S = T.steps[T.i], W = innerWidth, H = innerHeight, pad = 6, card = $('tour-card');
+    $('tour-n').textContent = `Tip ${T.i + 1} of ${T.steps.length}`;
+    $('tour-title').innerHTML = S.t;
+    $('tour-body').innerHTML = S.b();
+    $('tour-dots').innerHTML = T.steps.map((x, k) => `<i class="${k === T.i ? 'on' : ''}"></i>`).join('');
+    $('tour-back').style.visibility = T.i ? 'visible' : 'hidden';
+    $('tour-skip').style.display = T.i < T.steps.length - 1 ? '' : 'none';
+    $('tour-next').textContent = T.i < T.steps.length - 1 ? 'Next' : "Let's go";
+    const rs = S.el.map((q) => document.querySelector(q)).filter((e) => e && e.getClientRects().length)
+      .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+      .map((r) => ({ l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad }));
+    const NS = 'http://www.w3.org/2000/svg', holes = $('tour-holes'), rings = $('tour-rings');
+    holes.innerHTML = '';
+    rings.innerHTML = '';
+    for (const r of rs) {
+      const h = document.createElementNS(NS, 'rect');
+      for (const [k, v] of [['x', r.l], ['y', r.t], ['width', r.r - r.l], ['height', r.b - r.t], ['rx', 14], ['fill', '#000']]) h.setAttribute(k, v);
+      holes.append(h);
+      const d = document.createElement('div');
+      d.className = 'tour-ring';
+      Object.assign(d.style, { left: `${r.l}px`, top: `${r.t}px`, width: `${r.r - r.l}px`, height: `${r.b - r.t}px` });
+      rings.append(d);
+    }
+    let cw = Math.min(W - 24, 340);
+    card.style.width = `${cw}px`;
+    let ch = card.offsetHeight, x, y;
+    if (!rs.length) {
+      x = (W - cw) / 2;
+      y = (H - ch) / 2;
+    } else {
+      const U = { l: Math.min(...rs.map((r) => r.l)), t: Math.min(...rs.map((r) => r.t)), r: Math.max(...rs.map((r) => r.r)), b: Math.max(...rs.map((r) => r.b)) };
+      const cx = (U.l + U.r) / 2, cy = (U.t + U.b) / 2;
+      if (rs.length > 1 && U.r - U.l > W * 0.6 && U.b - U.t > H * 0.3) {
+        x = (W - cw) / 2;
+        y = (H - ch) / 2;
+      } else if (H - U.b - 12 >= ch + 8) {
+        x = cx - cw / 2;
+        y = U.b + 12;
+      } else if (U.t - 12 >= ch + 8) {
+        x = cx - cw / 2;
+        y = U.t - 12 - ch;
+      } else {
+        const room = Math.max(W - U.r, U.l) - 24;
+        cw = Math.min(340, room);
+        card.style.width = `${cw}px`;
+        ch = card.offsetHeight;
+        x = W - U.r > U.l ? U.r + 12 : U.l - 12 - cw;
+        y = cy - ch / 2;
+      }
+    }
+    card.style.left = `${Math.max(12, Math.min(W - cw - 12, x))}px`;
+    card.style.top = `${Math.max(12, Math.min(H - ch - 12, y))}px`;
+  }
+
+  stat(n, label, value) {
+    $(`label-${n}`).textContent = label;
+    $(`stat-${n}`).textContent = value;
+  }
+
+  // the middle stat pops when it goes up (cash, score)
+  big(label, value) {
+    this.stat(2, label, value);
+    if (this.lastBig !== null && value !== this.lastBig) {
+      const el = $('stat-2');
+      el.classList.remove('pop');
+      void el.offsetWidth;
+      el.classList.add('pop');
+    }
+    this.lastBig = value;
+  }
+
+  // run: the current run (see main.js); car: the player's Car; deliveries: the Deliveries
+  updateHud(run, car, deliveries) {
+    const health = car.health / MAX_HEALTH;
+    const hm = $('meter-health');
+    hm.querySelector('.fill').style.transform = `scaleX(${health})`;
+    hm.classList.toggle('warn', health <= 0.5 && health > 0.25);
+    hm.classList.toggle('low', health <= 0.25);
+    const mph = `${Math.round(car.speed * MPH)} mph`;
+    if (run.mode === 'delivery') this.deliveryHud(run, car, deliveries, mph);
+    else if (run.mode === 'getaway') this.getawayHud(run, mph);
+    else {
+      this.stat(1, 'Time', clock(run.time));
+      this.stat(2, 'Best air', `${run.bestAir.toFixed(1)}s`);
+      this.stat(3, 'Speed', mph);
+    }
+  }
+
+  deliveryHud(run, car, deliveries, mph) {
+    this.stat(1, 'Shift', clock(run.time));
+    $('stat-1').parentElement.classList.toggle('low', run.time < 15);
+    this.big('Cash', money(run.cash));
+    this.stat(3, 'Speed', mph);
+    const o = deliveries.order;
+    const line = $('order-text').parentElement;
+    line.classList.toggle('pickup', !o);
+    line.classList.toggle('dropoff', !!o);
+    $('order-text').textContent = o ? `🥡 ${o.from.name} → customer` : '🍔 Pick up an order';
+    $('order-dist').textContent = metres(deliveries.distance(car));
+    $('order-meters').classList.toggle('hidden', !o);
+    if (o) {
+      const frac = Math.max(0, o.left / o.limit);
+      const tm = $('meter-time');
+      tm.querySelector('.fill').style.transform = `scaleX(${frac})`;
+      tm.classList.toggle('warn', frac <= 0.5 && frac > 0.2);
+      tm.classList.toggle('low', frac <= 0.2);
+      $('order-left').textContent = o.late ? 'late' : `${Math.ceil(o.left)}s`;
+      $('meter-food').querySelector('.fill').style.transform = `scaleX(${o.condition / 100})`;
+    }
+    $('zone-hint').classList.toggle('hidden', !deliveries.inZoneMoving(car));
+  }
+
+  getawayHud(run, mph) {
+    this.stat(1, 'Time', clock(run.time));
+    $('stat-1').parentElement.classList.remove('low');
+    const st = $('stat-2');
+    $('label-2').textContent = 'Wanted';
+    st.textContent = stars(run.level);
+    st.classList.add('stars');
+    if (run.level !== this.lastStars) {
+      st.classList.remove('flash');
+      void st.offsetWidth;
+      st.classList.add('flash');
+      this.lastStars = run.level;
+    }
+    this.stat(3, 'Score', fmt(run.score));
+    $('chase-speed').textContent = mph;
+    $('meter-bust').querySelector('.fill').style.transform = `scaleX(${run.bust})`;
+    $('meter-bust').classList.toggle('hot', run.bust > 0.5);
+    $('meter-evade').querySelector('.fill').style.transform = `scaleX(${run.evade})`;
+    const line = $('status');
+    line.classList.toggle('chased', run.seen);
+    line.classList.toggle('hidden-from', !run.seen && run.spotted);
+    $('status-text').textContent = run.chasers === 0 || !run.spotted ? 'Here they come…'
+      : run.seen ? `🚨 ${run.chasers} cop${run.chasers > 1 ? 's' : ''} on you`
+      : '🫥 Out of sight. Keep it up!';
+  }
+
+  resetHud() {
+    this.lastBig = null;
+    this.lastStars = 0;
+    $('stat-2').classList.remove('stars', 'flash', 'pop');
+    $('stat-1').parentElement.classList.remove('low');
+  }
+
+  // the car took a hit: shake the damage meter
+  damage() {
+    const el = $('meter-health');
+    el.classList.remove('hit');
+    void el.offsetWidth;
+    el.classList.add('hit');
+  }
+
+  // the food took a knock: shake its meter
+  bump() {
+    const el = $('meter-food');
+    el.classList.remove('hit');
+    void el.offsetWidth;
+    el.classList.add('hit');
+  }
+
+  // ---------- minimap: north-up, centred on the car ----------
+  // deliveries and police are optional: whichever the mode has
+  drawMap(car, traffic, deliveries, police) {
+    const ctx = this.mapCtx, W = this.map.width, R = 150; // metres from centre to edge
+    const k = W / 2 / R;
+    const tx = (x) => W / 2 - (x - car.pos.x) * k; // +x is to the west on screen (north is +z)
+    const tz = (z) => W / 2 - (z - car.pos.z) * k;
+    ctx.fillStyle = '#8f949e';
+    ctx.fillRect(0, 0, W, W);
+    ctx.fillStyle = '#c9cbd1';
+    ctx.fillRect(tx(LIMIT), tz(LIMIT), (2 * LIMIT) * k, (2 * LIMIT) * k);
+    // parks and alleys
+    const city = this.city;
+    if (city) {
+      ctx.fillStyle = '#7cbf5e';
+      for (const key of city.parks) {
+        const [i, j] = key.split(',').map(Number);
+        const x0 = streetAt(i) + ROAD_W / 2, z0 = streetAt(j) + ROAD_W / 2, s = BLOCK - ROAD_W;
+        ctx.fillRect(tx(x0 + s), tz(z0 + s), s * k, s * k);
+      }
+      ctx.fillStyle = '#6e737c';
+      for (const a of city.alleys) ctx.fillRect(tx(a.x1), tz(a.z1), (a.x1 - a.x0) * k, (a.z1 - a.z0) * k);
+    }
+    ctx.fillStyle = '#5b5f68';
+    for (let i = 0; i <= BLOCKS; i++) {
+      const s = streetAt(i);
+      ctx.fillRect(tx(s + ROAD_W / 2), tz(HALF + ROAD_W / 2), ROAD_W * k, (2 * HALF + ROAD_W) * k);
+      ctx.fillRect(tx(HALF + ROAD_W / 2), tz(s + ROAD_W / 2), (2 * HALF + ROAD_W) * k, ROAD_W * k);
+    }
+    ctx.fillStyle = '#e8ecf2';
+    for (const v of traffic.vehicles) {
+      if (!v.path) continue;
+      ctx.fillRect(tx(v.x) - 2, tz(v.z) - 2, 4, 4);
+    }
+    // a dot, pinned to the edge when it's off the map
+    const dot = (x, z, color, r) => {
+      let px = tx(x), pz = tz(z);
+      const dx = px - W / 2, dz = pz - W / 2, m = Math.max(Math.abs(dx), Math.abs(dz)), lim = W / 2 - r - 3;
+      if (m > lim) {
+        px = W / 2 + (dx / m) * lim;
+        pz = W / 2 + (dz / m) * lim;
+      }
+      ctx.beginPath();
+      ctx.arc(px, pz, r, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+    };
+    if (deliveries?.order) dot(deliveries.order.to.x, deliveries.order.to.z, '#2fd37a', 11);
+    else if (deliveries) for (const o of deliveries.offers) dot(o.from.x, o.from.z, '#ff8a1e', 9);
+    if (police) {
+      // cops flash red and blue
+      const flash = performance.now() % 500 < 250;
+      for (const c of police.cops) if (c.active) dot(c.body.pos.x, c.body.pos.z, flash === c.phase > 0.5 ? '#ff2a2a' : '#2a6aff', 8);
+    }
+    // the car: an arrowhead pointing the way it faces
+    ctx.save();
+    ctx.translate(W / 2, W / 2);
+    ctx.rotate(-car.facing); // facing 0 is north (+z), and +x is west on this map
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(10, 11);
+    ctx.lineTo(0, 5);
+    ctx.lineTo(-10, 11);
+    ctx.closePath();
+    ctx.fillStyle = police ? '#f5c518' : '#e8332a';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = police ? '#1d2230' : '#ffffff';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // the Paused card covers the game; the pause button steps aside while it's up
+  showPause(on) {
+    this.show(on ? 'pause' : null);
+    $('btn-pause').classList.toggle('hidden', on);
+  }
+
+  toast(text) {
+    const el = $('toast');
+    el.textContent = text;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+  }
+
+  showResults(r, save) {
+    this.save = save;
+    const delivery = r.mode === 'delivery';
+    $('res-delivery').classList.toggle('hidden', !delivery);
+    $('res-getaway').classList.toggle('hidden', delivery);
+    $('res-best-badge').classList.toggle('hidden', !r.newBest);
+    if (delivery) {
+      $('res-title').textContent = r.totaled ? 'Totaled!' : r.newBest ? 'Best shift yet!' : 'Shift over';
+      $('res-big').textContent = money(r.cash);
+      $('res-drops').textContent = String(r.drops);
+      $('res-fares').textContent = money(r.fares);
+      $('res-tips').textContent = money(r.tips);
+      $('res-ontime').textContent = `${r.onTime} of ${r.drops}`;
+      $('res-food').textContent = r.drops ? `${Math.round(r.food / r.drops)}%` : '–';
+      $('res-bumps').textContent = String(r.bumps);
+      $('res-best').textContent = money(save.bestCash);
+    } else {
+      $('res-title').textContent = r.gaveUp ? 'You gave up' : r.totaled ? 'Totaled!' : 'Busted!';
+      $('res-big').textContent = fmt(r.score);
+      $('res-time').textContent = clock(r.time);
+      $('res-stars').textContent = stars(r.topLevel);
+      $('res-lost').textContent = String(r.lost);
+      $('res-rams').textContent = String(r.rams);
+      $('res-air').textContent = `${r.bestAir.toFixed(1)}s`;
+      $('res-best').textContent = fmt(save.bestScore);
+    }
+    this.setMode('results');
+    this.show('results');
+  }
+}

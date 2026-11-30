@@ -1,0 +1,346 @@
+// City traffic. Cars drive on the right along the street grid: each one follows a lane down a
+// block, then a curve through the intersection (straight on, or a right turn from the kerb
+// lane, a left from the inner one), signalling before it turns. They keep their distance from
+// whatever's ahead, you included, and take turns through intersections: a car only enters if
+// nothing crossing its path is already in there. There's a fixed pool of vehicles that is
+// moved round to stay near the player: one that falls far behind reappears somewhere you
+// can't see (round a corner, behind a block) or a long way off, so nothing pops into view.
+
+import * as THREE from 'three';
+import { buildVehicle, randomPaint } from './vehicles.js';
+import { BLOCKS, streetAt, ROAD_W, LANE_W, heightAt } from './city.js';
+
+const COUNT = 30; // vehicles in the pool
+const NEAR = 30; // never spawn closer to the player than this...
+const SPAWN = 170; // ...or further than this
+const DESPAWN = 230; // past this a vehicle is moved
+const SEEN = 140; // a spawn closer than this must be out of the player's line of sight
+const STOP_BACK = ROAD_W / 2 + 3.5; // lanes end this far before an intersection's centre
+const LANE_OFF = [LANE_W / 2, LANE_W * 1.5]; // inner and kerb lane offsets from the centre line
+const ACCEL = 3;
+const DECEL = 9;
+const GAP = 2.5; // bumper-to-bumper distance cars keep when stopped
+const SIGNAL = 30; // start signalling this far before a turn
+const WAIT_MAX = 5; // after waiting this long at an intersection, go anyway
+const STALL_MAX = 6; // stuck this long with something in the way: squeeze through it
+const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // +x, +z, -x, -z
+const TYPES = [['sedan', 30], ['hatch', 20], ['suv', 18], ['pickup', 8], ['van', 10], ['boxtruck', 7], ['bus', 7]];
+
+function pickType() {
+  const total = TYPES.reduce((a, [, w]) => a + w, 0);
+  let x = Math.random() * total;
+  for (const [t, w] of TYPES) if ((x -= w) < 0) return t;
+  return 'sedan';
+}
+
+const inGrid = (i, j) => i >= 0 && j >= 0 && i <= BLOCKS && j <= BLOCKS;
+
+// The lane down a block: from node (i, j) heading dir d, lane k (0 inner, 1 kerb)
+function lanePath(i, j, d, k) {
+  const [fx, fz] = DIRS[d];
+  const rx = -fz, rz = fx; // right-hand side: traffic keeps right
+  const ax = streetAt(i), az = streetAt(j), bx = streetAt(i + fx), bz = streetAt(j + fz);
+  const off = LANE_OFF[k];
+  const x0 = ax + fx * STOP_BACK + rx * off, z0 = az + fz * STOP_BACK + rz * off;
+  const x1 = bx - fx * STOP_BACK + rx * off, z1 = bz - fz * STOP_BACK + rz * off;
+  return { kind: 'lane', i, j, d, k, x0, z0, x1, z1, fx, fz, len: Math.hypot(x1 - x0, z1 - z0), ni: i + fx, nj: j + fz };
+}
+
+// turn: 0 straight, 1 right, -1 left
+const turnDir = (d, turn) => (d + (turn === 1 ? 1 : turn === -1 ? 3 : 0)) % 4; // DIRS turns right as the index rises
+const laneFor = (k, turn) => (turn === 1 ? 1 : turn === -1 ? 0 : k);
+
+// The curve through intersection (ni, nj) from the end of one lane to the start of the next
+const turnCache = new Map();
+function turnPath(from, turn) {
+  const d2 = turnDir(from.d, turn), k2 = laneFor(from.k, turn);
+  const key = `${from.ni},${from.nj},${from.d},${from.k},${turn}`;
+  let t = turnCache.get(key);
+  if (t) return t;
+  const out = lanePath(from.ni, from.nj, d2, k2);
+  const p0 = [from.x1, from.z1], p3 = [out.x0, out.z0];
+  const h = Math.hypot(p3[0] - p0[0], p3[1] - p0[1]) * (turn ? 0.55 : 0.33);
+  const p1 = [p0[0] + from.fx * h, p0[1] + from.fz * h], p2 = [p3[0] - out.fx * h, p3[1] - out.fz * h];
+  // sample the bezier into a polyline with cumulative lengths
+  const pts = [];
+  let len = 0;
+  for (let n = 0; n <= 16; n++) {
+    const u = n / 16, a = (1 - u) ** 3, b = 3 * (1 - u) ** 2 * u, c = 3 * (1 - u) * u * u, e = u ** 3;
+    const x = a * p0[0] + b * p1[0] + c * p2[0] + e * p3[0], z = a * p0[1] + b * p1[1] + c * p2[1] + e * p3[1];
+    if (pts.length) len += Math.hypot(x - pts[pts.length - 1].x, z - pts[pts.length - 1].z);
+    pts.push({ x, z, s: len });
+  }
+  t = { kind: 'turn', turn, from: from.d, ni: from.ni, nj: from.nj, pts, len, out };
+  turnCache.set(key, t);
+  return t;
+}
+
+// position and heading at distance s along a path, into o = { x, z, fx, fz }
+function sample(path, s, o) {
+  if (path.kind === 'lane') {
+    const u = Math.min(1, Math.max(0, s / path.len));
+    o.x = path.x0 + (path.x1 - path.x0) * u;
+    o.z = path.z0 + (path.z1 - path.z0) * u;
+    o.fx = path.fx;
+    o.fz = path.fz;
+    return o;
+  }
+  const pts = path.pts;
+  let n = 1;
+  while (n < pts.length - 1 && pts[n].s < s) n++;
+  const a = pts[n - 1], b = pts[n];
+  const u = Math.min(1, Math.max(0, (s - a.s) / Math.max(1e-6, b.s - a.s)));
+  o.x = a.x + (b.x - a.x) * u;
+  o.z = a.z + (b.z - a.z) * u;
+  const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  o.fx = (b.x - a.x) / l;
+  o.fz = (b.z - a.z) / l;
+  return o;
+}
+
+// the turns open at the end of a lane: no U-turns, and only onto streets that exist
+function choices(lane) {
+  const all = [0, 1, -1].filter((t) => {
+    const [fx, fz] = DIRS[turnDir(lane.d, t)];
+    return inGrid(lane.ni + fx, lane.nj + fz);
+  });
+  const fit = all.filter((t) => t === 0 || (t === 1 && lane.k === 1) || (t === -1 && lane.k === 0));
+  return fit.length ? fit : all;
+}
+
+const tmp = { x: 0, z: 0, fx: 0, fz: 1 };
+
+export class Traffic {
+  constructor(scene, city) {
+    this.scene = scene;
+    this.city = city;
+    this.vehicles = [];
+    this.nodes = new Map(); // "i,j" -> vehicles in that intersection
+    this.honks = []; // vehicles that honked since the game last read them
+    this.clock = 0;
+  }
+
+  reset(px, pz) {
+    for (const v of this.vehicles) this.scene.remove(v.group);
+    this.vehicles.length = 0;
+    this.nodes.clear();
+    for (let n = 0; n < COUNT; n++) {
+      const type = pickType();
+      const built = buildVehicle(type, randomPaint(Math.random, type));
+      const v = {
+        type, group: built.group, spec: built.spec, blinkers: built.blinkers,
+        x: 0, z: 0, yaw: 0, vx: 0, vz: 0, ox: 0, oz: 0, speed: 0, cruise: 0,
+        stun: 0, wait: 0, stall: 0, ghost: 0, turn: 0, path: null, s: 0, honked: 0,
+      };
+      v.box = { x: 0, z: 0, hw: v.spec.W / 2, hl: v.spec.L / 2, rot: 0 };
+      this.scene.add(v.group);
+      this.vehicles.push(v);
+      this.place(v, px, pz, 12);
+    }
+  }
+
+  // put a vehicle somewhere on a lane between minDist and SPAWN from the player, clear of others
+  place(v, px, pz, minDist = NEAR) {
+    this.leave(v);
+    for (let tries = 0; tries < 40; tries++) {
+      const i = Math.floor(Math.random() * (BLOCKS + 1)), j = Math.floor(Math.random() * (BLOCKS + 1));
+      const d = Math.floor(Math.random() * 4);
+      const [fx, fz] = DIRS[d];
+      if (!inGrid(i + fx, j + fz)) continue;
+      const lane = lanePath(i, j, d, Math.random() < 0.5 ? 0 : 1);
+      const s = Math.random() * lane.len;
+      sample(lane, s, tmp);
+      const dist = Math.hypot(tmp.x - px, tmp.z - pz);
+      if (dist < minDist || dist > SPAWN) continue;
+      // (the first fill, before you start, can go anywhere)
+      if (minDist >= NEAR && dist < SEEN && this.city?.lineOfSight(px, pz, tmp.x, tmp.z)) continue;
+      if (this.vehicles.some((o) => o !== v && o.path && Math.hypot(o.x - tmp.x, o.z - tmp.z) < 14)) continue;
+      v.path = lane;
+      v.s = s;
+      v.turn = this.chooseTurn(lane);
+      v.cruise = (v.type === 'bus' || v.type === 'boxtruck' ? 9 : 11) + Math.random() * 3;
+      v.speed = v.cruise * 0.8;
+      v.ox = v.oz = 0;
+      v.stun = v.wait = v.stall = v.ghost = 0;
+      this.pose(v);
+      v.group.visible = true;
+      return true;
+    }
+    v.group.visible = false;
+    v.path = null;
+    return false;
+  }
+
+  chooseTurn(lane) {
+    const c = choices(lane);
+    // mostly straight on, sometimes a turn
+    if (c.includes(0) && Math.random() < 0.55) return 0;
+    return c[Math.floor(Math.random() * c.length)];
+  }
+
+  nodeList(i, j) {
+    const k = `${i},${j}`;
+    if (!this.nodes.has(k)) this.nodes.set(k, []);
+    return this.nodes.get(k);
+  }
+
+  leave(v) {
+    if (v.path?.kind !== 'turn') return;
+    const list = this.nodeList(v.path.ni, v.path.nj);
+    const at = list.indexOf(v);
+    if (at >= 0) list.splice(at, 1);
+  }
+
+  // May v go into the intersection at the end of its lane? Yes if nothing in there crosses its
+  // path: cars from the same direction are fine, and so are oncoming ones if nobody turns left.
+  mayEnter(v) {
+    const lane = v.path;
+    for (const o of this.nodeList(lane.ni, lane.nj)) {
+      if (o.path.from === lane.d) continue;
+      if (o.path.from === (lane.d + 2) % 4 && o.path.turn !== -1 && v.turn !== -1) continue;
+      return false;
+    }
+    return true;
+  }
+
+  // The player is a { x, z, hw, hl, rot, vx, vz } box everyone keeps clear of
+  update(dt, player) {
+    this.clock += dt;
+    for (const v of this.vehicles) {
+      if (!v.path) {
+        // nowhere hidden to put it last time: try again in a moment rather than every frame
+        v.retry = (v.retry ?? 0) - dt;
+        if (v.retry <= 0 && !this.place(v, player.x, player.z)) v.retry = 0.5;
+        continue;
+      }
+      if (Math.hypot(v.x - player.x, v.z - player.z) > DESPAWN) {
+        this.place(v, player.x, player.z);
+        continue;
+      }
+      this.drive(v, dt, player);
+    }
+  }
+
+  drive(v, dt, player) {
+    const path = v.path;
+    sample(path, v.s, tmp);
+    const fx = tmp.fx, fz = tmp.fz, rx = -fz, rz = fx;
+    const myHalf = v.spec.L / 2;
+
+    // the nearest thing ahead in (or overlapping) our lane
+    let gap = Infinity;
+    const check = (x, z, hw, hl) => {
+      const dx = x - v.x, dz = z - v.z;
+      const along = dx * fx + dz * fz, side = Math.abs(dx * rx + dz * rz);
+      if (along <= 0 || along > 40 || side > v.spec.W / 2 + hw + 0.5) return;
+      gap = Math.min(gap, along - myHalf - hl);
+    };
+    if (v.ghost <= 0) {
+      for (const o of this.vehicles) if (o !== v && o.path) check(o.x, o.z, o.spec.W / 2, o.spec.L / 2);
+    }
+    // the player, measured as the larger of their half sizes since they can be at any angle
+    const pr = Math.max(player.hw, player.hl);
+    check(player.x, player.z, pr, pr);
+
+    let want = v.cruise * (path.kind === 'turn' && path.turn ? 0.6 : 1);
+    if (gap < Infinity) want = Math.min(want, Math.max(0, gap - GAP) * 1.1);
+
+    // waiting our turn at the intersection
+    const left = path.len - v.s;
+    if (path.kind === 'lane' && left < 14) {
+      if (!this.mayEnter(v) && v.wait < WAIT_MAX) {
+        want = Math.min(want, Math.max(0, left - 0.5) * 1.2);
+        if (v.speed < 0.5) v.wait += dt;
+      }
+    }
+
+    // stuck behind something for ages (usually you): lean on the horn, then squeeze past
+    if (want < 0.5 && v.speed < 0.5) {
+      v.stall += dt;
+      if (v.stall > 2.5 && v.honked <= 0 && Math.hypot(player.x - v.x, player.z - v.z) < 16) {
+        this.honks.push(v);
+        v.honked = 4;
+      }
+      if (v.stall > STALL_MAX) {
+        v.ghost = 2;
+        v.stall = 0;
+      }
+    } else v.stall = Math.max(0, v.stall - dt);
+    v.ghost = Math.max(0, v.ghost - dt);
+    v.honked = Math.max(0, v.honked - dt);
+
+    if (v.stun > 0) {
+      v.stun -= dt;
+      want = 0;
+    }
+    v.speed += Math.max(-DECEL * dt, Math.min(ACCEL * dt, want - v.speed));
+    v.s += v.speed * dt;
+
+    // on to the next piece of road
+    while (v.s >= v.path.len) {
+      v.s -= v.path.len;
+      if (v.path.kind === 'lane') {
+        const t = turnPath(v.path, v.turn);
+        v.wait = 0;
+        v.path = t;
+        this.nodeList(t.ni, t.nj).push(v);
+      } else {
+        this.leave(v);
+        v.path = v.path.out;
+        v.turn = this.chooseTurn(v.path);
+      }
+    }
+
+    // a shove from the player eases off back into the lane
+    const ease = Math.exp(-dt * 1.2);
+    v.ox *= ease;
+    v.oz *= ease;
+    this.pose(v);
+
+    // signal for the turn ahead
+    const blinkOn = this.clock * 2.5 % 1 < 0.5;
+    const signalling = v.path.kind === 'lane' && v.turn && v.path.len - v.s < SIGNAL;
+    if (v.blinkers) {
+      if (v.blinkers[0]) v.blinkers[0].visible = signalling && v.turn === -1 && blinkOn;
+      if (v.blinkers[1]) v.blinkers[1].visible = signalling && v.turn === 1 && blinkOn;
+    }
+  }
+
+  pose(v) {
+    sample(v.path, v.s, tmp);
+    v.x = tmp.x + v.ox;
+    v.z = tmp.z + v.oz;
+    const yaw = Math.atan2(tmp.fx, tmp.fz);
+    v.yaw = yaw + (v.stun > 0 ? Math.sin(v.stun * 18) * 0.03 * v.stun : 0);
+    v.vx = tmp.fx * v.speed;
+    v.vz = tmp.fz * v.speed;
+    const y = heightAt(v.x, v.z);
+    // pitch to the slope along the way it's heading
+    const ahead = heightAt(v.x + tmp.fx * 2, v.z + tmp.fz * 2), behind = heightAt(v.x - tmp.fx * 2, v.z - tmp.fz * 2);
+    v.group.position.set(v.x, y, v.z);
+    v.group.rotation.set(-Math.atan2(ahead - behind, 4), v.yaw, 0, 'YXZ');
+    v.box.x = v.x;
+    v.box.z = v.z;
+    v.box.rot = v.yaw;
+  }
+
+  // the player shoved v by (dx, dz) while moving at vel: it lurches and stops for a moment
+  shove(v, dx, dz, vel, mass) {
+    v.ox += dx;
+    v.oz += dz;
+    // a hard hit knocks it along a bit too
+    v.ox += vel.x * 0.02 / mass;
+    v.oz += vel.z * 0.02 / mass;
+    v.speed *= 0.6;
+    if (v.stun <= 0 && v.honked <= 0) {
+      this.honks.push(v);
+      v.honked = 3;
+    }
+    v.stun = Math.max(v.stun, 1.4);
+  }
+
+  // is there a vehicle within r of (x, z)?
+  near(x, z, r) {
+    return this.vehicles.some((v) => v.path && Math.hypot(v.x - x, v.z - z) < r);
+  }
+}

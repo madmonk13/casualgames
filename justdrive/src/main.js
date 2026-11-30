@@ -1,0 +1,720 @@
+// Just Drive: one hilly city, three ways to drive it.
+//   Delivery: pick up takeout from restaurants and race it to customers before the shift clock runs out.
+//   Getaway:  the police are after you; stay free as long as you can.
+//   Joyride:  no clock, no orders, no police.
+
+import * as THREE from 'three';
+import { City, streetAt, LANE_W } from './city.js';
+import { buildCar } from './car.js';
+import { setNight } from './nightlights.js';
+import { Car, CAR_HW, CAR_HL, MAX_HEALTH, boxOverlap } from './driving.js';
+import { Traffic } from './traffic.js';
+import { Deliveries } from './deliveries.js';
+import { Police } from './police.js';
+import { Input } from './input.js';
+import { UI, money } from './ui.js';
+import { loadSave, writeSave, clearSave, defaultSave } from './save.js';
+import { Clouds, Smoke } from './scenery.js';
+import { Environment } from './environment.js';
+import { Sfx } from './audio.js';
+
+const STEP = 1 / 120;
+const CITY_SEED = 7; // the same town every time, so you get to know it
+const START = { x: streetAt(4) - LANE_W * 1.5, z: streetAt(3) + 20, facing: 0 }; // kerb lane, heading north
+const COUNT_STEP = 0.6; // seconds per countdown beat
+const WRECK_TIME = 3; // seconds to watch a totaled car roll to a stop
+// Delivery
+const SHIFT_TIME = 120; // seconds on the clock at the start of a shift
+const BONUS_TIME = 8; // every delivery adds this...
+const QUICK_BONUS = 14; // ...plus up to this much more for getting there fast
+const BUMP_MIN = 4; // hits slower than this don't count as bumps
+// Getaway. Busted: crawl slower than BUST_SPEED with a cop within BUST_RANGE and the meter fills in BUST_TIME
+const BUST_RANGE = 7.5, BUST_SPEED = 3.5, BUST_TIME = 2.2, BUST_DRAIN = 0.6;
+const EVADE_TIME = 8; // out of every cop's sight this long and you drop a star
+const HEAT_RATE = 1 / 35; // stars per second of chase
+const RAM_HEAT = 0.35; // and per cop you ram
+const RAM_SPEED = 6; // a hit this hard counts as ramming
+const POINTS = 10; // per second per star
+const EVADE_BONUS = 250; // per star you had when you lost them
+const LIE_LOW = 10; // after shaking off a one-star chase, the next one starts this much later
+const BUSTED_TIME = 2.2; // seconds to watch them close in before the results
+
+// ---------- renderer & scene ----------
+const canvas = document.getElementById('game');
+// a logarithmic depth buffer keeps depth sharp from the bonnet to the skyline, so parts that
+// nearly touch (window bands, bumpers, tyres) never flicker through each other at a distance
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
+// 1.5 looks as sharp as 2-3x on a phone for well under half the pixels
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 1500); // a near plane this far keeps the depth buffer sharp
+
+const hemi = new THREE.HemisphereLight(0xe2f2ff, 0xb4c6da, 1.7);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff3dd, 2.0);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 260 });
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+const SUN_DIST = 120;
+
+const clouds = new Clouds(scene);
+const env = new Environment(scene, { hemi, sun, clouds });
+const smoke = new Smoke(scene);
+const city = new City(scene, CITY_SEED);
+const traffic = new Traffic(scene, city);
+const deliveries = new Deliveries(scene, city);
+const police = new Police(scene, city);
+const sfx = new Sfx();
+
+// ---------- game state ----------
+let save = loadSave();
+const body = new Car();
+const car = buildCar(save.style);
+car.setColors(save.colors);
+scene.add(car.group);
+
+const input = new Input(canvas);
+input.setSensitivity(save.touchSensitivity);
+let state = 'menu'; // menu | intro (the mode's tips) | ready | run | ending (totaled or busted, playing out) | results
+let run = null; // the current run; run.mode is 'delivery', 'getaway' or 'joyride'
+let accumulator = 0;
+// physics runs in fixed steps; the car is drawn part way between the last two
+const prevPos = new THREE.Vector3();
+let prevFacing = 0;
+const view = { pos: new THREE.Vector3(), facing: 0 };
+let steerSmooth = 0;
+let shake = 0;
+let time = 0;
+let countdown = 0;
+let airClock = 0;
+
+const ui = new UI({
+  play: (mode) => startRun(mode),
+  endRun: () => state === 'run' && endRun({ gaveUp: true }),
+  pause: (on) => setPaused(on),
+  style: (id) => {
+    car.setStyle(id);
+    writeSave(save);
+  },
+  colors: (colors) => {
+    car.setColors(colors);
+    writeSave(save);
+  },
+  sensitivity: (k) => {
+    input.setSensitivity(k);
+    writeSave(save);
+  },
+  intros: () => writeSave(save),
+  reset: () => {
+    const { style, colors, touchSensitivity } = save; // resetting scores keeps the car and your controls
+    clearSave();
+    save = defaultSave();
+    Object.assign(save, { style, colors, touchSensitivity });
+    writeSave(save);
+    ui.showMenu(save);
+  },
+});
+
+function parkAtStart() {
+  body.reset(START.x, START.z, START.facing);
+  body.pos.y = city.groundAt(START.x, START.z);
+  prevPos.copy(body.pos);
+  prevFacing = body.facing;
+  view.pos.copy(body.pos);
+  view.facing = body.facing;
+  accumulator = 0;
+  steerSmooth = 0;
+}
+
+function startRun(mode) {
+  parkAtStart();
+  car.reset();
+  traffic.reset(body.pos.x, body.pos.z);
+  police.reset();
+  if (mode === 'delivery') deliveries.reset(body.pos);
+  else deliveries.hide();
+  run = {
+    mode, time: mode === 'delivery' ? SHIFT_TIME : 0, bestAir: 0, bumps: 0, warned: false, wreck: null, ending: 0,
+    // Delivery
+    cash: 0, fares: 0, tips: 0, drops: 0, onTime: 0, food: 0,
+    // Getaway (the first cops turn up a few seconds in)
+    score: 0, heat: 0, level: 1, topLevel: 1, bust: 0, evade: 0, hidden: 0, seen: false, chasers: 0, spotted: false, lost: 0, rams: 0, calm: 3,
+  };
+  countdown = 0;
+  airClock = 0;
+  ui.resetHud();
+  // the mode's intro tips first (if they're still on), then the countdown
+  state = 'intro';
+  ui.setMode('intro', mode);
+  ui.updateHud(run, body, deliveries);
+  updateCamera(0, true);
+  ui.maybeTour(mode, () => {
+    state = 'ready';
+    ui.setMode('ready');
+  });
+}
+
+function go() {
+  state = 'run';
+  ui.setMode('run');
+  sfx.count(true);
+  ui.toast('Go!');
+}
+
+// how: { gaveUp, totaled }
+function endRun(how = {}) {
+  deliveries.hide();
+  input.release();
+  save.plays += 1;
+  if (run.mode === 'joyride') {
+    // nothing to score: straight back to the menu
+    save.bestAir = Math.max(save.bestAir, run.bestAir);
+    writeSave(save);
+    state = 'menu';
+    parkAtStart();
+    car.reset();
+    police.reset();
+    ui.showMenu(save);
+    return;
+  }
+  state = 'results';
+  let newBest = false;
+  if (run.mode === 'delivery') {
+    newBest = run.cash > save.bestCash;
+    if (newBest) save.bestCash = run.cash;
+    save.bestDrops = Math.max(save.bestDrops, run.drops);
+  } else {
+    newBest = run.score > save.bestScore && !how.gaveUp;
+    if (newBest) save.bestScore = Math.floor(run.score);
+    save.longest = Math.max(save.longest, run.time);
+  }
+  writeSave(save);
+  sfx.runEnd(newBest);
+  ui.showResults({ ...run, ...how, newBest }, save);
+}
+
+// ---------- pause ----------
+let paused = false;
+function setPaused(on) {
+  if (on && (paused || state !== 'run')) return;
+  if (!on && !paused) return;
+  paused = on;
+  input.release();
+  ui.showPause(on);
+  if (!on) ui.setMode(state);
+}
+// leaving the app (switching tabs, locking the phone) pauses a run
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) setPaused(true);
+});
+
+// ---------- sound controls ----------
+const muteBtn = document.getElementById('btn-mute');
+// speaker with sound waves, or with a cross when muted
+function muteIcon(muted) {
+  const line = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"';
+  const waves = muted
+    ? `<path d="M16 9l6 6M22 9l-6 6" ${line}/>`
+    : `<path d="M15.5 8.5a5 5 0 0 1 0 7" ${line}/><path d="M18 6a9 9 0 0 1 0 12" ${line}/>`;
+  return `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3z"/>${waves}</svg>`;
+}
+function showMute() {
+  muteBtn.innerHTML = muteIcon(sfx.muted);
+  muteBtn.setAttribute('aria-label', sfx.muted ? 'Unmute sound' : 'Mute sound');
+}
+function toggleMute() {
+  sfx.toggleMute();
+  showMute();
+}
+muteBtn.onclick = toggleMute;
+showMute();
+// soft tick on menu buttons
+document.addEventListener('click', (e) => {
+  if (e.target.closest('button') && e.target.closest('.overlay')) sfx.click();
+});
+
+input.onKeyDown = (code) => {
+  if (code === 'KeyM') return toggleMute();
+  if (code === 'KeyP' || code === 'Escape') return setPaused(!paused);
+  if (paused || ui.prefsOpen) return;
+  if (state === 'results' && code === 'Enter') startRun(run.mode);
+  if (state === 'menu') {
+    const mode = { Digit1: 'delivery', Digit2: 'getaway', Digit3: 'joyride' }[code];
+    if (mode) startRun(mode);
+  }
+};
+
+// ---------- per-state updates ----------
+
+// 3, 2, 1, Go!
+function updateReady(dt) {
+  const beat = Math.floor(countdown / COUNT_STEP);
+  countdown += dt;
+  const next = Math.floor(countdown / COUNT_STEP);
+  if (next !== beat || countdown === dt) {
+    if (next >= 3) return go();
+    sfx.count(false);
+    ui.toast(String(3 - next));
+  }
+}
+
+function stepCar(dt, ctl) {
+  accumulator += dt;
+  while (accumulator >= STEP) {
+    prevPos.copy(body.pos);
+    prevFacing = body.facing;
+    body.step(STEP, ctl, city, traffic);
+    accumulator -= STEP;
+  }
+}
+
+function updateRun(dt) {
+  steerSmooth += (input.steer() - steerSmooth) * Math.min(1, dt * 12);
+  stepCar(dt, { throttle: input.throttle(), steer: steerSmooth, brake: input.brake() });
+  handleHits();
+  handleAir(dt);
+  if (body.crashed) return startEnding({ totaled: true });
+
+  if (run.mode === 'delivery') updateDelivery(dt);
+  else if (run.mode === 'getaway') updateGetaway(dt);
+  else run.time += dt;
+  if (state === 'run') ui.updateHud(run, body, deliveries);
+}
+
+// ---------- Delivery ----------
+function updateDelivery(dt) {
+  deliveries.update(dt, body, time);
+  for (const e of deliveries.events) onDeliveryEvent(e);
+  deliveries.events.length = 0;
+  run.time -= dt;
+  if (run.time <= 0) {
+    run.time = 0;
+    ui.toast("Time's up!");
+    endRun();
+  }
+}
+
+function onDeliveryEvent(e) {
+  if (e.type === 'pickup') {
+    sfx.refill();
+    ui.toast(`Got it! ${e.limit}s to deliver`);
+  } else if (e.type === 'delivered') {
+    run.cash += e.pay + e.tip;
+    run.fares += e.pay;
+    run.tips += e.tip;
+    run.drops++;
+    run.food += e.condition;
+    if (!e.late) run.onTime++;
+    const bonus = Math.round(BONUS_TIME + QUICK_BONUS * e.frac);
+    run.time += bonus;
+    sfx.coin();
+    sfx.chime();
+    ui.toast(e.late ? `Late… ${money(e.pay)} · +${bonus}s` : `${money(e.pay)} + ${money(e.tip)} tip · +${bonus}s`);
+  } else if (e.type === 'late') {
+    sfx.noBrakes();
+    ui.toast('Running late! Half pay, no tip');
+  } else if (e.type === 'bump') {
+    ui.bump();
+  }
+}
+
+// ---------- Getaway ----------
+function updateGetaway(dt) {
+  run.calm = Math.max(0, run.calm - dt);
+  police.update(dt, run.level, body, traffic, run.calm <= 0);
+  bumpCops();
+  run.chasers = police.active.length;
+  run.seen = police.anySeeing();
+
+  run.time += dt;
+  if (run.chasers > 0) {
+    run.score += dt * POINTS * run.level;
+    run.heat += dt * HEAT_RATE;
+  }
+  setLevel();
+
+  // Busted: stopped (or crawling) with a cop right on you
+  if (police.nearest(body.pos.x, body.pos.z) < BUST_RANGE && body.speed < BUST_SPEED) run.bust += dt / BUST_TIME;
+  else run.bust = Math.max(0, run.bust - dt * BUST_DRAIN);
+  if (run.bust >= 1) {
+    run.bust = 1;
+    return startEnding({ busted: true });
+  }
+
+  // Lose 'em: out of every cop's sight long enough and you drop a star (once they've spotted you:
+  // hiding from cops that are still looking doesn't count)
+  if (run.seen) run.spotted = true;
+  if (run.spotted && run.chasers > 0 && !run.seen) run.hidden += dt;
+  else run.hidden = Math.max(0, run.hidden - dt * 2);
+  run.evade = Math.min(1, run.hidden / EVADE_TIME);
+  if (run.hidden >= EVADE_TIME) loseThem();
+}
+
+function setLevel() {
+  const level = Math.max(1, Math.min(5, 1 + Math.floor(run.heat)));
+  if (level > run.level) {
+    ui.toast(`Wanted level ${level}!`);
+    sfx.horn(true);
+  }
+  run.level = level;
+  run.topLevel = Math.max(run.topLevel, level);
+}
+
+function loseThem() {
+  const bonus = EVADE_BONUS * run.level;
+  run.score += bonus;
+  run.lost++;
+  run.hidden = 0;
+  run.spotted = false;
+  sfx.chime();
+  sfx.coin();
+  if (run.level > 1) {
+    run.heat = run.level - 2; // drop to the start of the star below
+    ui.toast(`Lost them! ★ down · +${bonus}`);
+  } else {
+    // shook off a one-star chase: they give up for a while, then the next lot come
+    run.heat = 0;
+    run.calm = LIE_LOW;
+    ui.toast(`Lost them! Lie low… +${bonus}`);
+  }
+  setLevel();
+}
+
+// You and the police cars bump each other: split the push, swap some speed. Ramming a cop
+// raises the heat, and every hit costs the car health.
+function bumpCops() {
+  const me = body.box;
+  for (const c of police.active) {
+    const m = {};
+    if (!boxOverlap(me, c.body.box, m)) continue;
+    const depth = m.depth / 2;
+    body.pos.x += m.nx * depth;
+    body.pos.z += m.nz * depth;
+    c.body.pos.x -= m.nx * depth;
+    c.body.pos.z -= m.nz * depth;
+    const rvx = body.vel.x - c.body.vel.x, rvz = body.vel.z - c.body.vel.z;
+    const vn = rvx * m.nx + rvz * m.nz;
+    if (vn >= 0) continue;
+    const j = -vn * 0.6; // an even, slightly bouncy swap
+    body.vel.x += m.nx * j;
+    body.vel.z += m.nz * j;
+    c.body.vel.x -= m.nx * j;
+    c.body.vel.z -= m.nz * j;
+    const impact = -vn;
+    body.damage(Car.hitDamage(impact, 1.1), 'cop');
+    if (impact > 3) {
+      sfx.crash(impact * 1.5);
+      shake = Math.max(shake, Math.min(0.7, 0.15 + impact * 0.03));
+      smoke.sparks({ x: (body.pos.x + c.body.pos.x) / 2, y: body.pos.y + 0.6, z: (body.pos.z + c.body.pos.z) / 2, side: 0 }, body.vel);
+    }
+    // it only counts as ramming if you were the one driving into it
+    const mine = -(body.vel.x * m.nx + body.vel.z * m.nz);
+    if (state === 'run' && impact > RAM_SPEED && mine > RAM_SPEED * 0.6 && time - (c.rammedAt ?? -9) > 2) {
+      c.rammedAt = time;
+      run.rams++;
+      run.heat += RAM_HEAT;
+      ui.toast('Rammed a cop!');
+    }
+  }
+}
+
+// ---------- endings ----------
+// Totaled (any mode) or busted (Getaway): it plays out for a moment before the results. On a
+// joyride a totaled car just gets patched up after the moment and you carry on.
+function startEnding(how) {
+  state = 'ending';
+  run.ending = 0;
+  run.how = how;
+  input.release();
+  if (how.totaled) {
+    sfx.conk();
+    ui.toast('Totaled!');
+  } else {
+    sfx.crash(12);
+    ui.toast('BUSTED!');
+  }
+  ui.setMode('ending');
+}
+
+function updateEnding(dt) {
+  stepCar(dt, { throttle: 0, steer: 0, brake: true });
+  if (run.mode === 'getaway') {
+    police.update(dt, run.level, body, traffic, true);
+    bumpCops();
+  }
+  if (run.how.totaled) smoke.steam(body, dt);
+  run.ending += dt;
+  ui.updateHud(run, body, deliveries);
+  if (run.ending < (run.how.busted ? BUSTED_TIME : WRECK_TIME)) return;
+  if (run.mode === 'joyride') {
+    body.crashed = null;
+    body.health = MAX_HEALTH;
+    car.reset();
+    run.warned = false;
+    sfx.repair();
+    ui.toast('Patched up!');
+    state = 'run';
+    ui.setMode('run');
+    return;
+  }
+  endRun(run.how);
+}
+
+// Everything the car bumped into since last frame: sounds, sparks, shake, damage, and the food
+function handleHits() {
+  for (const hit of body.hits) {
+    if (hit.kind === 'traffic') {
+      sfx.crash(hit.speed * 1.5);
+    } else {
+      sfx.thud(hit.kind === 'tree' ? 'hay' : hit.kind === 'lamp' ? 'barrel' : 'barrier');
+      if (hit.speed > 8) sfx.crash(hit.speed * 1.5);
+    }
+    if (hit.speed > 5) smoke.sparks({ x: hit.x, y: body.pos.y + 0.5, z: hit.z, side: 0 }, body.vel);
+    shake = Math.max(shake, Math.min(0.7, 0.15 + hit.speed * 0.03));
+    if (hit.speed >= BUMP_MIN) {
+      run.bumps++;
+      deliveries.bump(hit.speed);
+    }
+  }
+  body.hits.length = 0;
+  let hurt = 0;
+  for (const h of body.damageHits) hurt += h.amount;
+  body.damageHits.length = 0;
+  if (hurt >= 1) {
+    ui.damage();
+    car.dent();
+    if (body.health < MAX_HEALTH * 0.25 && !run.warned && !body.crashed) {
+      run.warned = true;
+      ui.toast('Engine smoking!');
+    }
+  }
+  for (const v of traffic.honks) {
+    if (Math.hypot(v.x - body.pos.x, v.z - body.pos.z) < 60) sfx.horn(v.type === 'bus' || v.type === 'boxtruck');
+  }
+  traffic.honks.length = 0;
+}
+
+// Airtime: a toast for a good jump; a hard landing rattles the food like a bump does
+function handleAir(dt) {
+  if (body.airborne) airClock += dt;
+  else if (airClock > 0) {
+    if (airClock > 0.5) {
+      ui.toast(`Airtime ${airClock.toFixed(1)}s!`);
+      sfx.chime();
+      run.bestAir = Math.max(run.bestAir, airClock);
+    }
+    airClock = 0;
+  }
+  if (body.landing > 0) {
+    sfx.landing(body.landing * 2);
+    shake = Math.max(shake, Math.min(0.6, body.landing * 0.05));
+    deliveries.bump(body.landing * 0.6);
+    body.landing = 0;
+  }
+}
+
+// ---------- visuals ----------
+const qTarget = new THREE.Quaternion();
+const basis = new THREE.Matrix4();
+const F = new THREE.Vector3(), U = new THREE.Vector3(), X = new THREE.Vector3();
+
+function updateCarVisual(dt) {
+  const a = state === 'run' ? accumulator / STEP : 1;
+  view.pos.lerpVectors(prevPos, body.pos, a);
+  view.facing = prevFacing + (body.facing - prevFacing) * a;
+  car.group.position.copy(view.pos);
+  // sit on the slope on the ground; in the air, pitch with the flight path
+  F.set(Math.sin(view.facing), 0, Math.cos(view.facing));
+  if (body.contact) {
+    U.copy(body.normal);
+  } else {
+    const vh = Math.max(4, body.speed);
+    const pitch = THREE.MathUtils.clamp(Math.atan2(body.vy, vh), -0.45, 0.45) * Math.sign(body.forwardSpeed || 1);
+    U.set(0, 1, 0).applyAxisAngle(X.set(F.z, 0, -F.x), -pitch);
+  }
+  X.crossVectors(U, F).normalize();
+  F.crossVectors(X, U);
+  basis.makeBasis(X, U, F);
+  qTarget.setFromRotationMatrix(basis);
+  car.group.quaternion.slerp(qTarget, 1 - Math.exp(-dt * 12));
+  car.animate(dt, {
+    steer: state === 'run' ? steerSmooth : 0,
+    airborne: body.airborne,
+    boosting: false,
+    crashed: !!body.crashed,
+    conked: !!body.crashed, // a totaled car just rolls to a stop on its wheels
+    speed: body.forwardSpeed,
+    damage: 1 - body.health / MAX_HEALTH,
+  });
+}
+
+const camPos = new THREE.Vector3();
+const camLook = new THREE.Vector3();
+const camTarget = new THREE.Vector3();
+const lookTarget = new THREE.Vector3();
+let camYaw = 0;
+let prefsShift = 0;
+
+function updateCamera(dt, snap = false) {
+  const p = view.pos;
+  if (state === 'menu' && ui.prefsOpen) {
+    // close-up, circling the car so the paint job can be seen
+    const a = time * 0.5;
+    camTarget.set(p.x + Math.sin(a) * 6, p.y + 1.8, p.z + Math.cos(a) * 6);
+    lookTarget.set(p.x, p.y + 0.6, p.z);
+  } else if (state === 'menu' || state === 'results' || state === 'ending') {
+    // a slow drift round the car (pulled back to watch the cops close in)
+    const busted = state === 'ending' && run.how.busted;
+    const a = view.facing + Math.PI + Math.sin(time * 0.2) * 0.8;
+    const r = busted ? 12 : 9;
+    camTarget.set(p.x + Math.sin(a) * r, p.y + (busted ? 6 : 3.4), p.z + Math.cos(a) * r);
+    lookTarget.set(p.x, p.y + 1.2, p.z);
+  } else {
+    // chase cam: swings round behind the car as it turns, a little behind the pace
+    let d = view.facing - camYaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    camYaw = snap ? view.facing : camYaw + d * Math.min(1, dt * 3.2);
+    const sp = body.speed;
+    const back = 8 + Math.min(2.5, sp * 0.06), up = 3.9 + Math.min(1.2, sp * 0.03);
+    const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
+    camTarget.set(p.x - fx * back, p.y + up, p.z - fz * back);
+    // never inside a building: slide in toward the car until clear
+    for (let k = 0; k < 8 && city.insideBuilding(camTarget.x, camTarget.z, 0.8); k++) {
+      camTarget.x += (p.x - camTarget.x) * 0.2;
+      camTarget.z += (p.z - camTarget.z) * 0.2;
+      camTarget.y += 0.6;
+    }
+    // never under a hill either
+    camTarget.y = Math.max(camTarget.y, city.groundAt(camTarget.x, camTarget.z) + 1.6);
+    lookTarget.set(p.x + fx * 7, p.y + 1.1, p.z + fz * 7);
+  }
+
+  if (snap) {
+    camPos.copy(camTarget);
+    camLook.copy(lookTarget);
+  } else {
+    camPos.lerp(camTarget, 1 - Math.exp(-dt * 8));
+    camLook.lerp(lookTarget, 1 - Math.exp(-dt * 10));
+  }
+  camera.position.copy(camPos);
+  camera.lookAt(camLook);
+  if (shake > 0) {
+    shake = Math.max(0, shake - dt * 1.4);
+    const a = shake * shake;
+    camera.position.x += (Math.random() - 0.5) * a;
+    camera.position.y += (Math.random() - 0.5) * a;
+  }
+
+  const fov = state === 'run' ? 60 + Math.min(14, body.speed * 0.35) : 60;
+  if (Math.abs(camera.fov - fov) > 0.05) {
+    camera.fov += (fov - camera.fov) * Math.min(1, dt * 3);
+    camera.updateProjectionMatrix();
+  }
+
+  // slide the picture clear of the preferences panel (right of it in landscape, below it in portrait)
+  const want = state === 'menu' && ui.prefsOpen ? 1 : 0;
+  const shiftAmt = snap ? want : prefsShift + (want - prefsShift) * Math.min(1, dt * 6);
+  if (Math.abs(shiftAmt - prefsShift) > 1e-3 || (snap && shiftAmt !== prefsShift)) {
+    prefsShift = shiftAmt;
+    const w = window.innerWidth, h = window.innerHeight;
+    if (prefsShift < 1e-3) camera.clearViewOffset();
+    else if (w >= h) camera.setViewOffset(w, h, -prefsShift * w * 0.2, 0, w, h);
+    else camera.setViewOffset(w, h, 0, -prefsShift * h * 0.25, w, h);
+  }
+
+  sun.position.copy(p).addScaledVector(env.lightDir, SUN_DIST);
+  sun.target.position.copy(p);
+  clouds.update(dt, camera); // the clouds ride a ring round the camera, far off over the rooftops
+  env.update(dt, camera, renderer);
+  setNight(env.dark ?? 0);
+}
+
+// ---------- loop ----------
+function resize() {
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Frame pacing: play runs at 60fps and the menu, results and pause at 30, landing on whole
+// display refreshes, so 90/120 Hz screens draw every other refresh instead of doubling the work.
+let refresh = 1000 / 60; // ms between display refreshes, measured below
+let rafPrev = 0;
+const rafGaps = [];
+function noteRefresh(now) {
+  const d = now - rafPrev;
+  rafPrev = now;
+  if (d <= 2 || d >= 60) return;
+  rafGaps.push(d);
+  if (rafGaps.length < 45) return;
+  rafGaps.sort((a, b) => a - b);
+  refresh = rafGaps[22];
+  rafGaps.length = 0;
+}
+function frameGap(idle) {
+  const want = idle ? 1000 / 30 : 1000 / 60;
+  const k = Math.max(1, Math.floor(want / refresh + 0.25)); // refreshes per drawn frame
+  return k * refresh - refresh * 0.5;
+}
+
+const player = { x: 0, z: 0, hw: CAR_HW, hl: CAR_HL, rot: 0, vx: 0, vz: 0 };
+
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  noteRefresh(now);
+  if (now - last < frameGap(paused || state === 'menu' || state === 'results')) return;
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (paused) {
+    sfx.update({ running: false, idle: false, speed: 0, contact: false, slip: 0, airborne: false, boosting: false, health: 1 });
+    sfx.sirenUpdate(Infinity, time);
+    renderer.render(scene, camera);
+    return;
+  }
+  time += dt;
+
+  if (state === 'ready') updateReady(dt);
+  else if (state === 'run') updateRun(dt);
+  else if (state === 'ending') updateEnding(dt);
+  // traffic keeps moving behind the menu too, so the city feels alive
+  player.x = body.pos.x;
+  player.z = body.pos.z;
+  player.rot = body.facing;
+  traffic.update(dt, player);
+  smoke.emit(body, dt);
+  smoke.update(dt);
+  const playing = state === 'run' || state === 'ending';
+  const chase = playing && run.mode === 'getaway';
+  sfx.update({
+    running: state === 'run', idle: state === 'ready', speed: body.speed, contact: body.contact,
+    slip: state === 'run' ? body.slip : 0, airborne: body.airborne, boosting: false, health: body.health / MAX_HEALTH,
+  });
+  sfx.sirenUpdate(chase ? police.nearest(body.pos.x, body.pos.z) : Infinity, time);
+  // a damaged car trails smoke: grey and thin at first, thick and dark near the end
+  if (state === 'run' && body.health < MAX_HEALTH * 0.5) smoke.damaged(body, 1 - body.health / (MAX_HEALTH * 0.5), dt);
+  updateCarVisual(dt);
+  updateCamera(dt);
+  if (state === 'intro' || state === 'ready' || playing) {
+    ui.drawMap(body, traffic, run.mode === 'delivery' ? deliveries : null, run.mode === 'getaway' ? police : null);
+  }
+  renderer.render(scene, camera);
+}
+
+ui.city = city; // the minimap draws the parks and alleys
+parkAtStart();
+traffic.reset(body.pos.x, body.pos.z);
+deliveries.hide();
+updateCamera(0, true);
+ui.showMenu(save);
+requestAnimationFrame(frame);
+
+// handy for debugging from the console
+window.__justdrive = { input, body, traffic, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer };

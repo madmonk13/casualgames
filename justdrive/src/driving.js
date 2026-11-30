@@ -1,0 +1,287 @@
+// Arcade car physics on the flat city. The car has a throttle, real brakes and reverse:
+// pull back while moving forward and it brakes, keep pulling once it's stopped and it backs up.
+// Steering is a simple bicycle model (turn rate from speed and wheel angle), and the tyres pull
+// the velocity round to where the car points; brake hard while turning and they let go, so the
+// back steps out into a slide. Buildings, trees and lamps stop you dead (bouncing a little);
+// traffic gets shoved. Every hit also costs the car health, as in No Brakes: more the faster
+// you were closing on the thing and the harder it is. At zero the car is totaled: the engine
+// dies and it rolls to a stop.
+// The town is hilly: gravity pulls you along slopes, and over a crest at speed the ground
+// drops away faster than you fall, so you fly. Hard landings rattle the food too.
+
+import * as THREE from 'three';
+import { LIMIT, normalAt } from './city.js';
+
+const ACCEL = 9; // m/s² of pull from a standstill...
+const TOP = 31; // ...fading to nothing at this speed (about 70 mph)
+const BRAKE = 22; // m/s² with the brake pedal down
+const REVERSE = 6; // m/s² backing up...
+const REV_TOP = 9; // ...up to this speed
+const ROLL = 1.6; // coasting slows you this much (m/s²)
+const DRAG = 0.0009; // and air drag on top of that
+const WHEELBASE = 2.6;
+const STEER_MAX = 0.62; // radians of wheel at full lock, at walking pace...
+const STEER_FALLOFF = 18; // ...halving by this speed (m/s), so it's stable flat out
+const GRIP = 11; // how fast the tyres kill sideways slip
+const SLIDE_GRIP = 2.2; // braking hard into a turn: the back lets go
+const BUMP = 0.25; // bounce off walls
+const GRAVITY = 14;
+const AIR_STEER = 0.25; // a little steering in the air
+const LAND_FREE = 4; // landing harder than this (m/s into the ground) rattles the food
+export const CAR_HW = 0.92; // half width and half length of the car's footprint
+export const CAR_HL = 2.15;
+const HIT_FREE = 2.5; // closing slower than this is a nudge, not a hit
+// Damage: health starts at MAX_HEALTH and each hit takes HIT_DAMAGE × hardness × (impact − HIT_FREE),
+// where the impact is how fast you were closing on it (m/s) along the direction you hit it
+export const MAX_HEALTH = 100;
+const HIT_DAMAGE = 1.6;
+const HARDNESS = { building: 1.3, wall: 1.3, lamp: 0.9, tree: 0.7, cop: 1.1 };
+const LAND_HURT = 10; // landing harder than this (m/s into the ground) dents the suspension...
+const LAND_DAMAGE = 2.5; // ...this much per m/s over
+const CONK_DECEL = 7; // engine dead, rolling to a stop
+// how heavy traffic is to shove, by type
+const VEHICLE_MASS = { sedan: 1, hatch: 0.9, suv: 1.15, pickup: 1.2, van: 1.3, boxtruck: 2.2, bus: 3, semi: 4 };
+
+const mtv = { nx: 0, nz: 0, depth: 0 };
+const DEAD = { throttle: 0, steer: 0, brake: false, dead: true };
+const near = [];
+
+// Separating-axis test between two rotated rectangles on the ground. Each is { x, z, hw, hl, rot }:
+// half width across, half length along, rot the yaw (forward axis (sin rot, cos rot)). On overlap
+// fills out with the unit normal to push box a out along (away from b) and how far.
+export function boxOverlap(a, b, out) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  let best = Infinity;
+  for (const box of [a, b]) {
+    const s = Math.sin(box.rot), c = Math.cos(box.rot);
+    for (const [lx, lz] of [[c, -s], [s, c]]) {
+      const ra = a.hw * Math.abs(Math.cos(a.rot) * lx - Math.sin(a.rot) * lz) + a.hl * Math.abs(Math.sin(a.rot) * lx + Math.cos(a.rot) * lz);
+      const rb = b.hw * Math.abs(Math.cos(b.rot) * lx - Math.sin(b.rot) * lz) + b.hl * Math.abs(Math.sin(b.rot) * lx + Math.cos(b.rot) * lz);
+      const d = dx * lx + dz * lz;
+      const overlap = ra + rb - Math.abs(d);
+      if (overlap <= 0) return false;
+      if (overlap < best) {
+        best = overlap;
+        const sg = d > 0 ? -1 : 1;
+        out.nx = lx * sg;
+        out.nz = lz * sg;
+      }
+    }
+  }
+  out.depth = best;
+  return true;
+}
+
+export class Car {
+  constructor() {
+    this.pos = new THREE.Vector3();
+    this.vel = new THREE.Vector3();
+    this.reset(0, 0, 0);
+  }
+
+  reset(x, z, facing) {
+    this.pos.set(x, 0, z);
+    this.vel.set(0, 0, 0);
+    this.facing = facing; // yaw; forward = (sin, 0, cos)
+    this.wheel = 0; // front wheel angle, for the model
+    this.slip = 0; // sideways speed, for tyre smoke and squeal
+    this.braking = false;
+    this.reversing = false;
+    this.vy = 0; // vertical speed
+    this.topScale = this.topScale ?? 1; // top speed multiplier (the police drive faster as the heat goes up)
+    this.airTime = 0;
+    this.landing = 0; // how hard the last landing was, until the game reads it
+    this.normal = new THREE.Vector3(0, 1, 0); // the ground's up vector under the car
+    this.contact = true; // the smoke and sound code expect these
+    this.crashed = null;
+    this.onOil = false;
+    this.hits = []; // { kind, speed, x, z, vehicle? } since the game last read them
+    this.health = MAX_HEALTH;
+    this.damageHits = []; // { amount, kind } since the game last read them
+  }
+
+  // Damage for closing on something at impact m/s
+  static hitDamage(impact, hardness = 1) {
+    return HIT_DAMAGE * hardness * Math.max(0, impact - HIT_FREE);
+  }
+
+  // Take damage from a hit; at zero health the car is totaled. (The police don't take damage.)
+  damage(amount, kind) {
+    if (this.crashed || this.isCop || amount <= 0) return;
+    amount = Math.min(amount, this.health);
+    this.health -= amount;
+    this.damageHits.push({ amount, kind });
+    if (this.health <= 0.01) {
+      this.health = 0;
+      this.crashed = { kind, conked: true };
+    }
+  }
+
+  get speed() {
+    return Math.hypot(this.vel.x, this.vel.z);
+  }
+
+  // speed along the way the car points (negative backing up)
+  get forwardSpeed() {
+    return this.vel.x * Math.sin(this.facing) + this.vel.z * Math.cos(this.facing);
+  }
+
+  get airborne() {
+    return this.airTime > 0.12;
+  }
+
+  get box() {
+    const b = this._box || (this._box = { x: 0, z: 0, hw: CAR_HW, hl: CAR_HL, rot: 0 });
+    b.x = this.pos.x;
+    b.z = this.pos.z;
+    b.rot = this.facing;
+    return b;
+  }
+
+  // ctl: { throttle: -1..1 (back = brake, then reverse), steer: -1..1 (positive = right), brake: bool }
+  step(dt, ctl, city, traffic) {
+    if (this.crashed) ctl = DEAD;
+    const v = this.vel;
+    let fx = Math.sin(this.facing), fz = Math.cos(this.facing);
+    let rx = -fz, rz = fx; // the car's right-hand side
+    let vf = v.x * fx + v.z * fz;
+    let vl = v.x * rx + v.z * rz;
+
+    // pedals (only while the wheels are on the ground)
+    const thr = this.contact ? ctl.throttle : 0;
+    this.braking = false;
+    if (!this.contact) {
+      // flying: just air drag
+    } else if (ctl.brake || (thr < -0.05 && vf > 0.6) || (thr > 0.05 && vf < -0.6)) {
+      // pressing against the way you're moving is the brake
+      const amount = ctl.brake ? 1 : Math.abs(thr);
+      const d = BRAKE * amount * dt;
+      vf = Math.abs(vf) <= d ? 0 : vf - Math.sign(vf) * d;
+      this.braking = true;
+    } else if (thr > 0.05) {
+      vf += ACCEL * thr * Math.max(0, 1 - vf / (TOP * this.topScale)) * dt;
+    } else if (thr < -0.05) {
+      vf = Math.max(-REV_TOP, vf - REVERSE * -thr * dt);
+    } else {
+      const d = (ctl.dead ? CONK_DECEL : ROLL) * dt;
+      vf = Math.abs(vf) <= d ? 0 : vf - Math.sign(vf) * d;
+    }
+    vf -= DRAG * vf * Math.abs(vf) * dt;
+    this.reversing = vf < -0.3;
+
+    // steering: the wheel angle shrinks with speed, the turn rate grows with it (bicycle model)
+    const angle = ctl.steer * STEER_MAX / (1 + Math.abs(vf) / STEER_FALLOFF);
+    this.wheel += (angle - this.wheel) * Math.min(1, dt * 12);
+    this.facing -= (vf / WHEELBASE) * Math.tan(this.wheel) * dt * (this.contact ? 1 : AIR_STEER);
+    fx = Math.sin(this.facing);
+    fz = Math.cos(this.facing);
+    rx = -fz;
+    rz = fx;
+
+    // grip: a hard brake into a turn at speed breaks the back loose
+    const sliding = this.braking && Math.abs(ctl.steer) > 0.4 && Math.abs(vf) > 9;
+    if (this.contact) vl *= Math.exp(-(sliding ? SLIDE_GRIP : GRIP) * dt);
+    // gravity along the slope: downhill speeds you up, uphill slows you down
+    if (this.contact) {
+      const n = this.normal;
+      vf += GRAVITY * (n.x * fx + n.z * fz) * dt;
+      vl += GRAVITY * (n.x * rx + n.z * rz) * dt * 0.3;
+    }
+    this.slip = Math.abs(vl) + (this.braking && Math.abs(vf) > 6 ? 2.6 : 0);
+    v.x = fx * vf + rx * vl;
+    v.z = fz * vf + rz * vl;
+
+    const p = this.pos;
+    p.x += v.x * dt;
+    p.z += v.z * dt;
+    this.collide(city, traffic);
+
+    // up and down: ballistic, then back on the ground if that's where we'd be
+    this.vy -= GRAVITY * dt;
+    p.y += this.vy * dt;
+    const ground = city.groundAt(p.x, p.z);
+    normalAt(p.x, p.z, this.normal);
+    // the vertical speed you'd have just following the ground
+    const follow = -(this.normal.x * v.x + this.normal.z * v.z) / this.normal.y;
+    if (p.y <= ground) {
+      const into = follow - this.vy; // how hard we hit the ground
+      if (this.airTime > 0.3 && into > LAND_FREE) this.landing = Math.max(this.landing, into);
+      if (this.airTime > 0.3 && into > LAND_HURT) this.damage((into - LAND_HURT) * LAND_DAMAGE, 'landing');
+      p.y = ground; // kerbs are only a step: hop up them
+      this.vy = follow;
+      this.contact = true;
+      this.airTime = 0;
+    } else {
+      // just off the ground (a gentle crest, a step down off the kerb) still counts as driving;
+      // over a sharp crest at speed the ground falls away faster than you do, and you fly
+      this.contact = p.y - ground < 0.08;
+      this.airTime = this.contact ? 0 : this.airTime + dt;
+    }
+  }
+
+  // Push the car out of whatever it overlaps (mtv from boxOverlap) and bounce it off; (ovx, ovz)
+  // is the other thing's velocity. Returns how fast you were closing on it.
+  pushOut(m, ovx = 0, ovz = 0, bounce = BUMP) {
+    const p = this.pos, v = this.vel;
+    p.x += m.nx * m.depth;
+    p.z += m.nz * m.depth;
+    const rvx = v.x - ovx, rvz = v.z - ovz;
+    const vn = rvx * m.nx + rvz * m.nz;
+    if (vn >= 0) return 0;
+    // keep most of the slide along the wall, lose the speed into it
+    const tx = (rvx - vn * m.nx) * 0.85, tz = (rvz - vn * m.nz) * 0.85;
+    v.x = ovx + tx - bounce * vn * m.nx;
+    v.z = ovz + tz - bounce * vn * m.nz;
+    return -vn;
+  }
+
+  collide(city, traffic) {
+    const p = this.pos, v = this.vel;
+    // the edge of town
+    for (const axis of ['x', 'z']) {
+      const lim = LIMIT - CAR_HW;
+      if (Math.abs(p[axis]) > lim) {
+        const into = v[axis] * Math.sign(p[axis]);
+        p[axis] = Math.sign(p[axis]) * lim;
+        if (into > 0) {
+          v[axis] *= -BUMP;
+          if (into > HIT_FREE) {
+            this.hits.push({ kind: 'wall', speed: into, x: p.x, z: p.z });
+            this.damage(Car.hitDamage(into, HARDNESS.wall), 'wall');
+          }
+        }
+      }
+    }
+    const car = this.box;
+    for (const s of city.solidsNear(p.x, p.z, 4, near)) {
+      if (!boxOverlap(car, s.box, mtv)) continue;
+      const impact = this.pushOut(mtv);
+      car.x = p.x;
+      car.z = p.z;
+      if (impact > HIT_FREE) {
+        this.hits.push({ kind: s.kind, speed: impact, x: p.x - mtv.nx * CAR_HW, z: p.z - mtv.nz * CAR_HW });
+        this.damage(Car.hitDamage(impact, HARDNESS[s.kind] ?? 1), s.kind);
+      }
+    }
+    if (!traffic) return;
+    for (const veh of traffic.vehicles) {
+      if (Math.abs(veh.x - p.x) > 14 || Math.abs(veh.z - p.z) > 14) continue;
+      const vb = veh.box;
+      if (!boxOverlap(car, vb, mtv)) continue;
+      const mass = VEHICLE_MASS[veh.type] ?? 1;
+      const before = v.clone();
+      // a heavier vehicle gives less: split the push between you by mass
+      const share = mass / (mass + 1);
+      const depth = mtv.depth;
+      mtv.depth = depth * share;
+      const impact = this.pushOut(mtv, veh.vx, veh.vz, 0.3);
+      car.x = p.x;
+      car.z = p.z;
+      traffic.shove(veh, -mtv.nx * depth * (1 - share), -mtv.nz * depth * (1 - share), before, mass);
+      if (impact > HIT_FREE) {
+        this.hits.push({ kind: 'traffic', speed: impact, x: (p.x + veh.x) / 2, z: (p.z + veh.z) / 2, vehicle: veh });
+        this.damage(Car.hitDamage(impact, mass), 'traffic');
+      }
+    }
+  }
+}
