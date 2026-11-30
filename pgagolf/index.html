@@ -1322,7 +1322,7 @@ const CZERVIK={id:'czervik',name:'Czervik Resort & Spa',theme:'ocean',holes:[
 ]};
 CZERVIK.holes.forEach(h=>{ h.theme=CZERVIK.theme; prepHole(h); });
 // the built-in courses, in the order they're listed. Noonan Hills keeps its original keys ('front', 'back', 'all'); the others are 'id:part'
-const NOONAN={id:'noonan',name:'Noonan Hills',theme:'default',holes:HOLES}, COURSES=[NOONAN,DANNUZIO,SPACKLER,WEBB,SMAILS,CZERVIK];
+const NOONAN={id:'noonan',name:'Noonan Hills',theme:'default',holes:HOLES}, COURSES=[NOONAN,DANNUZIO,SPACKLER,WEBB,SMAILS,CZERVIK].sort((a,b)=>a.name.localeCompare(b.name));   /* listed A–Z */
 function courseOf(c){ if(c==='front'||c==='back'||c==='all') return {C:NOONAN,part:c}; const m=/^([a-z]+):(front|back|all)$/.exec(c||''), C=m&&COURSES.find(x=>x.id===m[1]); return C?{C,part:m[2]}:null; }
 // ═══════════════════════════════════════════════════════
 //  COURSE GENERATOR: 18 holes (or the first 3, 6 or 9 of them) from a seed, dressed in a theme. The same seed + theme always gives the same course
