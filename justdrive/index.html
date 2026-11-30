@@ -85,7 +85,7 @@
         <button id="btn-delivery" class="btn mode-btn light-amber">🥡 Delivery<small id="best-delivery">Best shift $0.00</small></button>
         <button id="btn-joyride" class="btn mode-btn light-green">🚗 Joyride<small id="best-joyride">Free driving, no clock</small></button>
       </div>
-      <p class="menu-note"><span class="hint-touch">Left thumb: gas and brake. Right thumb: steer.</span><span class="hint-keys">↑/↓ gas and brake · ←/→ steer · 1, 2, 3 pick a mode</span></p>
+      <p class="menu-note"><span class="hint-touch">Left thumb: gas and brake. Right thumb: steer.</span><span class="hint-keys">↑/↓ gas and brake · ←/→ steer · C view · 1, 2, 3 pick a mode</span></p>
       <div class="menu-row">
         <button id="btn-prefs" class="btn">⚙️ Settings</button>
       </div>
@@ -116,6 +116,13 @@
             <div class="pref-label">Touch steering <span id="sens-value" class="pref-value"></span></div>
             <input id="sens" type="range" aria-label="Touch steering sensitivity">
             <div class="slider-ends"><span>Gentle</span><span>Sharp</span></div>
+          </div>
+          <div class="pref pref-inline">
+            <div class="pref-label">View</div>
+          <div class="styles" id="view-chips">
+            <button class="side-chip" data-view="chase">Behind</button>
+            <button class="side-chip" data-view="car">In the car</button>
+          </div>
           </div>
           <div class="pref pref-inline">
             <div class="pref-label">Mode intros</div>

@@ -73,7 +73,7 @@ const PALETTE = [
 
 export class UI {
   constructor(handlers) {
-    this.h = handlers; // { play(mode), endRun, pause, reset, style(id), colors(colors), sensitivity(k), intros() }
+    this.h = handlers; // { play(mode), endRun, pause, reset, style(id), colors(colors), sensitivity(k), intros(), view(v) }
     this.prefsOpen = false; // the preferences panel is up; main.js frames the car close-up
     this.tour = { open: false, steps: [], i: 0, mode: null, done: null };
     this.buildTour();
@@ -148,6 +148,13 @@ export class UI {
       this.h.intros();
       this.refreshPrefs();
     };
+    for (const b of document.querySelectorAll('#view-chips .side-chip')) {
+      b.onclick = () => {
+        this.save.view = b.dataset.view;
+        this.h.view(b.dataset.view);
+        this.refreshPrefs();
+      };
+    }
     $('btn-prefs-done').onclick = () => this.showMenu(this.save);
     $('btn-prefs-reset').onclick = () => {
       this.save.style = DEFAULT_STYLE;
@@ -158,6 +165,8 @@ export class UI {
       this.h.sensitivity(DEFAULT_SENSITIVITY);
       for (const k of Object.keys(this.save.intros)) this.save.intros[k] = true;
       this.h.intros();
+      this.save.view = 'chase';
+      this.h.view('chase');
       this.refreshPrefs();
     };
     const sens = $('sens');
@@ -196,6 +205,7 @@ export class UI {
   // mark the swatch matching each current colour; a colour outside the palette lights up the custom one
   refreshPrefs() {
     this.showSensitivity();
+    for (const b of document.querySelectorAll('#view-chips .side-chip')) b.classList.toggle('selected', b.dataset.view === this.save.view);
     const intros = Object.values(this.save.intros).filter(Boolean).length;
     $('btn-intros').textContent = intros === 3 ? 'On' : intros === 0 ? 'Off' : 'On for some modes';
     $('btn-intros').classList.toggle('selected', intros > 0);

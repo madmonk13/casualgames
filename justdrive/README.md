@@ -24,7 +24,7 @@ Then open http://localhost:5176.
 
 - **Touch controls are split screen.** Put your left thumb down anywhere on the left half: push up to accelerate, pull down to brake, and keep pulling once stopped to reverse. Put your right thumb down anywhere on the right half and slide left or right to steer. Each joystick appears where your thumb lands and springs back when you let go.
 - **Mode intros:** the first time you start each mode, a few tips walk you through it, each pointing at the part of the screen it's about (like Just Golf's first-hole tips). Tick "Don't show again" to stop that mode's intro; Settings → Mode intros switches them all back on.
-- **Keyboard:** ↑/↓ or W/S for gas and brake (hold ↓ to reverse), ←/→ or A/D to steer, Space for the brake alone, P or Esc to pause, M to mute. On the menu, 1, 2 and 3 start Getaway, Delivery and Joyride (the traffic-light buttons, top to bottom); Enter on the results goes again.
+- **Keyboard:** ↑/↓ or W/S for gas and brake (hold ↓ to reverse), ←/→ or A/D to steer, Space for the brake alone, P or Esc to pause, M to mute, C to switch between the view behind the car and the one from inside it. On the menu, 1, 2 and 3 start Getaway, Delivery and Joyride (the traffic-light buttons, top to bottom); Enter on the results goes again.
 - **Driving:** real brakes and reverse. Brake hard while steering at speed and the back steps out into a slide. Sidewalks and parks are drivable; buildings, trees and lamps aren't. A few blocks have an alley straight through the middle: no traffic or police use them, so they make good shortcuts and escape routes. The edge of town is an unbroken wall of tall buildings.
 - **Hills:** every intersection is level, each block of street between two of them is one straight grade, and the roads are level from kerb to kerb. Downhill you pick up speed, uphill you lose it, and where the grade tips over at an intersection, take it fast and you catch air.
 - **Damage:** every crash costs the car health: how much depends on how fast you hit and how hard the thing is (walls and buildings worst, traffic by its size, police rams, trees and lamp posts less, hard landings too). Below half it smokes and the paint dulls; below a quarter the engine misfires. At zero it's totaled: it rolls to a stop, which ends a shift or a getaway (on a joyride it gets patched up after a moment).
@@ -34,7 +34,7 @@ Then open http://localhost:5176.
 - **Traffic lights** at every intersection alternate north–south and east–west (green, amber, then a moment of all-red), each intersection on its own offset. Traffic obeys them; you and the police don't have to.
 - **Traffic** drives on the right, two lanes each way. Cars signal and ease round corners at intersections, stop at red (and at amber unless they're too close to stop), queue behind each other and you, and on green a left turn still waits for a gap in the oncoming traffic. Shove one and it stops for a moment and honks. New cars only appear out of your sight.
 - **Day and night** cycle every five minutes, with lit windows and street lamps after dark, and rain showers now and then.
-- **Settings:** your car's body style and colours, and how sharply touch steering responds. Shared by all three modes.
+- **Settings:** your car's body style and colours, how sharply touch steering responds, and the view: behind the car, or in it looking out over the bonnet. Shared by all three modes.
 
 ### 🥡 Delivery
 

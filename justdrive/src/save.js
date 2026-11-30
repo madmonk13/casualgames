@@ -25,6 +25,7 @@ export function defaultSave() {
     style: DEFAULT_STYLE, // preference: the car's body style
     colors: { ...DEFAULT_COLORS }, // preferences: body, stripe and rim colours
     touchSensitivity: DEFAULT_SENSITIVITY, // preference: how touch steering responds to a slide
+    view: 'chase', // preference: the camera while driving, 'chase' (behind the car) or 'car' (the driver's seat)
   };
 }
 
@@ -42,6 +43,7 @@ export function loadSave() {
     const save = { ...defaultSave(), ...JSON.parse(raw) };
     save.colors = cleanColors(save.colors);
     if (!STYLE_IDS.includes(save.style)) save.style = DEFAULT_STYLE;
+    if (save.view !== 'car') save.view = 'chase';
     save.intros = { ...defaultSave().intros, ...(typeof save.intros === 'object' ? save.intros : {}) };
     const sens = Number(save.touchSensitivity);
     save.touchSensitivity = Number.isFinite(sens) ? Math.min(SENS_MAX, Math.max(SENS_MIN, sens)) : DEFAULT_SENSITIVITY;

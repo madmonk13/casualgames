@@ -126,11 +126,12 @@ const ui = new UI({
     writeSave(save);
   },
   intros: () => writeSave(save),
+  view: () => writeSave(save),
   reset: () => {
-    const { style, colors, touchSensitivity } = save; // resetting scores keeps the car and your controls
+    const { style, colors, touchSensitivity, view } = save; // resetting scores keeps the car and your controls
     clearSave();
     save = defaultSave();
-    Object.assign(save, { style, colors, touchSensitivity });
+    Object.assign(save, { style, colors, touchSensitivity, view });
     writeSave(save);
     ui.showMenu(save);
   },
@@ -265,6 +266,7 @@ input.onKeyDown = (code) => {
   if (code === 'KeyM') return toggleMute();
   if (code === 'KeyP' || code === 'Escape') return setPaused(!paused);
   if (paused || ui.prefsOpen) return;
+  if (code === 'KeyC') return setView(save.view === 'car' ? 'chase' : 'car');
   if (state === 'results' && code === 'Enter') startRun(run.mode);
   if (state === 'menu') {
     const mode = { Digit1: 'getaway', Digit2: 'delivery', Digit3: 'joyride' }[code]; // top to bottom on the menu
@@ -650,8 +652,26 @@ let prefsShift = 0;
 let camKick = 0; // metres the chase camera dips after a hard landing, easing back
 let camLean = 0; // radians it rolls into a turn
 
+// the in-car view: the camera rides fixed at the driver's eye, looking out over the bonnet
+const EYE = new THREE.Vector3(), AHEAD = new THREE.Vector3();
+let carInside = false; // the car is drawn as seen from inside (its glass hidden)
+function driverView() {
+  car.group.updateMatrixWorld();
+  car.group.localToWorld(camTarget.fromArray(car.eye()));
+  AHEAD.set(0, -0.06, 1).applyQuaternion(car.group.quaternion); // (eyes a touch down, on the road)
+  lookTarget.copy(camTarget).addScaledVector(AHEAD, 10);
+}
+function setView(v) {
+  save.view = v;
+  writeSave(save);
+  if (ui.prefsOpen) ui.refreshPrefs();
+  ui.toast(v === 'car' ? 'In the car' : 'Behind the car');
+}
+
 function updateCamera(dt, snap = false) {
   const p = view.pos;
+  const inside = save.view === 'car' && (state === 'run' || state === 'ready');
+  if (inside !== carInside) car.setInside((carInside = inside));
   if (state === 'menu' && ui.prefsOpen) {
     // close-up, circling the car so the paint job can be seen
     const a = time * 0.5;
@@ -664,6 +684,9 @@ function updateCamera(dt, snap = false) {
     const r = busted ? 12 : 9;
     camTarget.set(p.x + Math.sin(a) * r, p.y + (busted ? 6 : 3.4), p.z + Math.cos(a) * r);
     lookTarget.set(p.x, p.y + 1.2, p.z);
+  } else if (inside) {
+    driverView();
+    camYaw = view.facing; // (so switching back to the chase view starts square behind)
   } else {
     // chase cam: swings round behind the car as it turns, a little behind the pace
     let d = view.facing - camYaw;
@@ -685,7 +708,7 @@ function updateCamera(dt, snap = false) {
     lookTarget.set(p.x + fx * 7, p.y + 1.1 - camKick * 0.5, p.z + fz * 7);
   }
 
-  if (snap) {
+  if (snap || inside) {
     camPos.copy(camTarget);
     camLook.copy(lookTarget);
   } else {
@@ -696,7 +719,7 @@ function updateCamera(dt, snap = false) {
   camera.lookAt(camLook);
   camKick *= Math.exp(-dt * 5);
   // lean a little into turns, more the faster you're going
-  const lean = state === 'run' ? steerSmooth * 0.045 * Math.min(1, body.speed / 22) : 0;
+  const lean = state === 'run' && !inside ? steerSmooth * 0.045 * Math.min(1, body.speed / 22) : 0;
   camLean += (lean - camLean) * Math.min(1, dt * 4);
   camera.rotateZ(camLean);
   if (shake > 0) {
@@ -806,6 +829,8 @@ function frame(now) {
   sfx.update({
     running: state === 'run', idle: state === 'ready', speed: body.speed, contact: body.contact,
     slip: state === 'run' ? body.slip : 0, airborne: body.airborne, boosting: false, health: body.health / MAX_HEALTH,
+    // how hard the engine's working: your foot on the gas (or backing up), none while braking
+    throttle: state === 'run' ? (body.reversing ? Math.abs(input.throttle()) : Math.max(0, input.throttle())) : 0,
   });
   sfx.sirenUpdate(chase ? police.nearest(body.pos.x, body.pos.z) : Infinity, time);
   // a damaged car trails smoke: grey and thin at first, thick and dark near the end
