@@ -69,7 +69,16 @@ const HIGHWAY_SETBACK = 6; // how far the buildings along it stand back
 export const highwayRampAt = (x, z) =>
   x > HIGHWAY_FROM * BLOCK - HALF + ROAD_W / 2 - 3 && x < (HIGHWAY_FROM + 1) * BLOCK - HALF - ROAD_W / 2 + 3 && Math.abs(z - (HIGHWAY_STREET * BLOCK - HALF)) < HIGHWAY_HW + 1;
 export const HIGHWAY_FROM = 4; // its ramp climbs off this north-south street (the low point of the hill)
-const HIGHWAY_GAP = 20; // half width of the gap left for it in the east edge buildings
+export const HIGHWAY_GAP = 20; // half width of the gap left for it in the east edge buildings
+// The suburb (see suburb.js): these east-west streets carry on out through gaps in the west edge
+// of town, down the bank and across to it
+export const SUBURB_STREETS = [2, 6];
+const SUBURB_GAP = ROAD_W / 2 + 1; // half width of each gap in the west edge buildings
+// the bank outside the edge of town reaches out this far (countryside.js), and the fenced-in land
+// west of town the suburb stands on (where you can drive, bank and all)
+export const BANK_RUN = 60;
+export const WEST = { x0: -1040, x1: -(LIMIT - 3), z0: -(LIMIT + EDGE_DEPTH), z1: LIMIT + EDGE_DEPTH };
+export const suburbRoadAt = (z) => SUBURB_STREETS.some((j) => Math.abs(z - (j * BLOCK - HALF)) < ROAD_W / 2);
 export const CHUNK = 4 * BLOCK; // the static meshes are split into squares this big, so they can be culled
 const chunkKey = (x, z) => `${Math.floor((x + HALF) / CHUNK)},${Math.floor((z + HALF) / CHUNK)}`;
 
@@ -378,15 +387,11 @@ export class City {
     const road = surfB.tinted(null);
     const grass = surfB.tinted(null);
     const lm = solidB.tinted(null); // the landmarks, in vertex colours
-    const outskirts = new Builder(); // the flat land beyond the edge, one big piece
     const signs = [];
     const trees = [];
     const lamps = [];
     const col = new THREE.Color();
 
-    // the outskirts behind the wall of buildings round the edge, flat and a little low
-    const far = LIMIT + 400;
-    outskirts.flat(-far, -far, far, far, -0.4, col.setHex(0x8a8d93));
     // the streets, draped over the hills: north-south ones run the full length through the
     // intersections, east-west ones fill the gaps between them. They stop at the edge of town.
     const asphalt = new THREE.Color(0x55585f);
@@ -481,12 +486,27 @@ export class City {
       ground.strip([xs[k], xs[k + 1]], -wall, -edge, 'x', CURB, pavement);
     }
     ground.strip(inner, edge, wall, 'z', CURB, pavement); // east (+x)
-    ground.strip(inner, -wall, -edge, 'z', CURB, pavement); // west
+    // west, leaving out the roadway where the suburb's streets carry on
+    for (let k = 0; k < inner.length - 1; k++) {
+      if (suburbRoadAt((inner[k] + inner[k + 1]) / 2)) continue;
+      ground.strip([inner[k], inner[k + 1]], -wall, -edge, 'z', CURB, pavement);
+    }
     ground.skirt(-edge, edge, edge, edge, 0, -1, 6, pavement);
     ground.skirt(-edge, -edge, TUNNEL_X - ROAD_W / 2, -edge, 0, 1, 6, pavement);
     ground.skirt(TUNNEL_X + ROAD_W / 2, -edge, edge, -edge, 0, 1, 6, pavement);
     ground.skirt(edge, -edge, edge, edge, -1, 0, 6, pavement);
-    ground.skirt(-edge, -edge, -edge, edge, 1, 0, 6, pavement);
+    {
+      // the west kerb, broken where the suburb's streets go through, and the kerbs along each gap
+      let z0 = -edge;
+      for (const j of SUBURB_STREETS) {
+        const zs = streetAt(j);
+        ground.skirt(-edge, z0, -edge, zs - ROAD_W / 2, 1, 0, 6, pavement);
+        ground.skirt(-wall, zs - ROAD_W / 2, -edge, zs - ROAD_W / 2, 0, 1, 6, pavement);
+        ground.skirt(-wall, zs + ROAD_W / 2, -edge, zs + ROAD_W / 2, 0, -1, 6, pavement);
+        z0 = zs + ROAD_W / 2;
+      }
+      ground.skirt(-edge, z0, -edge, edge, 1, 0, 6, pavement);
+    }
     this.buildEdge(walls, roofs, r);
     this.paintStreets(marks);
 
@@ -497,7 +517,6 @@ export class City {
       this.group.add(m);
       return m;
     };
-    add(outskirts, new THREE.MeshLambertMaterial({ vertexColors: true }), { shadow: false, receive: true });
     wallB.meshes(this.group, this.wallMat);
     solidB.meshes(this.group, new THREE.MeshLambertMaterial({ vertexColors: true }));
     surfB.meshes(this.group, new THREE.MeshLambertMaterial({ vertexColors: true }), { shadow: false, receive: true });
@@ -522,7 +541,9 @@ export class City {
       [-LIMIT, LIMIT, (t0, t1, d) => [-LIMIT - d, t0, -LIMIT, t1]], // west
     ];
     for (const [a, b, rect] of sides) {
-      const south = rect === sides[1][2], east = rect === sides[2][2];
+      const south = rect === sides[1][2], east = rect === sides[2][2], west = rect === sides[3][2];
+      const westGap = (t) => SUBURB_STREETS.map(streetAt).find((zs) => t >= zs - SUBURB_GAP && t < zs + SUBURB_GAP);
+      const westNext = (t, w) => SUBURB_STREETS.map(streetAt).find((zs) => t < zs - SUBURB_GAP && t + w > zs - SUBURB_GAP);
       for (let t = a; t < b;) {
         // on the south side, a gap where the tunnel goes through, with a building bridging over it
         if (south && t >= TUNNEL_X - PORTAL_HW && t < TUNNEL_X + PORTAL_HW) {
@@ -535,6 +556,11 @@ export class City {
           continue;
         }
         // on the east side, an open gap the highway passes through
+        // on the west side, a gap for each of the suburb's streets
+        if (west && westGap(t) !== undefined) {
+          t = westGap(t) + SUBURB_GAP;
+          continue;
+        }
         if (east && t >= HIGHWAY_Z - HIGHWAY_GAP && t < HIGHWAY_Z + HIGHWAY_GAP) {
           t = HIGHWAY_Z + HIGHWAY_GAP;
           continue;
@@ -542,6 +568,7 @@ export class City {
         let w = Math.min(b - t, 12 + r() * 16);
         if (south && t < TUNNEL_X - PORTAL_HW && t + w > TUNNEL_X - PORTAL_HW) w = TUNNEL_X - PORTAL_HW - t;
         if (east && t < HIGHWAY_Z - HIGHWAY_GAP && t + w > HIGHWAY_Z - HIGHWAY_GAP) w = HIGHWAY_Z - HIGHWAY_GAP - t;
+        if (west && westNext(t, w) !== undefined) w = westNext(t, w) - SUBURB_GAP - t;
         const [x0, z0, x1, z1] = rect(t, t + w, EDGE_DEPTH * (0.75 + r() * 0.25));
         const corners = [heightAt(x0, z0), heightAt(x1, z0), heightAt(x0, z1), heightAt(x1, z1)];
         const height = Math.round((26 + r() * 40) / WIN_V) * WIN_V + 0.6;
@@ -794,13 +821,14 @@ export class City {
 
   // Places outside the city grid that have ground of their own (the tunnel, the harbor): each
   // { x0, z0, x1, z1, height(x, z), ceiling?(x, z) }. The first that holds (x, z) wins.
+  // a: { x0, x1, z0, z1, height(x, z), and optionally contains(x, z) for a shape inside that box }
   addArea(a) {
     (this.areas || (this.areas = [])).push(a);
   }
 
   areaAt(x, z) {
     if (!this.areas) return null;
-    for (const a of this.areas) if (x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1) return a;
+    for (const a of this.areas) if (x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1 && (!a.contains || a.contains(x, z))) return a;
     return null;
   }
 

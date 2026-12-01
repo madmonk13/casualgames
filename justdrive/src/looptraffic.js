@@ -8,6 +8,9 @@
 //
 // The town's own traffic (traffic.js) runs on the street grid; these share its honks, and main.js
 // hands both sets to the physics together, so you (and the police) bump into either.
+//
+// The same class drives the suburb's quiet traffic round its loop road (suburb.js): a closed
+// route, one lane each way.
 
 import * as THREE from 'three';
 import { buildVehicle, randomPaint } from './vehicles.js';
@@ -23,11 +26,9 @@ const GAP = 11; // following distance, bumper to bumper (about)
 const SPAWN_MIN = 90; // no new car closer to you than this
 const GONE = 220; // a car further than this can vanish even where you could see it (it's in the fog)
 
-export class LoopTraffic {
-  constructor(scene, harbor, highway, honks) {
-    this.scene = scene;
-    this.honks = honks;
-    // ---------- the route, as points from the town end of the tunnel to the foot of the ramp ----------
+// The loop's route, as points from the town end of the tunnel to the foot of the ramp:
+// { x, z, y, w (how much of the highway's four-lane width), limit }
+export function loopRoute(harbor, highway) {
     const pts = [];
     const add = (x, z, y, w, limit) => pts.push({ x, z, y, w, limit });
     const R = 15, cx = TUNNEL_X + R, cz = HARBOR_ROAD_Z + R;
@@ -40,24 +41,41 @@ export class LoopTraffic {
     // the harbor road, widening to the highway's four lanes once it's clear of the containers
     for (let x = cx + 4; x < end.x - 2; x += 4) add(x, HARBOR_ROAD_Z, QUAY_Y, THREE.MathUtils.smoothstep(x, 165, end.x - 2), LIMIT_LOW + (LIMIT_HWY - LIMIT_LOW) * THREE.MathUtils.smoothstep(x, 120, end.x));
     for (let k = hp.length - 1; k >= 0; k--) add(hp[k].x, hp[k].z, hp[k].h, 1, hp[k].ramp ? LIMIT_LOW : LIMIT_HWY);
+    return pts;
+}
+
+export class LoopTraffic {
+  // pts: the route (see loopRoute); opts: { count, types, lanes (each way; by default 2, or 4 where
+  // the route's w says it's the highway), closed (the route joins back to its start) }
+  constructor(scene, pts, honks, { count = COUNT, types = TYPES, lanes = null, closed = false } = {}) {
+    this.scene = scene;
+    this.honks = honks;
+    this.lanes = lanes;
+    this.closed = closed;
     let s = 0;
+    const n = pts.length, at = (k) => pts[closed ? (k + n) % n : Math.max(0, Math.min(n - 1, k))];
     pts.forEach((p, k) => {
       if (k) s += Math.hypot(p.x - pts[k - 1].x, p.z - pts[k - 1].z);
       p.s = s;
-      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
+      const a = at(k - 1), b = at(k + 1);
       const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       p.fx = (b.x - a.x) / l;
       p.fz = (b.z - a.z) / l;
     });
+    if (closed) {
+      // round the end back to the start
+      s += Math.hypot(pts[0].x - pts[n - 1].x, pts[0].z - pts[n - 1].z);
+      pts.push({ ...pts[0], s });
+    }
     this.pts = pts;
     this.len = s;
 
     this.vehicles = [];
-    for (let n = 0; n < COUNT; n++) {
-      const type = TYPES[n % TYPES.length];
+    for (let n = 0; n < count; n++) {
+      const type = types[n % types.length];
       const built = buildVehicle(type, randomPaint(Math.random, type));
       const v = {
-        loop: true, type, group: built.group, spec: built.spec, path: null,
+        loop: true, owner: this, type, group: built.group, spec: built.spec, path: null,
         x: 0, z: 0, y: 0, yaw: 0, vx: 0, vz: 0, ox: 0, oz: 0, s: 0, dir: 1, lane: 0, speed: 0, cruise: 1, stun: 0, honked: 0,
       };
       v.box = { x: 0, z: 0, hw: v.spec.W / 2, hl: v.spec.L / 2, rot: 0 };
@@ -73,7 +91,8 @@ export class LoopTraffic {
   // the route at distance s (carried on straight past either end), into out: { x, z, y, fx, fz, w, limit }
   sample(s, out) {
     const P = this.pts, n = P.length;
-    if (s <= 0 || s >= this.len) {
+    if (this.closed) s = ((s % this.len) + this.len) % this.len;
+    else if (s <= 0 || s >= this.len) {
       const e = s <= 0 ? P[0] : P[n - 1], over = s <= 0 ? s : s - this.len;
       return Object.assign(out, { x: e.x + e.fx * over, z: e.z + e.fz * over, y: e.y, fx: e.fx, fz: e.fz, w: e.w, limit: LIMIT_LOW });
     }
@@ -116,7 +135,7 @@ export class LoopTraffic {
     for (let tries = 0; tries < 30; tries++) {
       const s = Math.random() * this.len, dir = Math.random() < 0.5 ? 1 : -1;
       this.sample(s, TMP);
-      const lane = Math.floor(Math.random() * (TMP.w > 0.5 ? 4 : 2));
+      const lane = Math.floor(Math.random() * (this.lanes ?? (TMP.w > 0.5 ? 4 : 2)));
       const off = this.laneOffset(lane, TMP.w);
       const x = TMP.x - TMP.fz * dir * off, z = TMP.z + TMP.fx * dir * off;
       const d = Math.hypot(x - player.x, z - player.z);
@@ -145,7 +164,7 @@ export class LoopTraffic {
       }
       // off either end of the route (or left far behind): gone, once it's out of sight
       const d = Math.hypot(v.x - p.x, v.z - p.z);
-      const off = v.s < -2 || v.s > this.len + 2;
+      const off = !this.closed && (v.s < -2 || v.s > this.len + 2);
       if ((off || d > 900) && (d > GONE || !this.inView(v.x, v.y, v.z))) {
         this.place(v, p);
         continue;
@@ -161,7 +180,8 @@ export class LoopTraffic {
     const off = this.laneOffset(v.lane, TMP.w);
     for (const o of this.vehicles) {
       if (o === v || !o.path || o.dir !== v.dir) continue;
-      const ahead = (o.s - v.s) * v.dir;
+      let ahead = (o.s - v.s) * v.dir;
+      if (this.closed) ahead = ((ahead % this.len) + this.len) % this.len;
       if (ahead <= 0 || ahead > 60) continue;
       if (Math.abs(this.laneOffset(o.lane, TMP.w) - off) > 2.6) continue;
       want = Math.min(want, Math.max(0, (ahead - (v.spec.L + o.spec.L) / 2 - GAP) * 0.9));

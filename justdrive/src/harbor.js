@@ -22,6 +22,7 @@ export const HEADLAND = 60; // how far the land either side of the bay reaches o
 // warehouses and the container yard
 export const HARBOR_ROAD_Z = -(LIMIT + T_LEN) - 86;
 const CUT_HW = 19; // half width of that cut
+export const WEST_CUT_HW = 12.5; // and of the one through the west headland, for Harbor Road out to the suburb
 const QD = 220; // from the cliff at the back to the water's edge
 const PIER_HW = 8;
 const PIERS = [{ x: -110, len: 90 }, { x: 0, len: 150, light: true }, { x: 110, len: 90 }];
@@ -139,8 +140,10 @@ export class Harbor {
     for (const sx of [-1, 1]) {
       const x0 = sx < 0 ? tx - HX - HEADLAND : tx + HX, x1 = sx < 0 ? tx - HX : tx + HX + HEADLAND;
       const x = sx < 0 ? tx - HX : tx + HX, xo = sx < 0 ? tx - HX - HEADLAND : tx + HX + HEADLAND;
-      // the east headland has the highway's cut through it: everything there comes in two pieces
-      const split = (a, b) => (sx > 0 ? [[a, cut0], [cut1, b]] : [[a, b]]);
+      // the east headland has the highway's cut through it, the west one Harbor Road's: everything
+      // there comes in two pieces
+      const c0 = sx > 0 ? cut0 : HARBOR_ROAD_Z - WEST_CUT_HW, c1 = sx > 0 ? cut1 : HARBOR_ROAD_Z + WEST_CUT_HW;
+      const split = (a, b) => [[a, c0], [c1, b]];
       for (const [za, zb] of split(qz0 - 260, zH)) {
         S.flat(x0, za, x1, zb, PY, GRASS);
         // the bay's side cliff, facing in, and the headland behind it, solid
@@ -151,11 +154,11 @@ export class Harbor {
       for (const [za, zb] of split(qz0 - 260, zWall + 2)) {
         B.face(P(xo, zb, -1), P(xo, za, -1), P(xo, za, PY), P(xo, zb, PY), [sx, 0, 0], ROCK);
       }
-      if (sx > 0) {
+      {
         // the cut's own rock walls, and its floor either side of the road
-        B.face(P(x0, cut0, QUAY_Y - 1), P(x1, cut0, QUAY_Y - 1), P(x1, cut0, PY), P(x0, cut0, PY), [0, 0, 1], ROCK);
-        B.face(P(x0, cut1, QUAY_Y - 1), P(x1, cut1, QUAY_Y - 1), P(x1, cut1, PY), P(x0, cut1, PY), [0, 0, -1], ROCK);
-        S.flat(x0, cut0, x1, cut1, QUAY_Y - 0.06, C(0x7a7f86));
+        B.face(P(x0, c0, QUAY_Y - 1), P(x1, c0, QUAY_Y - 1), P(x1, c0, PY), P(x0, c0, PY), [0, 0, 1], ROCK);
+        B.face(P(x0, c1, QUAY_Y - 1), P(x1, c1, QUAY_Y - 1), P(x1, c1, PY), P(x0, c1, PY), [0, 0, -1], ROCK);
+        S.flat(x0, c0, x1, c1, QUAY_Y - 0.06, C(0x7a7f86));
       }
       // the end of each headland, facing the sea
       B.face(P(x0, qz0 - 260, WATER_Y - 2), P(x1, qz0 - 260, WATER_Y - 2), P(x1, qz0 - 260, PY), P(x0, qz0 - 260, PY), [0, 0, -1], ROCK);
@@ -299,7 +302,7 @@ export class Harbor {
     }
 
     // floodlights round the yard
-    const poles = [[-150, -86], [-60, -86], [60, -86], [150, -86], [-150, -170], [0, -175], [150, -170], [-30, -40], [30, -40]];
+    const poles = [[-150, -97], [-60, -86], [60, -86], [150, -86], [-150, -170], [0, -175], [150, -170], [-30, -40], [30, -40]];
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x3b4048 });
     const headMat = new THREE.MeshLambertMaterial({ color: 0xfff2cc, emissive: 0x222018 });
     addLamp(headMat, 0xffe7a8);
@@ -319,7 +322,7 @@ export class Harbor {
       const x = onBank ? tx - HX + r() * 2 * HX : (k % 2 ? tx - HX - 50 : tx + HX + 10) + r() * 40;
       const z = onBank ? zH + 8 + r() * (zWall - zH - 12) : qz0 - 240 + r() * (zH - qz0 + 230);
       const s = 1 + r() * 0.6;
-      if (x > tx + HX - 1 && Math.abs(z - HARBOR_ROAD_Z) < CUT_HW + 4) continue; // (not in the highway's cut)
+      if (Math.abs(x - tx) > HX - 1 && Math.abs(z - HARBOR_ROAD_Z) < CUT_HW + 4) continue; // (not in either cut)
       trees.push([x, z, s]);
     }
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.26, 2.6, 6).translate(0, 1.3, 0), new THREE.MeshLambertMaterial({ color: 0x6b4a32 }), trees.length);
@@ -382,7 +385,8 @@ export class Harbor {
 
   // show the harbor when you're near enough to see it
   update(player) {
-    this.group.visible = player.z < -HALF + 20;
+    // (and from the highway down the coast, where you can see it across the fields)
+    this.group.visible = player.z < -HALF + 20 || player.x > LIMIT;
   }
 
   // the minimap: tx(x), tz(z) map world to screen, k is pixels per metre

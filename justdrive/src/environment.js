@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 
-export const DAY_LENGTH = 600; // seconds for a full day and night
+export const DAY_LENGTH = 1200; // seconds for a full day and night
 const SNOW_DESKTOP = 5000;
 const SNOW_MOBILE = 2500;
 const SNOW_BOX = new THREE.Vector3(50, 30, 64);

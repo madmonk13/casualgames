@@ -2,9 +2,10 @@
 //   Delivery: pick up takeout from restaurants and race it to customers before the shift clock runs out.
 //   Getaway:  the police are after you; stay free as long as you can.
 //   Joyride:  no clock, no orders, no police.
+//   Relay:    one checkpoint after another, each against the clock.
 
 import * as THREE from 'three';
-import { City, streetAt, LANE_W, HALF, TUNNEL_STREET, TUNNEL_X, TUNNEL_HW, HIGHWAY_FROM, HIGHWAY_STREET, HIGHWAY_HW } from './city.js';
+import { City, streetAt, LANE_W, HALF, ROAD_W, SUBURB_STREETS, LIMIT, EDGE_DEPTH, TUNNEL_STREET, TUNNEL_X, TUNNEL_HW, HIGHWAY_FROM, HIGHWAY_STREET, HIGHWAY_HW } from './city.js';
 import { buildCar } from './car.js';
 import { setNight } from './nightlights.js';
 import { Car, CAR_HW, CAR_HL, MAX_HEALTH, boxOverlap } from './driving.js';
@@ -16,7 +17,11 @@ import { Deliveries } from './deliveries.js';
 import { Police } from './police.js';
 import { Harbor } from './harbor.js';
 import { Highway } from './highway.js';
-import { LoopTraffic } from './looptraffic.js';
+import { LoopTraffic, loopRoute } from './looptraffic.js';
+import { Suburb } from './suburb.js';
+import { HarborRoad } from './harborroad.js';
+import { Relay, AREA_NAMES } from './relay.js';
+import { Countryside } from './countryside.js';
 import { Input } from './input.js';
 import { UI, money } from './ui.js';
 import { loadSave, writeSave, clearSave, defaultSave } from './save.js';
@@ -90,14 +95,23 @@ const deliveries = new Deliveries(scene, city);
 const police = new Police(scene, city);
 const harbor = new Harbor(scene, city); // south of town, through the tunnel
 const highway = new Highway(scene, city); // and the long way round, over town and down the coast
+const countryside = new Countryside(scene, highway); // the farmland, beach and sea round it all
+const suburb = new Suburb(scene, city, countryside); // Maple Grove, out west
+const harborRoad = new HarborRoad(scene, city); // the fork from the harbor out to it
 // traffic on the loop out of town (tunnel, harbor road, highway), and both lots together for the
 // physics, the police, the minimap and the stunts
-const loopTraffic = new LoopTraffic(scene, harbor, highway, traffic.honks);
-const allTraffic = { vehicles: [], honks: traffic.honks, shove: (v, ...a) => (v.loop ? loopTraffic : traffic).shove(v, ...a) };
+const loopTraffic = new LoopTraffic(scene, loopRoute(harbor, highway), traffic.honks);
+// and the suburb's own, round Maple Loop
+const suburbTraffic = new LoopTraffic(scene, suburb.trafficRoute, traffic.honks, { count: 8, types: ['sedan', 'hatch', 'suv', 'pickup', 'van', 'sedan', 'suv', 'hatch'], lanes: 1, closed: true });
+// and a few cars between the two along Harbor Road
+const harborRoadTraffic = new LoopTraffic(scene, harborRoad.trafficRoute((x, z) => suburb.ground(x, z)), traffic.honks, { count: 6, types: ['sedan', 'pickup', 'suv', 'van', 'hatch', 'boxtruck'], lanes: 1 });
+const allTraffic = { vehicles: [], honks: traffic.honks, shove: (v, ...a) => (v.owner || traffic).shove(v, ...a) };
 function gatherTraffic() {
   allTraffic.vehicles.length = 0;
   for (const v of traffic.vehicles) allTraffic.vehicles.push(v);
   for (const v of loopTraffic.vehicles) allTraffic.vehicles.push(v);
+  for (const v of suburbTraffic.vehicles) allTraffic.vehicles.push(v);
+  for (const v of harborRoadTraffic.vehicles) allTraffic.vehicles.push(v);
 }
 // no delivery address on the block the highway's ramp takes up
 {
@@ -105,16 +119,31 @@ function gatherTraffic() {
   city.spots = city.spots.filter(off);
   deliveries.restaurants = deliveries.restaurants.filter(off);
   deliveries.homes = deliveries.homes.filter(off);
+  // and the suburb's houses, and its diner
+  for (const s of suburb.spots) (s.restaurant ? deliveries.restaurants : deliveries.homes).push(s);
 }
-// the police's ways out of town after you: down the tunnel, and along the highway
+// the police's ways out of town after you: down the tunnel, along the highway, and out either of
+// the suburb's streets (round whose own streets they find their way by its nav points)
 {
   const tunnel = [];
   for (let z = -HALF - 10; z > harbor.zH - 30; z -= 16) tunnel.push({ x: TUNNEL_X, z, y: harbor.roadH(z), fx: 0, fz: -1 });
   police.setRoutes([
-    { entry: { i: TUNNEL_STREET, j: 0 }, pts: tunnel, width: TUNNEL_HW, lane: 2.6 },
-    { entry: { i: HIGHWAY_FROM, j: HIGHWAY_STREET }, pts: highway.pts.filter((p, k) => k % 3 === 0).map((p) => ({ x: p.x, z: p.z, y: p.h, fx: p.fx, fz: p.fz })), width: HIGHWAY_HW, lane: 6.3 },
+    { entry: { i: TUNNEL_STREET, j: 0 }, pts: tunnel, width: TUNNEL_HW, lane: 2.6, zone: 'harbor' },
+    { entry: { i: HIGHWAY_FROM, j: HIGHWAY_STREET }, pts: highway.pts.filter((p, k) => k % 3 === 0).map((p) => ({ x: p.x, z: p.z, y: p.h, fx: p.fx, fz: p.fz })), width: HIGHWAY_HW, lane: 6.3, zone: 'harbor' },
+    ...suburb.entries.map((e, k) => {
+      const end = e.pts[e.pts.length - 1].x, z = e.pts[0].z, pts = [];
+      for (let x = -HALF - ROAD_W / 2 - 4; x > end; x -= 16) pts.push({ x, z, y: suburb.ground(x, z), fx: -1, fz: 0 });
+      pts.push({ x: end, z, y: suburb.ground(end, z), fx: -1, fz: 0 });
+      return { entry: { i: 0, j: SUBURB_STREETS[k] }, pts, width: ROAD_W / 2, lane: 4.3, zone: 'suburb' };
+    }),
   ], harbor);
+  // (Harbor Road counts as the suburb's, and joins it straight to the harbor)
+  harborRoad.joinNav(suburb.navNodes);
+  police.addZone('suburb', suburb.navNodes, (p) => suburb.inside(p) || harborRoad.contains(p.x, p.z));
+  police.addLink('harbor', harborRoad.quaySide, 'suburb', harborRoad.roadSide);
 }
+// Relay's checkpoints, all over the map
+const relay = new Relay(scene, { city, harbor, highway, suburb, works });
 const sfx = new Sfx();
 
 // ---------- game state ----------
@@ -127,7 +156,7 @@ scene.add(car.group);
 const input = new Input(canvas);
 input.setSensitivity(save.touchSensitivity);
 let state = 'menu'; // menu | intro (the mode's tips) | ready | run | ending (totaled or busted, playing out) | results
-let run = null; // the current run; run.mode is 'delivery', 'getaway' or 'joyride'
+let run = null; // the current run; run.mode is 'delivery', 'getaway', 'joyride' or 'relay'
 let accumulator = 0;
 // physics runs in fixed steps; the car is drawn part way between the last two
 const prevPos = new THREE.Vector3();
@@ -184,16 +213,22 @@ function startRun(mode) {
   car.reset();
   traffic.reset(body.pos.x, body.pos.z);
   loopTraffic.reset(body.pos);
+  suburbTraffic.reset(body.pos);
+  harborRoadTraffic.reset(body.pos);
   gatherTraffic();
   police.reset();
   works.reset();
   city.resetKnocks();
   if (mode === 'delivery') deliveries.reset(body.pos);
   else deliveries.hide();
+  if (mode === 'relay') relay.reset(body.pos);
+  else relay.hide();
   run = {
     mode, time: mode === 'delivery' ? SHIFT_TIME : 0, bestAir: 0, bumps: 0, warned: false, wreck: null, ending: 0,
     // Delivery
     cash: 0, fares: 0, tips: 0, drops: 0, onTime: 0, food: 0,
+    // Relay
+    checkpoints: 0, gates: 0, spare: 0,
     // Getaway (the first cops turn up a few seconds in)
     stunts: 0, blocks: 0,
     score: 0, heat: 0, level: 1, topLevel: 1, bust: 0, evade: 0, hidden: 0, seen: false, chasers: 0, spotted: false, lost: 0, rams: 0, calm: 3,
@@ -222,6 +257,7 @@ function go() {
 // how: { gaveUp, totaled }
 function endRun(how = {}) {
   deliveries.hide();
+  relay.hide();
   input.release();
   save.plays += 1;
   police.reset(); // (clears any roadblock)
@@ -246,6 +282,10 @@ function endRun(how = {}) {
     newBest = run.cash > save.bestCash;
     if (newBest) save.bestCash = run.cash;
     save.bestDrops = Math.max(save.bestDrops, run.drops);
+  } else if (run.mode === 'relay') {
+    newBest = run.checkpoints > save.bestRelay && !how.gaveUp;
+    if (newBest) save.bestRelay = run.checkpoints;
+    save.longestRelay = Math.max(save.longestRelay, run.time);
   } else {
     newBest = run.score > save.bestScore && !how.gaveUp;
     if (newBest) save.bestScore = Math.floor(run.score);
@@ -303,7 +343,7 @@ input.onKeyDown = (code) => {
   if (code === 'KeyC') return setView(save.view === 'car' ? 'chase' : 'car');
   if (state === 'results' && code === 'Enter') startRun(run.mode);
   if (state === 'menu') {
-    const mode = { Digit1: 'getaway', Digit2: 'delivery', Digit3: 'joyride' }[code]; // top to bottom on the menu
+    const mode = { Digit1: 'getaway', Digit2: 'delivery', Digit3: 'relay', Digit4: 'joyride' }[code]; // top to bottom on the menu
     if (mode) startRun(mode);
   }
 };
@@ -341,12 +381,36 @@ function updateRun(dt) {
 
   if (run.mode === 'delivery') updateDelivery(dt);
   else if (run.mode === 'getaway') updateGetaway(dt);
+  else if (run.mode === 'relay') updateRelay(dt);
   else {
     run.time += dt;
     handleDrift(dt);
     handleNearMisses();
   }
   if (state === 'run') ui.updateHud(run, body, deliveries);
+}
+
+// ---------- Relay ----------
+function updateRelay(dt) {
+  run.time += dt;
+  relay.update(dt, body, time);
+  for (const e of relay.events) {
+    if (e.type === 'reached') {
+      run.checkpoints = e.n;
+      run.spare += e.spare;
+      if (e.entered) run.gates++;
+      sfx.coin();
+      if (e.entered) sfx.chime();
+      const c = relay.cp;
+      ui.toast(c.via ? `#${e.n}! Next: ${c.via}` : e.entered ? `#${e.n}! Into ${AREA_NAMES[e.area]}` : `#${e.n}! ${c.limit}s for the next`);
+    } else if (e.type === 'tick') sfx.count(false);
+    else if (e.type === 'timeout') {
+      relay.events.length = 0;
+      ui.toast("Time's up!");
+      return endRun();
+    }
+  }
+  relay.events.length = 0;
 }
 
 // ---------- Delivery ----------
@@ -869,13 +933,18 @@ function frame(now) {
   // down at the harbor the town's traffic is parked out of sight, and the harbor only shows when
   // you're near enough to see it
   harbor.update(player);
-  const away = player.z < harbor.mid;
+  suburb.update(player);
+  harborRoad.update(player);
+  countryside.update(dt);
+  const away = player.z < harbor.mid || player.x < -(LIMIT + EDGE_DEPTH) - 40; // (or out at the suburb)
   if (away !== trafficAway) {
     trafficAway = away;
     for (const v of traffic.vehicles) v.group.visible = !away;
   }
   if (!away) traffic.update(dt, player);
   loopTraffic.update(dt, body, camera);
+  suburbTraffic.update(dt, body, camera);
+  harborRoadTraffic.update(dt, body, camera);
   gatherTraffic();
   signals.update(traffic.clock);
   city.update(time);
@@ -916,9 +985,14 @@ function frame(now) {
 ui.city = city; // the minimap draws the parks and alleys
 ui.harbor = harbor;
 ui.highway = highway;
+ui.suburb = suburb;
+ui.harborRoad = harborRoad;
+ui.relay = relay;
 parkAtStart();
 traffic.reset(body.pos.x, body.pos.z);
 loopTraffic.reset(body.pos);
+suburbTraffic.reset(body.pos);
+harborRoadTraffic.reset(body.pos);
 gatherTraffic();
 deliveries.hide();
 updateCamera(0, true);
@@ -926,4 +1000,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic };
+window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, suburb, suburbTraffic, harborRoad, harborRoadTraffic, relay };

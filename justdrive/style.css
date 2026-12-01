@@ -310,6 +310,8 @@ body:has(#results:not(.hidden)) #btn-mute { display: none; }
 .btn.light-red { background: #e8332a; border-color: #b8231c; color: #fff; box-shadow: 0 4px 0 #b8231c; }
 .btn.light-amber { background: #f5b81c; border-color: #c48e0a; color: #3a2a00; box-shadow: 0 4px 0 #c48e0a; }
 .btn.light-green { background: #2fb36b; border-color: #1f8a50; color: #fff; box-shadow: 0 4px 0 #1f8a50; }
+.btn.light-blue { background: #2f8fe0; border-color: #1f6bb0; color: #fff; box-shadow: 0 4px 0 #1f6bb0; }
+.order-line.relay-line { box-shadow: 0 0 0 2px #3fa9ff; }
 .menu-row { display: flex; flex-direction: column; gap: 12px; }
 .side-chip {
   font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px; cursor: pointer;
@@ -335,6 +337,7 @@ body:has(#results:not(.hidden)) #btn-mute { display: none; }
 #tour-card p { font-size: 14px; line-height: 1.45; margin: 0 0 7px; }
 #tour-card .or { color: #ff9a3e; }
 #tour-card .gr { color: #4fe08e; }
+#tour-card .bl { color: #5fb8ff; }
 #tour-card label { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #9aa4b8; cursor: pointer; margin: 4px 0 10px; }
 #tour-card input { accent-color: var(--gold); }
 .tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

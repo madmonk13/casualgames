@@ -20,8 +20,10 @@ export function defaultSave() {
     longest: 0, // Getaway: longest time free, in seconds
     bestAir: 0, // Joyride: longest jump, in seconds
     bestStunts: 0, // Joyride: most stunt points in one ride
+    bestRelay: 0, // Relay: most checkpoints in one relay
+    longestRelay: 0, // Relay: longest relay, in seconds
     plays: 0,
-    intros: { delivery: true, getaway: true, joyride: true }, // show each mode's intro tips when it starts
+    intros: { delivery: true, getaway: true, joyride: true, relay: true }, // show each mode's intro tips when it starts
     style: DEFAULT_STYLE, // preference: the car's body style
     colors: { ...DEFAULT_COLORS }, // preferences: body, stripe and rim colours
     touchSensitivity: DEFAULT_SENSITIVITY, // preference: how touch steering responds to a slide

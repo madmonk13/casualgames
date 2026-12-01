@@ -192,13 +192,15 @@ export class Police {
     return false;
   }
 
-  // the next intersection on a grid route from the cop toward the player
   // ---------- beyond the street grid ----------
-  // routes: the ways out of town (the tunnel, the highway), each { entry: { i, j } (the intersection
-  // it starts from), pts: [{ x, z, y, fx, fz }] (out from town, ending at the harbor) }
+  // routes: the ways out of town (the tunnel, the highway, the suburb's two streets), each
+  // { entry: { i, j } (the intersection it starts from), pts: [{ x, z, y, fx, fz }] (out from town),
+  // zone: the place it ends up ('harbor' or 'suburb') }. Each zone has nav points to find a way
+  // round it by (see addZone).
   setRoutes(routes, harbor) {
     this.routes = routes;
     this.harbor = harbor;
+    this.zones = [];
     // a grid of points over the quay, clear of buildings and containers, joined to their
     // neighbours wherever there's a clear line between, for finding a way round things there
     const b = harbor.bounds, G = 16, nodes = [];
@@ -210,22 +212,35 @@ export class Police {
         if (c !== a && Math.abs(c.x - a.x) <= G + 1 && Math.abs(c.z - a.z) <= G + 1 && this.city.lineOfSight(a.x, a.z, c.x, c.z)) a.nb.push(c);
       }
     }
-    this.nav = nodes;
+    this.addZone('harbor', nodes, () => true); // (anywhere out of town not otherwise claimed)
   }
 
-  // the nearest nav point that (x, z) can see
-  navNear(x, z) {
-    let best = null, bd = Infinity;
-    for (const n of this.nav) {
-      const d = (n.x - x) ** 2 + (n.z - z) ** 2;
-      if (d < bd && this.city.lineOfSight(x, z, n.x, n.z)) [best, bd] = [n, d];
-    }
-    return best;
+  // a place out of town with nav points ({ x, z, nb: [linked points] }); contains(p): is p in it?
+  // (zones added later are checked first)
+  addZone(name, nodes, contains) {
+    this.zones.unshift({ name, nodes, contains });
   }
 
-  // At the harbor: straight to (tx, tz) if it's in sight, otherwise along the shortest way round
+  // a way straight from one zone to another (Harbor Road, from the quay to the suburb): pa, a
+  // point in zone a just short of where they meet, pb its counterpart in zone b
+  addLink(a, pa, b, pb) {
+    (this.links || (this.links = [])).push({ a, pa, b, pb });
+  }
+
+  zone(name) {
+    return this.zones.find((z) => z.name === name);
+  }
+
+  // the nearest nav point in zone that (x, z) can see
+  navNear(zone, x, z) {
+    const list = this.zone(zone).nodes.map((n) => [(n.x - x) ** 2 + (n.z - z) ** 2, n]).sort((a, b) => a[0] - b[0]);
+    for (const [, n] of list) if (this.city.lineOfSight(x, z, n.x, n.z)) return n;
+    return list[0]?.[1] ?? null;
+  }
+
+  // In a zone: straight to (tx, tz) if it's in sight, otherwise along the shortest way round
   // through the nav points (worked out afresh every couple of seconds, or when it runs out)
-  harborWay(cop, tx, tz) {
+  zoneWay(zone, cop, tx, tz) {
     const p = cop.body.pos;
     if (this.city.lineOfSight(p.x, p.z, tx, tz)) {
       cop.nav = null;
@@ -233,7 +248,7 @@ export class Police {
     }
     let nav = cop.nav;
     if (!nav || this.clock - nav.t > 2 || nav.i >= nav.path.length) {
-      nav = cop.nav = { t: this.clock, path: this.navPath(p.x, p.z, tx, tz), i: 0 };
+      nav = cop.nav = { t: this.clock, path: this.navPath(zone, p.x, p.z, tx, tz), i: 0 };
     }
     while (nav.i < nav.path.length - 1 && Math.hypot(nav.path[nav.i].x - p.x, nav.path[nav.i].z - p.z) < 7) nav.i++;
     const n = nav.path[nav.i];
@@ -241,8 +256,8 @@ export class Police {
   }
 
   // the nav points from near (ax, az) to near (bx, bz), breadth-first
-  navPath(ax, az, bx, bz) {
-    const from = this.navNear(ax, az), to = this.navNear(bx, bz);
+  navPath(zone, ax, az, bx, bz) {
+    const from = this.navNear(zone, ax, az), to = this.navNear(zone, bx, bz);
     if (!from || !to) return [];
     const prev = new Map([[to, null]]), queue = [to];
     for (let k = 0; k < queue.length && !prev.has(from); k++) {
@@ -259,7 +274,7 @@ export class Police {
   }
 
   // where p is: { town } on the street grid, { route, i } on a way out (i its nearest point), or
-  // { harbor } down at the harbor
+  // { zone } out at one of the places they lead (the harbor, the suburb)
   where(p) {
     if (!this.routes) return { town: true };
     for (const R of this.routes) {
@@ -271,7 +286,7 @@ export class Police {
       if (best < R.width + 4 && Math.abs(p.y - R.pts[bi].y) < 4) return { route: R, i: bi };
     }
     if (Math.abs(p.x) <= LIMIT && Math.abs(p.z) <= LIMIT) return { town: true };
-    return { harbor: true };
+    return { zone: this.zones.find((z) => z.contains(p)).name };
   }
 
   // a point to drive to on route R near point i, in the lane on the right going dir (+1 out, -1 in)
@@ -290,20 +305,33 @@ export class Police {
       if (Math.hypot(n.x - cop.body.pos.x, n.z - cop.body.pos.z) < 14) return this.lanePoint(R, 1, 1);
       return this.route(cop.body.pos, { pos: n });
     };
+    // of the routes to zone (any, without one), the one whose entry (or, from out there, whose far
+    // end) is nearest p
+    const nearestRoute = (zone, p, far = false) => {
+      const at = (R) => (far ? R.pts[R.pts.length - 1] : { x: streetAt(R.entry.i), z: streetAt(R.entry.j) });
+      const list = routes.filter((R) => !zone || R.zone === zone);
+      return list.reduce((a, b) => (dist2p(at(b), p) < dist2p(at(a), p) ? b : a));
+    };
     if (cw.town) {
-      // out after you, the way you went (from the harbor, whichever's nearer)
-      const R = pw.route || routes.reduce((a, b) => (dist2(b.entry, cop.body.pos) < dist2(a.entry, cop.body.pos) ? b : a));
-      return toEntry(R);
+      // out after you, the way you went (or the nearest way to where you are)
+      return toEntry(pw.route || nearestRoute(pw.zone, cop.body.pos));
     }
     if (cw.route) {
       const R = cw.route, i = cw.i, end = R.pts.length - 1;
-      // which way along it: on toward you, back toward town, or on to the harbor
-      const goal = pw.town ? -1 : pw.route === R ? pw.i : pw.harbor ? end + 1 : -1;
+      // which way along it: on toward you, back toward town, or on out to where it leads (where
+      // you are, or another way into the same place)
+      const out = pw.zone === R.zone || (pw.route && pw.route !== R && pw.route.zone === R.zone);
+      const goal = pw.town ? -1 : pw.route === R ? pw.i : out ? end + 1 : -1;
       if (goal > i + 1) {
         // (out of the far end before turning for you, or it'd steer into the tunnel's wall)
         if (i + 3 <= end) return this.lanePoint(R, i + 3, 1);
         if (i < end - 1) return this.lanePoint(R, end, 1);
-        return pw.harbor ? this.harborWay(cop, player.pos.x, player.pos.z) : { x: player.pos.x, z: player.pos.z, off: true };
+        if (pw.zone) return this.zoneWay(R.zone, cop, player.pos.x, player.pos.z);
+        if (pw.route && pw.route !== R) {
+          const e = this.lanePoint(pw.route, pw.route.pts.length - 2, -1);
+          return this.zoneWay(R.zone, cop, e.x, e.z);
+        }
+        return { x: player.pos.x, z: player.pos.z, off: true };
       }
       if (goal < i - 1) {
         if (i - 3 < 0) return { x: streetAt(R.entry.i), z: streetAt(R.entry.j) };
@@ -311,17 +339,43 @@ export class Police {
       }
       return { x: player.pos.x, z: player.pos.z, off: true };
     }
-    // down at the harbor: for you if you're here too, else to the end of the way you took
-    if (pw.harbor) return this.harborWay(cop, player.pos.x, player.pos.z);
-    const R = pw.route || routes[0];
+    // out in a zone: for you if you're here too, else to the end of the way you took (or the
+    // nearest way back to town)
+    const Z = cw.zone;
+    if (pw.zone === Z) return this.zoneWay(Z, cop, player.pos.x, player.pos.z);
+    // you're in another place joined straight to this one: across to it (just over the line)
+    const L = pw.zone && this.links?.find((l) => (l.a === Z && l.b === pw.zone) || (l.b === Z && l.a === pw.zone));
+    if (L) {
+      const t = L.a === Z ? L.pb : L.pa;
+      return this.zoneWay(Z, cop, t.x, t.z);
+    }
+    const R = pw.route?.zone === Z ? pw.route : nearestRoute(Z, cop.body.pos, true);
     const e = this.lanePoint(R, R.pts.length - 2, -1);
-    return this.harborWay(cop, e.x, e.z);
+    return this.zoneWay(Z, cop, e.x, e.z);
   }
 
   // Put a cop on a way out of town (or at the harbor end of one), out of your sight, when you're
   // not in town yourself
   spawnOut(cop, player) {
     if (!this.routes) return false;
+    // out in a zone with nav points of its own (the suburb's streets): half the time, one of those
+    const pw0 = this.where(player.pos), Z = pw0.zone && pw0.zone !== 'harbor' ? this.zone(pw0.zone) : null;
+    if (Z && Math.random() < 0.6) {
+      for (let tries = 0; tries < 30; tries++) {
+        const n = Z.nodes[Math.floor(Math.random() * Z.nodes.length)];
+        const d = Math.hypot(n.x - player.pos.x, n.z - player.pos.z);
+        if (d < SPAWN_MIN || d > SPAWN_MAX * 1.5) continue;
+        if (tries < 24 && this.city.lineOfSight(n.x, n.z, player.pos.x, player.pos.z)) continue;
+        if (this.cops.some((o) => o.active && Math.hypot(o.body.pos.x - n.x, o.body.pos.z - n.z) < 12)) continue;
+        cop.body.reset(n.x, n.z, Math.atan2(player.pos.x - n.x, player.pos.z - n.z));
+        cop.body.pos.y = this.city.groundAt(n.x, n.z);
+        cop.active = true;
+        cop.wp = cop.nav = null;
+        cop.stuck = cop.reverse = 0;
+        cop.model.group.visible = true;
+        return true;
+      }
+    }
     for (let tries = 0; tries < 40; tries++) {
       const R = this.routes[Math.floor(Math.random() * this.routes.length)];
       const i = Math.floor(Math.random() * R.pts.length), q = R.pts[i];
@@ -331,7 +385,7 @@ export class Police {
       if (this.cops.some((o) => o.active && Math.hypot(o.body.pos.x - q.x, o.body.pos.z - q.z) < 12)) continue;
       // facing along the route toward you, in that direction's lane
       const pw = this.where(player.pos);
-      const dir = pw.route === R ? (pw.i > i ? 1 : -1) : pw.harbor ? 1 : -1;
+      const dir = pw.route === R ? (pw.i > i ? 1 : -1) : pw.zone === R.zone ? 1 : -1;
       const lp = this.lanePoint(R, i, dir);
       cop.body.reset(lp.x, lp.z, Math.atan2(q.fx * dir, q.fz * dir));
       cop.body.pos.y = this.city.surfaceAt(lp.x, lp.z, q.y + 0.5);
@@ -521,4 +575,4 @@ export class Police {
   }
 }
 
-const dist2 = (n, p) => (streetAt(n.i) - p.x) ** 2 + (streetAt(n.j) - p.z) ** 2;
+const dist2p = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;

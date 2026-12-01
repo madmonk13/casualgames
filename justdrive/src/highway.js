@@ -11,7 +11,7 @@
 // own height, so the streets underneath carry on as before.
 
 import * as THREE from 'three';
-import { ChunkedBuilder, HALF, LIMIT, BLOCK, BLOCKS, ROAD_W, CURB, streetAt, heightAt, HIGHWAY_STREET, HIGHWAY_Z, HIGHWAY_HW, HIGHWAY_FROM, highwayRampAt } from './city.js';
+import { ChunkedBuilder, HALF, LIMIT, BLOCK, BLOCKS, ROAD_W, CURB, streetAt, heightAt, HIGHWAY_STREET, HIGHWAY_Z, HIGHWAY_HW, HIGHWAY_FROM, HIGHWAY_GAP, highwayRampAt } from './city.js';
 import { closeStreet } from './traffic.js';
 import { QUAY_Y, HX, HEADLAND, HARBOR_ROAD_Z, signMesh } from './harbor.js';
 import { addLamp } from './nightlights.js';
@@ -159,6 +159,22 @@ export class Highway {
     const endWall = city.addSolid(top0.x - 0.5, Z - W, top0.x, Z + W, 'wall', 10);
     endWall.y0 = gw - 1;
     endWall.y1 = top0.h - THICK;
+
+    // ---------- the gap in the edge of town, closed at street level ----------
+    // (it's only for the deck overhead: down at the street a row of concrete barriers stands across
+    // the sidewalk, so nothing drives out over the edge onto ground that isn't there)
+    {
+      const bx = HALF + ROAD_W / 2 + 1.4;
+      for (let z = Z - HIGHWAY_GAP; z < Z + HIGHWAY_GAP - 0.01; z += 2) {
+        const g = heightAt(bx, z + 1) + CURB;
+        B.box(bx - 0.35, g - 0.1, z + 0.05, bx + 0.35, g + 0.95, z + 1.95, { color: BARRIER });
+        B.box(bx - 0.36, g + 0.55, z + 0.05, bx + 0.36, g + 0.75, z + 1.95, { color: C(0xe8b52a) });
+      }
+      const g = heightAt(bx, Z) + CURB;
+      const s = city.addSolid(bx - 0.4, Z - HIGHWAY_GAP, bx + 0.4, Z + HIGHWAY_GAP, 'barrier', 1);
+      s.y0 = g - 20;
+      s.y1 = g + 3;
+    }
 
     // ---------- columns ----------
     const cols = []; // { x, z, y0, y1, w }

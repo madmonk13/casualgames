@@ -24,9 +24,10 @@ const route = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z);
 const UP = new THREE.Vector3(0, 1, 0), tmpN = new THREE.Vector3();
 
 // stand a marker on the road at a spot
-function placeMarker(m, spot) {
-  m.group.position.set(spot.x, heightAt(spot.x, spot.z), spot.z);
-  m.pad.quaternion.setFromUnitVectors(UP, normalAt(spot.x, spot.z, tmpN));
+export function placeMarker(m, spot) {
+  // (a spot out of town carries its own height, on flat ground)
+  m.group.position.set(spot.x, spot.y ?? heightAt(spot.x, spot.z), spot.z);
+  m.pad.quaternion.setFromUnitVectors(UP, spot.y != null ? UP : normalAt(spot.x, spot.z, tmpN));
 }
 
 function labelTexture() {
@@ -38,7 +39,7 @@ function labelTexture() {
   return { c, tex };
 }
 
-function drawLabel(l, top, bottom, color) {
+export function drawLabel(l, top, bottom, color) {
   const ctx = l.c.getContext('2d');
   ctx.clearRect(0, 0, 256, 128);
   ctx.fillStyle = 'rgba(20, 24, 34, 0.82)';
@@ -60,7 +61,7 @@ function drawLabel(l, top, bottom, color) {
 }
 
 // A marker: a soft glowing column, a ring on the road and a floating label
-function makeMarker(scene, color) {
+export function makeMarker(scene, color) {
   const group = new THREE.Group();
   const colGeo = new THREE.CylinderGeometry(ZONE_R * 0.75, ZONE_R * 0.75, 40, 24, 1, true).translate(0, 20, 0);
   // fade the column out toward the top
@@ -90,7 +91,7 @@ function makeMarker(scene, color) {
   group.add(column, pad, sprite);
   group.visible = false;
   scene.add(group);
-  return { group, pad, ring, fill, sprite, label, color: `#${new THREE.Color(color).getHexString()}` };
+  return { group, pad, ring, fill, sprite, column, label, color: `#${new THREE.Color(color).getHexString()}` };
 }
 
 export class Deliveries {

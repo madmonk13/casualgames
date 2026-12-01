@@ -174,3 +174,11 @@ export function buildVehicle(type, paint, { broken = false } = {}) {
   return { group, spec: s, blinkers };
 }
 buildVehicle.spec = (type) => SPECS[type];
+
+// A type's parts, grouped by material key (paint, glass, dark, …; plus glow and the blinkers),
+// and the material for each key but paint: for drawing many parked copies as instanced meshes
+export function vehicleParts(type) {
+  let parts = cache.get(type);
+  if (!parts) cache.set(type, (parts = partsFor(type)));
+  return { parts, mats: MAT };
+}

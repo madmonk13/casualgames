@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Just Drive</title>
-  <meta name="description" content="Drive a hilly city full of traffic three ways: race takeout to customers in Delivery, shake off the police in Getaway, or just cruise in Joyride.">
+  <meta name="description" content="Drive a hilly city full of traffic four ways: race takeout to customers in Delivery, shake off the police in Getaway, beat the clock to checkpoint after checkpoint in Relay, or just cruise in Joyride.">
   <meta name="theme-color" content="#1d2230">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -48,6 +48,13 @@
         <div id="meter-food" class="meter"><span class="label">Food</span><div class="bar"><div class="fill"></div></div></div>
       </div>
     </div>
+    <!-- Relay: the next checkpoint and its clock -->
+    <div id="relay" class="order hidden">
+      <div class="order-line relay-line"><span id="relay-text">Next checkpoint</span><span id="relay-dist" class="order-dist"></span></div>
+      <div class="meters">
+        <div id="meter-relay" class="meter"><span class="label">Time</span><div class="bar"><div class="fill"></div></div><span id="relay-left" class="meter-val">0s</span></div>
+      </div>
+    </div>
     <!-- Getaway: how the chase is going -->
     <div id="chase" class="order hidden">
       <div id="status" class="order-line"><span id="status-text">The police are coming</span><span id="chase-speed" class="order-dist">0 mph</span></div>
@@ -78,14 +85,15 @@
   <div id="menu" class="overlay">
     <div class="card menu-card">
       <h1>Just <span>Drive</span></h1>
-      <p class="tag">One hilly city. Three ways to drive it.</p>
-      <!-- the modes stacked like a traffic light: red, amber, green -->
+      <p class="tag">One hilly city. Four ways to drive it.</p>
+      <!-- the modes stacked like a traffic light: red, amber, green (and blue, for Joyride) -->
       <div class="modes">
         <button id="btn-getaway" class="btn mode-btn light-red">🚨 Getaway<small id="best-getaway">Best 0 · longest 0:00</small></button>
         <button id="btn-delivery" class="btn mode-btn light-amber">🥡 Delivery<small id="best-delivery">Best shift $0.00</small></button>
-        <button id="btn-joyride" class="btn mode-btn light-green">🚗 Joyride<small id="best-joyride">Free driving, no clock</small></button>
+        <button id="btn-relay" class="btn mode-btn light-green">🏁 Relay<small id="best-relay">Checkpoint after checkpoint</small></button>
+        <button id="btn-joyride" class="btn mode-btn light-blue">🚗 Joyride<small id="best-joyride">Free driving, no clock</small></button>
       </div>
-      <p class="menu-note"><span class="hint-touch">Left thumb: gas and brake. Right thumb: steer.</span><span class="hint-keys">↑/↓ gas and brake · ←/→ steer · C view · 1, 2, 3 pick a mode</span></p>
+      <p class="menu-note"><span class="hint-touch">Left thumb: gas and brake. Right thumb: steer.</span><span class="hint-keys">↑/↓ gas and brake · ←/→ steer · C view · 1–4 pick a mode</span></p>
       <div class="menu-row">
         <button id="btn-prefs" class="btn">⚙️ Settings</button>
       </div>
@@ -156,6 +164,13 @@
         <tr><td>Cops rammed</td><td id="res-rams">0</td></tr>
         <tr><td>Roadblocks passed</td><td id="res-blocks">0</td></tr>
         <tr><td>Best airtime</td><td id="res-air">0.0s</td></tr>
+      </table>
+      <table id="res-relay" class="res-table">
+        <tr><td>Checkpoints</td><td id="res-cps">0</td></tr>
+        <tr><td>Areas crossed into</td><td id="res-gates">0</td></tr>
+        <tr><td>Time on the clock</td><td id="res-rtime">0:00</td></tr>
+        <tr><td>Seconds to spare</td><td id="res-spare">0</td></tr>
+        <tr><td>Bumps</td><td id="res-rbumps">0</td></tr>
       </table>
       <div class="pill-row"><div class="pill">🏆 Best <b id="res-best">0</b></div></div>
       <button id="btn-again" class="btn primary">Go again</button>

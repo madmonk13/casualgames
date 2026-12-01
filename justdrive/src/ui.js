@@ -1,4 +1,4 @@
-// DOM overlays: menu (with the three modes), settings, each mode's intro tips, the HUD (whose stats change with the
+// DOM overlays: menu (with the four modes), settings, each mode's intro tips, the HUD (whose stats change with the
 // mode: the shift and the current order in Delivery, the wanted level and the Busted and Lose 'em
 // meters in Getaway), the minimap, the start hint and results.
 
@@ -17,7 +17,7 @@ export const clock = (s) => {
 };
 const metres = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
 export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
-const END_LABEL = { delivery: 'End shift', getaway: 'Give up', joyride: 'End joyride' };
+const END_LABEL = { delivery: 'End shift', getaway: 'Give up', joyride: 'End joyride', relay: 'End relay' };
 
 // ---------- mode intros ----------
 // A few tips when a mode starts, each pointing at the part of the screen it's about (el: CSS
@@ -64,6 +64,14 @@ const TOURS = {
     damage('(here it just gets patched up)'),
     PAUSE,
   ],
+  relay: [
+    DRIVE,
+    { t: 'Checkpoints', el: ['#relay'], b: () => '<p>Drive through the glowing <b class="bl">blue</b> checkpoint before its clock runs out, and the next one lights up. No need to stop. Run out of time and the relay\'s over.</p>' },
+    { t: 'Finding it', el: ['#map'], b: () => '<p>Follow the arrow over your car, or the blue dot on the map. Each checkpoint gets a little less time than the last.</p>' },
+    { t: 'Out of town', el: ['#relay'], b: () => '<p>Before a checkpoint somewhere else (the harbor, the highway, Maple Grove, Harbor Road) you\'ll get one on the way there first: the tunnel, the highway ramp, the road out to the suburb, the fork on the quay.</p>' },
+    damage('and the relay\'s over'),
+    PAUSE,
+  ],
 };
 
 const PALETTE = [
@@ -82,7 +90,7 @@ export class UI {
     this.buildPrefs();
     this.map = $('map');
     this.mapCtx = this.map.getContext('2d');
-    for (const mode of ['delivery', 'getaway', 'joyride']) $(`btn-${mode}`).onclick = () => this.h.play(mode);
+    for (const mode of ['delivery', 'getaway', 'joyride', 'relay']) $(`btn-${mode}`).onclick = () => this.h.play(mode);
     $('btn-again').onclick = () => this.h.play(this.mode);
     $('btn-menu').onclick = () => this.showMenu(this.save);
     $('btn-pause').onclick = () => this.h.pause(true);
@@ -142,7 +150,7 @@ export class UI {
     box.append(custom);
     $('btn-prefs').onclick = () => this.showPrefs();
     $('btn-intros').onclick = () => {
-      // one switch for all three: on brings every mode's intro back
+      // one switch for all of them: on brings every mode's intro back
       const on = !Object.values(this.save.intros).some(Boolean);
       for (const k of Object.keys(this.save.intros)) this.save.intros[k] = on;
       this.h.intros();
@@ -207,7 +215,7 @@ export class UI {
     this.showSensitivity();
     for (const b of document.querySelectorAll('#view-chips .side-chip')) b.classList.toggle('selected', b.dataset.view === this.save.view);
     const intros = Object.values(this.save.intros).filter(Boolean).length;
-    $('btn-intros').textContent = intros === 3 ? 'On' : intros === 0 ? 'Off' : 'On for some modes';
+    $('btn-intros').textContent = intros === Object.keys(this.save.intros).length ? 'On' : intros === 0 ? 'Off' : 'On for some modes';
     $('btn-intros').classList.toggle('selected', intros > 0);
     for (const b of document.querySelectorAll('.style-chip')) b.classList.toggle('selected', b.dataset.style === this.save.style);
     for (const t of document.querySelectorAll('.color-tabs .side-chip')) t.classList.toggle('selected', t.dataset.part === this.colorPart);
@@ -227,6 +235,7 @@ export class UI {
     $('best-delivery').textContent = save.bestCash > 0 ? `Best shift ${money(save.bestCash)} · ${save.bestDrops} drop${save.bestDrops === 1 ? '' : 's'}` : 'Race takeout across town';
     $('best-getaway').textContent = save.bestScore > 0 ? `Best ${fmt(save.bestScore)} · longest ${clock(save.longest)}` : 'Shake off the police';
     $('best-joyride').textContent = save.bestStunts > 0 ? `Best stunts ${fmt(save.bestStunts)} · air ${save.bestAir.toFixed(1)}s` : 'Jumps, drifts and near misses';
+    $('best-relay').textContent = save.bestRelay > 0 ? `Best ${save.bestRelay} checkpoint${save.bestRelay === 1 ? '' : 's'} · longest ${clock(save.longestRelay)}` : 'Checkpoint after checkpoint';
     this.show('menu');
     this.setMode('menu');
   }
@@ -241,6 +250,7 @@ export class UI {
     $('hint').classList.toggle('hidden', state !== 'ready');
     $('order').classList.toggle('hidden', mode !== 'delivery');
     $('chase').classList.toggle('hidden', mode !== 'getaway');
+    $('relay').classList.toggle('hidden', mode !== 'relay');
     $('btn-pause-end').textContent = END_LABEL[mode] || 'End';
     if (!playing) $('zone-hint').classList.add('hidden');
     if (state !== 'menu') this.show(null);
@@ -378,6 +388,7 @@ export class UI {
     const mph = `${Math.round(car.speed * MPH)} mph`;
     if (run.mode === 'delivery') this.deliveryHud(run, car, deliveries, mph);
     else if (run.mode === 'getaway') this.getawayHud(run, mph);
+    else if (run.mode === 'relay') this.relayHud(run, car, mph);
     else {
       this.stat(1, 'Time', clock(run.time));
       this.big('Stunts', fmt(run.stunts));
@@ -407,6 +418,22 @@ export class UI {
       $('meter-food').querySelector('.fill').style.transform = `scaleX(${o.condition / 100})`;
     }
     $('zone-hint').classList.toggle('hidden', !deliveries.inZoneMoving(car));
+  }
+
+  relayHud(run, car, mph) {
+    const r = this.relay, cp = r.cp;
+    this.stat(1, 'Time', clock(run.time));
+    this.big('Checkpoints', fmt(run.checkpoints));
+    this.stat(3, 'Speed', mph);
+    if (!cp) return;
+    $('relay-text').textContent = r.describe();
+    $('relay-dist').textContent = metres(r.distance(car));
+    const frac = Math.max(0, cp.left / cp.limit);
+    const tm = $('meter-relay');
+    tm.querySelector('.fill').style.transform = `scaleX(${frac})`;
+    tm.classList.toggle('warn', frac <= 0.5 && frac > 0.25);
+    tm.classList.toggle('low', frac <= 0.25);
+    $('relay-left').textContent = `${Math.ceil(cp.left)}s`;
   }
 
   getawayHud(run, mph) {
@@ -468,6 +495,8 @@ export class UI {
     ctx.fillStyle = '#8f949e';
     ctx.fillRect(0, 0, W, W);
     this.harbor?.drawMap(ctx, tx, tz, k);
+    this.harborRoad?.drawMap(ctx, tx, tz, k);
+    this.suburb?.drawMap(ctx, tx, tz, k, car);
     ctx.fillStyle = '#c9cbd1';
     ctx.fillRect(tx(LIMIT), tz(LIMIT), (2 * LIMIT) * k, (2 * LIMIT) * k);
     // parks and alleys
@@ -521,6 +550,7 @@ export class UI {
     };
     if (deliveries?.order) dot(deliveries.order.to.x, deliveries.order.to.z, '#2fd37a', 11);
     else if (deliveries) for (const o of deliveries.offers) dot(o.from.x, o.from.z, '#ff8a1e', 9);
+    if (this.mode === 'relay' && this.relay?.cp) dot(this.relay.cp.x, this.relay.cp.z, '#3fa9ff', 11);
     if (police) {
       // cops flash red and blue
       const flash = performance.now() % 500 < 250;
@@ -560,9 +590,10 @@ export class UI {
 
   showResults(r, save) {
     this.save = save;
-    const delivery = r.mode === 'delivery';
+    const delivery = r.mode === 'delivery', relay = r.mode === 'relay';
     $('res-delivery').classList.toggle('hidden', !delivery);
-    $('res-getaway').classList.toggle('hidden', delivery);
+    $('res-relay').classList.toggle('hidden', !relay);
+    $('res-getaway').classList.toggle('hidden', delivery || relay);
     $('res-best-badge').classList.toggle('hidden', !r.newBest);
     if (delivery) {
       $('res-title').textContent = r.totaled ? 'Totaled!' : r.newBest ? 'Best shift yet!' : 'Shift over';
@@ -574,6 +605,15 @@ export class UI {
       $('res-food').textContent = r.drops ? `${Math.round(r.food / r.drops)}%` : '–';
       $('res-bumps').textContent = String(r.bumps);
       $('res-best').textContent = money(save.bestCash);
+    } else if (relay) {
+      $('res-title').textContent = r.gaveUp ? 'Relay ended' : r.totaled ? 'Totaled!' : r.newBest ? 'Best relay yet!' : "Time's up!";
+      $('res-big').textContent = `${r.checkpoints} 🏁`;
+      $('res-cps').textContent = String(r.checkpoints);
+      $('res-gates').textContent = String(r.gates);
+      $('res-rtime').textContent = clock(r.time);
+      $('res-spare').textContent = `${Math.round(r.spare)}s`;
+      $('res-rbumps').textContent = String(r.bumps);
+      $('res-best').textContent = String(save.bestRelay);
     } else {
       $('res-title').textContent = r.gaveUp ? 'You gave up' : r.totaled ? 'Totaled!' : 'Busted!';
       $('res-big').textContent = fmt(r.score);
