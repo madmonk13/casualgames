@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Just Golf</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#08060e">
@@ -251,10 +251,39 @@ body.lefty #row{flex-direction:row-reverse;}
 .cyber #map{filter:grayscale(1) sepia(1) hue-rotate(70deg) saturate(3.5) brightness(.85);}
 .dd:focus-visible{outline:2px solid #fff;outline-offset:1px;}
 .seg input:checked+span{background:#ffd54a;color:#181000;}
+
+/* ── phones: the edges clear of the notch, one slim info pill (distance · lie · stroke · wind) in place of the box and the compass ── */
+#safeProbe{position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}
+#hud{padding-top:calc(4px + env(safe-area-inset-top));}
+@media (orientation:landscape){ #hud{padding-left:calc(6px + env(safe-area-inset-left));padding-right:calc(6px + env(safe-area-inset-right));} }
+#ctrl{padding-left:calc(12px + env(safe-area-inset-left));padding-right:calc(12px + env(safe-area-inset-right));}
+body.slim #windBox{display:none;}
+body.slim #info{flex-direction:row;align-items:center;gap:0;padding:5px 12px;border-radius:12px;background:rgba(10,8,20,.62);white-space:nowrap;}
+body.slim #info span{min-width:0;gap:0;font-size:0;align-items:center;} body.slim #info span:first-child b{margin-left:5px;}
+body.slim #info span b{font-size:.9rem;color:#fff;}
+body.slim #info span:nth-child(2){order:1;} body.slim #info span:nth-child(2) b{color:#ffd54a;}
+body.slim #info span:nth-child(3){order:2;}
+body.slim #info span:first-child{order:3;font-size:.9rem;}
+body.slim #info .wrow{display:flex;order:4;}
+body.slim #info span:not(:nth-child(2))::before{content:'·';font-size:.9rem;color:rgba(255,255,255,.45);margin:0 7px;}
+body.slim .iconbtn{font-size:2.5em;}
+/* landscape phones: the scorecard folds into a chip (tap for the full card), and clubs, meter and SWING share one low row */
+#chip{display:none;position:fixed;z-index:7;align-items:center;gap:6px;background:rgba(10,8,20,.62);border:none;border-radius:12px;padding:4px 11px;color:#fff;font:700 .85rem 'Segoe UI',Arial,sans-serif;cursor:pointer;white-space:nowrap;}
+#chip b{color:#ffd54a;} #chip .sep{color:rgba(255,255,255,.4);} #chip .car{font-size:.7em;opacity:.8;}
+body.slimL #chip{display:flex;}
+body.slimL #hud{position:fixed;left:0;right:0;top:0;z-index:27;display:none;cursor:pointer;background:rgba(8,6,14,.94);}
+body.slimL.cardOpen #hud{display:block;}
+body.slimL #ctrl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:4px;padding-top:4px;padding-bottom:calc(8px + env(safe-area-inset-bottom));}
+body.slimL #hint{grid-column:1 / 4;grid-row:1;justify-self:center;} body.slimL #hint:empty{min-height:0;}
+body.slimL #row{display:contents;}
+body.slimL .clubset{grid-column:1;grid-row:2;} body.slimL #meter{grid-column:2;grid-row:2;width:100%;} body.slimL #swing{grid-column:3;grid-row:2;}
+body.slimL.lefty .clubset{grid-column:3;} body.slimL.lefty #swing{grid-column:1;}
+body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-radius:14px;} body.slimL #ctrl .clubset .btn.small{height:52px;width:28px;border-radius:12px;}
 </style>
 </head>
 <body>
 <div id="hud"><div id="board"></div></div>
+<button id="chip" aria-label="Scorecard"></button><div id="safeProbe" aria-hidden="true"></div>
 <div id="msg"></div>
 <div id="info"><span>Stroke<b id="iStroke">1</b></span><span>To pin<b id="iDist">—</b></span><span>Lie<b id="iLie">Tee</b></span><span class="wrow">Wind<b id="iWind">—</b></span></div>
 <div id="windBox" aria-hidden="true"><svg class="dial" viewBox="-50 -50 100 100">
@@ -373,7 +402,7 @@ body.lefty #row{flex-direction:row-reverse;}
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.27 · Updated Dec 1, 2026</div>
+  <div id="ver">Version 0.9.28 · Updated Dec 1, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -1656,7 +1685,7 @@ const roundSkin=()=>ROUND_SKIN||(GEN?GEN.theme:(courseOf(roundCourse)||{C:KESTRE
 let _GEN_DUMMY=null;                                                            // {seed, theme} while a generated course is loaded
 function setGen(seed,theme,diff,holes,opt){ const ok=optKey(parseOpt(opt)); GEN={seed,theme,diff:diffKey(diff),holes:holesKey(holes),...(ok?{opt:ok}:{})}; PLAY=genCourse(seed,theme,diff,holes,ok); HOLE_NO0=0; }
 const bestKey=c=>c==='range'?'bestRange':c==='back'?'bestBack':c==='all'?'bestAll':courseOf(c)&&courseOf(c).C!==KESTREL?'best_'+c.replace(':','_'):'best';      // a best score per course (the front nine keeps the original 'best')
-const stats={ best:0, bestBack:0, bestAll:0, bestRange:0, games:0, aces:0 };
+const stats={ best:0, bestBack:0, bestAll:0, bestRange:0, games:0, aces:0, holes:0 };
 
 // ═══════════════════════════════════════════════════════
 //  STATE
@@ -2909,7 +2938,7 @@ function holed(){
   tween(0.3,u=>{ ball.p.x=fx+(H.pin[0]-fx)*u; ball.p.z=fz+(H.pin[1]-fz)*u; ball.sink=u*u*0.095; }   /* drops to the bottom of the cup */,()=>{ ball.visible=false; endHole(strokes); });
 }
 function endHole(sc){
-  phase='sunk'; scores.push(sc); saveGame(true); const rel=sc-H.par;
+  phase='sunk'; scores.push(sc); saveGame(true); if(!testRound){ stats.holes=(stats.holes||0)+1; saveStats(); } const rel=sc-H.par;
   const term=sc===1?'HOLE IN ONE!':rel<=-3?'ALBATROSS!':rel===-2?'EAGLE!':rel===-1?'BIRDIE!':rel===0?'PAR':rel===1?'BOGEY':rel===2?'DOUBLE BOGEY':'+'+rel;
   if(rel<0){ celebrate(term,rel<=-2?'pink':'gold'); sfxChime('great'); if(!testRound){ stats.aces++; saveStats(); } } else if(rel===0){ celebrate(term,'green'); sfxChime('par'); } else { showMsg(term,1.6); sfxChime('over'); }
   buildHUD(); tween(0.01,()=>{},()=>{ const go=()=>{ if(gfxPending&&holeIdx+1<PLAY.length){ saveGame(true); try{ sessionStorage.setItem('gfxAutoReload','1'); }catch(e){} location.reload(); return; }   // Auto graphics stepping down: reload into the next hole
@@ -2950,7 +2979,7 @@ function buildHUD(){
   if(PLAY[0]&&PLAY[0].range){ let h=''; const live=phase!=='over'&&phase!=='menu';
     for(let i=0;i<BUCKET;i++){ const v=scores[i], cur=live&&i===scores.length; h+=`<div class="fr${cur?' cur':''}"><div class="fh">${i+1}</div><div class="tot${v>=300?' under':''}">${v!=null?v:''}</div></div>`; }
     h+=`<div class="fr ftot"><div class="fh">TOTAL</div><div class="tot">${scores.length?scores.reduce((a,b)=>a+b,0):'–'}</div></div><div class="fr fbest"><div class="fh">BEST</div><div class="tot">${stats.bestRange||'–'}</div></div>`;
-    document.getElementById('board').innerHTML=h; return; }
+    document.getElementById('board').innerHTML=h; document.getElementById('chip').innerHTML=`Ball <b>${Math.min(scores.length+1,BUCKET)}/${BUCKET}</b> <span class="sep">|</span> ${scores.reduce((a,b)=>a+b,0)} pts <span class="car">▼</span>`; return; }
   const page=holeIdx>=9&&PLAY.length>9?1:0, from=page*9, to=Math.min(PLAY.length,from+9); let h='';
   if(page){ const out=scores.slice(0,9).reduce((a,b)=>a+b,0); h+=`<div class="fr"><div class="fh">OUT</div><div class="tot">${out}</div></div>`; }
   for(let i=from;i<to;i++){ const hh=PLAY[i], v=scores[i], cur=i===holeIdx&&phase!=='over'&&phase!=='menu', shown=v!=null?v:(cur&&strokes?strokes:'');
@@ -2958,6 +2987,7 @@ function buildHUD(){
   const s=scores.reduce((a,b)=>a+b,0), p=PLAY.slice(0,scores.length).reduce((a,x)=>a+x.par,0), r=s-p, best=roundCourse==='gen'&&GEN&&phase!=='menu'?((savedFind(GEN)||{}).best||0):stats[bestKey(phase==='menu'?settings.course:roundCourse)];
   h+=`<div class="fr ftot"><div class="fh">TOTAL</div><div class="tot">${scores.length?s+' <small style="font-size:.6em;color:#bba">'+(r===0?'E':r>0?'+'+r:r)+'</small>':'–'}</div></div><div class="fr fbest"><div class="fh">BEST</div><div class="tot">${best||'–'}</div></div>`;
   document.getElementById('board').innerHTML=h;
+  { const hi=Math.min(holeIdx,PLAY.length-1), hh=PLAY[hi]; document.getElementById('chip').innerHTML=hh?`<b>${HOLE_NO0+hi+1}</b> · Par ${hh.par} <span class="sep">|</span> ${scores.length?s+' <b>'+(r===0?'E':r>0?'+'+r:r)+'</b>':'E'} <span class="car">▼</span>`:''; }   /* the scorecard folded up (landscape phones) */
 }
 const ARROWS=['↑','↗','→','↘','↓','↙','←','↖'];
 function updateUI(){
@@ -2977,11 +3007,12 @@ function updateUI(){
   if(T){ const p=powerFor(clubIdx,T.carry), pw=document.getElementById('mpow'); pw.style.left=((IMPACT+(1-IMPACT)*p)*100)+'%'; pw.style.display=p<0.97||T.kind!=='normal'?'block':'none'; pw.style.background='rgba(255,213,74,.9)'; }
   if(mp&&phase==='aim'){ const pw=document.getElementById('mpow'); pw.style.left=((IMPACT+(1-IMPACT)*puttPow)*100)+'%'; pw.style.display='block'; pw.style.background='rgba(255,213,74,.9)'; }
   document.getElementById('swing').style.display=putting&&drawing()?'none':'';
-  let ht=''; if(phase==='aim'){ if(mp) ht=`Drag sideways to aim · tap SWING, then tap again to set the strength (about ${Math.round(puttPow*100)}%)`; else if(putting) ht='Touch the ball, pull back and release to putt'; else { const p=powerFor(clubIdx,T.carry), pc=Math.round(p*100);
-    if(T.kind==='over') ht=`Carry the water: about ${pc}% power`+(drawing()?' · tap SWING and draw':' · tap SWING');
-    else if(T.kind==='lay') ht=`Lay up short of the water: about ${pc}% power`+(drawing()?' · tap SWING and draw':' · tap SWING');
-    else if(H.range) ht='Drag sideways to aim · hit it long, or hit a target for bonus points · tap SWING'+(drawing()?' and draw':'');
-    else ht=drawing()?(p<0.97?`Pin needs about ${pc}% power · tap SWING and draw`:'Drag sideways to aim · tap SWING: back from ADDRESS, then through to FINISH'):(p<0.97?`Pin needs about ${pc}% power · tap SWING`:'Drag sideways to aim · tap SWING to start the meter'); } }
+  let ht=''; const K=(stats.holes||0)>=3||stats.games>0;   /* once you know the controls, only the numbers that help (power, strength) stay */
+  if(phase==='aim'){ if(mp) ht=K?`Strength about ${Math.round(puttPow*100)}%`:`Drag sideways to aim · tap SWING, then tap again to set the strength (about ${Math.round(puttPow*100)}%)`; else if(putting) ht=K?'':'Touch the ball, pull back and release to putt'; else { const p=powerFor(clubIdx,T.carry), pc=Math.round(p*100), tap=K?'':drawing()?' · tap SWING and draw':' · tap SWING';
+    if(T.kind==='over') ht=`Carry the water: about ${pc}% power`+tap;
+    else if(T.kind==='lay') ht=`Lay up short of the water: about ${pc}% power`+tap;
+    else if(H.range) ht=K?'':'Drag sideways to aim · hit it long, or hit a target for bonus points · tap SWING'+(drawing()?' and draw':'');
+    else ht=p<0.97?`Pin needs about ${pc}% power`+tap:K?'':drawing()?'Drag sideways to aim · tap SWING: back from ADDRESS, then through to FINISH':'Drag sideways to aim · tap SWING to start the meter'; } }
   hint(ht);
 }
 function powerFor(ci,d){ let lo=0.2, hi=1; if(carryOf(ci,lieMul(ci))<d) return 1; for(let i=0;i<14;i++){ const m=(lo+hi)/2; if(carryOf(ci,lieMul(ci)*m)<d) lo=m; else hi=m; } return (lo+hi)/2; }
@@ -3555,14 +3586,28 @@ function setupSettings(){
   _muted=!!settings.muted; const muteBtn=document.getElementById('mute'), viewBtn=document.getElementById('view');
   muteBtn.innerHTML=muteIcon(_muted); muteBtn.title=_muted?'Unmute':'Mute'; muteBtn.addEventListener('click',()=>{ getAC(); applyMute(!_muted); if(ambient) ambient.g.gain.value=_muted?0:0.045; });
   viewBtn.addEventListener('click',()=>{ viewOn=!viewOn; viewBtn.classList.toggle('on',viewOn); });
-  const placeCtrls=()=>{ const hud=document.getElementById('hud'), top=(hud?hud.offsetHeight:0)+10; document.getElementById('cog').style.top=top+'px'; muteBtn.style.top=top+'px'; viewBtn.style.top=(top+muteBtn.offsetHeight+14)+'px';
-    const info=document.getElementById('info'), wb=document.getElementById('windBox'), iTop=top+document.getElementById('cog').offsetHeight+16; info.style.top=iTop+'px';
+  const placeCtrls=()=>{ const B=document.body, cog=document.getElementById('cog'), info=document.getElementById('info'), chip=document.getElementById('chip'), mp=document.getElementById('map');
+    const touch=!matchMedia('(hover:hover) and (pointer:fine)').matches, sL=touch&&innerWidth>innerHeight&&innerHeight<560, sP=touch&&innerWidth<=innerHeight&&innerWidth<560;   /* phones get the slim layout */
+    const was=B.className; B.classList.toggle('slim',sL||sP); B.classList.toggle('slimL',sL); B.classList.toggle('slimP',sP); if(!sL) B.classList.remove('cardOpen'); if(B.className!==was&&typeof resize==='function'){ lastW=lastH=0; resize(); }
+    for(const e of [cog,muteBtn,viewBtn,info,mp]){ e.style.left=e.style.right=''; }
+    if(sL||sP){ const ps=getComputedStyle(document.getElementById('safeProbe')), L=10+(parseFloat(ps.paddingLeft)||0), Rt=10+(parseFloat(ps.paddingRight)||0), ib=muteBtn.offsetHeight, gap=8;
+      const top=sL?8+(parseFloat(ps.paddingTop)||0):document.getElementById('hud').offsetHeight+8;
+      info.style.top=top+'px'; info.style.left=L+'px';
+      if(sL){ chip.style.top=(top+info.offsetHeight+6)+'px'; chip.style.left=L+'px';                       // pill, then the score chip, top left; the three buttons in a row top right
+        viewBtn.style.top=muteBtn.style.top=cog.style.top=top+'px'; viewBtn.style.right=Rt+'px'; muteBtn.style.right=(Rt+ib+gap)+'px'; cog.style.left='auto'; cog.style.right=(Rt+2*(ib+gap))+'px'; }
+      else { const t0=top+info.offsetHeight+gap; cog.style.left='auto'; for(const [i,e] of [cog,muteBtn,viewBtn].entries()){ e.style.top=(t0+i*(ib+gap))+'px'; e.style.right=Rt+'px'; } }   // under the pill, down the right side
+      const mt=sL?top+ib+gap+4:parseFloat(viewBtn.style.top)+ib+gap+4, lim=(sL?document.getElementById('swing'):document.getElementById('row')).getBoundingClientRect().top-10, want=sL?Math.min(innerHeight*0.2,72):Math.min(innerWidth*0.2,84);
+      const w=Math.max(34,Math.min(want,(lim-mt)/2)); mp.style.top=mt+'px'; mp.style.right=Rt+'px'; mp.style.width=w+'px'; mp.style.height=(w*2)+'px'; return; }
+    const hud=document.getElementById('hud'), top=(hud?hud.offsetHeight:0)+10; cog.style.top=top+'px'; muteBtn.style.top=top+'px'; viewBtn.style.top=(top+muteBtn.offsetHeight+14)+'px';
+    const wb=document.getElementById('windBox'), iTop=top+cog.offsetHeight+16; info.style.top=iTop+'px';
     { const below=iTop+info.offsetHeight+8;                                       // below the box, unless that leaves under 130 px for the bottom controls (short landscape screens): then beside it
-      if(innerHeight-(below+wb.offsetHeight)<130){ wb.style.top=iTop+'px'; wb.style.left=(10+info.offsetWidth+8)+'px'; } else { wb.style.top=below+'px'; wb.style.left='10px'; } } { const mp=document.getElementById('map'), mt=top+muteBtn.offsetHeight*2+34, row=document.getElementById('row'), rr=row.getBoundingClientRect(), want=Math.max(76,Math.min(innerWidth*0.16,120));
+      if(innerHeight-(below+wb.offsetHeight)<130){ wb.style.top=iTop+'px'; wb.style.left=(10+info.offsetWidth+8)+'px'; } else { wb.style.top=below+'px'; wb.style.left='10px'; } } { const mt=top+muteBtn.offsetHeight*2+34, row=document.getElementById('row'), rr=row.getBoundingClientRect(), want=Math.max(76,Math.min(innerWidth*0.16,120));
       // the map sits above the bottom-corner controls; if that leaves it too short (landscape), it moves in beside the right-hand control instead
-      let right=10, room=rr.top-10-mt; if(matchMedia('(hover:hover) and (pointer:fine)').matches){ room=document.getElementById('ctrl').getBoundingClientRect().top-10-mt; if(room<want*2) room=innerHeight-14-mt; }
+      let right=10, room=rr.top-10-mt; if(!touch){ room=document.getElementById('ctrl').getBoundingClientRect().top-10-mt; if(room<want*2) room=innerHeight-14-mt; }
       else if(room<want*2){ const rc=[...row.children].reduce((a,c)=>{ const r=c.getBoundingClientRect(); return r.right>a.right?r:a; },{right:-1,left:innerWidth}); right=innerWidth-rc.left+10; room=innerHeight-14-mt; }
       const w=Math.max(40,Math.min(want,room/2)); mp.style.top=mt+'px'; mp.style.right=right+'px'; mp.style.width=w+'px'; mp.style.height=(w*2)+'px'; } };
+  document.getElementById('chip').addEventListener('click',()=>document.body.classList.toggle('cardOpen'));
+  document.getElementById('hud').addEventListener('click',()=>document.body.classList.remove('cardOpen'));
   placeCtrls(); requestAnimationFrame(placeCtrls); window.addEventListener('resize',placeCtrls); window.addEventListener('orientationchange',()=>setTimeout(placeCtrls,120));
   const modal=document.getElementById('settings');
   document.getElementById('cog').addEventListener('click',()=>{ refreshStats(); modal.classList.add('open'); requestAnimationFrame(()=>scrollToSel(bg,false)); });
