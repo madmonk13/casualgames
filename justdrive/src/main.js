@@ -16,6 +16,7 @@ import { Deliveries } from './deliveries.js';
 import { Police } from './police.js';
 import { Harbor } from './harbor.js';
 import { Highway } from './highway.js';
+import { LoopTraffic } from './looptraffic.js';
 import { Input } from './input.js';
 import { UI, money } from './ui.js';
 import { loadSave, writeSave, clearSave, defaultSave } from './save.js';
@@ -89,6 +90,15 @@ const deliveries = new Deliveries(scene, city);
 const police = new Police(scene, city);
 const harbor = new Harbor(scene, city); // south of town, through the tunnel
 const highway = new Highway(scene, city); // and the long way round, over town and down the coast
+// traffic on the loop out of town (tunnel, harbor road, highway), and both lots together for the
+// physics, the police, the minimap and the stunts
+const loopTraffic = new LoopTraffic(scene, harbor, highway, traffic.honks);
+const allTraffic = { vehicles: [], honks: traffic.honks, shove: (v, ...a) => (v.loop ? loopTraffic : traffic).shove(v, ...a) };
+function gatherTraffic() {
+  allTraffic.vehicles.length = 0;
+  for (const v of traffic.vehicles) allTraffic.vehicles.push(v);
+  for (const v of loopTraffic.vehicles) allTraffic.vehicles.push(v);
+}
 // no delivery address on the block the highway's ramp takes up
 {
   const off = (s) => !highway.onRamp(s.x, s.z);
@@ -173,8 +183,11 @@ function startRun(mode) {
   skids.clear();
   car.reset();
   traffic.reset(body.pos.x, body.pos.z);
+  loopTraffic.reset(body.pos);
+  gatherTraffic();
   police.reset();
   works.reset();
+  city.resetKnocks();
   if (mode === 'delivery') deliveries.reset(body.pos);
   else deliveries.hide();
   run = {
@@ -314,7 +327,7 @@ function stepCar(dt, ctl) {
   while (accumulator >= STEP) {
     prevPos.copy(body.pos);
     prevFacing = body.facing;
-    body.step(STEP, ctl, city, traffic);
+    body.step(STEP, ctl, city, allTraffic);
     accumulator -= STEP;
   }
 }
@@ -376,7 +389,7 @@ function onDeliveryEvent(e) {
 // ---------- Getaway ----------
 function updateGetaway(dt) {
   run.calm = Math.max(0, run.calm - dt);
-  police.update(dt, run.level, body, traffic, run.calm <= 0);
+  police.update(dt, run.level, body, allTraffic, run.calm <= 0);
   police.updateBlock(dt, run.level, body);
   for (const b of police.passed) {
     const bonus = ROADBLOCK_BONUS * run.level;
@@ -504,7 +517,7 @@ function startEnding(how) {
 function updateEnding(dt) {
   stepCar(dt, { throttle: 0, steer: 0, brake: true });
   if (run.mode === 'getaway') {
-    police.update(dt, run.level, body, traffic, true);
+    police.update(dt, run.level, body, allTraffic, true);
     bumpCops();
   }
   if (run.how.totaled) smoke.steam(body, dt);
@@ -610,7 +623,7 @@ function handleDrift(dt) {
 // as long as you didn't touch it
 function handleNearMisses() {
   const p = body.pos;
-  for (const v of traffic.vehicles) {
+  for (const v of allTraffic.vehicles) {
     if (!v.path) continue;
     const dx = p.x - v.x, dz = p.z - v.z, d = Math.hypot(dx, dz);
     if (d < 10) {
@@ -827,7 +840,7 @@ function coneMovers() {
   }
   for (const c of police.cops) if (c.active) movers.push(c.mover || (c.mover = { box: null, vx: 0, vz: 0, car: c.body }));
   for (const c of police.cops) if (c.active) Object.assign(c.mover, { box: c.body.box, vx: c.body.vel.x, vz: c.body.vel.z });
-  for (const v of traffic.vehicles) movers.push(v.mover ? Object.assign(v.mover, { box: v.box, vx: v.vx, vz: v.vz }) : (v.mover = { box: v.box, vx: v.vx, vz: v.vz }));
+  for (const v of allTraffic.vehicles) movers.push(v.mover ? Object.assign(v.mover, { box: v.box, vx: v.vx, vz: v.vz }) : (v.mover = { box: v.box, vx: v.vx, vz: v.vz }));
   return movers;
 }
 
@@ -862,8 +875,11 @@ function frame(now) {
     for (const v of traffic.vehicles) v.group.visible = !away;
   }
   if (!away) traffic.update(dt, player);
+  loopTraffic.update(dt, body, camera);
+  gatherTraffic();
   signals.update(traffic.clock);
   city.update(time);
+  city.updateKnocks(dt);
   works.update(time, dt, coneMovers());
   smoke.emit(body, dt);
   smoke.update(dt);
@@ -892,7 +908,7 @@ function frame(now) {
   updateCarVisual(dt);
   updateCamera(dt);
   if (state === 'intro' || state === 'ready' || playing) {
-    ui.drawMap(body, traffic, run.mode === 'delivery' ? deliveries : null, run.mode === 'getaway' ? police : null);
+    ui.drawMap(body, allTraffic, run.mode === 'delivery' ? deliveries : null, run.mode === 'getaway' ? police : null);
   }
   renderer.render(scene, camera);
 }
@@ -902,10 +918,12 @@ ui.harbor = harbor;
 ui.highway = highway;
 parkAtStart();
 traffic.reset(body.pos.x, body.pos.z);
+loopTraffic.reset(body.pos);
+gatherTraffic();
 deliveries.hide();
 updateCamera(0, true);
 ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway };
+window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic };

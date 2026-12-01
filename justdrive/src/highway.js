@@ -207,6 +207,7 @@ export class Highway {
       ls.y1 = p.h + 9;
       m.compose(ps.set(p.x, p.h, p.z), q4.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(-p.fx, -p.fz)), sc.set(1, 1, 1));
       for (const im of ims) im.setMatrixAt(k, m);
+      city.addKnock(ls, ims.map((im) => ({ im, k })), p.x, p.h, p.z);
     });
     for (const im of ims) {
       im.castShadow = im.material === poleMat;

@@ -48,6 +48,8 @@ const G_ENTRY = 4.5; // half width of the way in from the street
 const G_JUMP = 5; // half width of the gaps in the roof's end walls, to drive off
 const G_LEVEL_GROUND = 2.6; // how far the ground under a garage may rise and fall
 const GARAGE_SIDES = [[0, -1, 's'], [0, 1, 'n'], [-1, 0, 'w'], [1, 0, 'e']]; // the street it faces
+const KN_UP = new THREE.Vector3(0, 1, 0), KN_V = new THREE.Vector3(), KN_Q = new THREE.Quaternion();
+const KN_M = new THREE.Matrix4(), KN_R = new THREE.Matrix4(), KN_T = new THREE.Matrix4(), KN_W = new THREE.Matrix4();
 const SHORT_SOLIDS = new Set(['tree', 'lamp', 'barrier']);
 const STEP_UP = 0.6; // how far up a surface can be and still be driven onto (kerbs, ramp joins)
 // The tunnel to the harbor: north-south street TUNNEL_STREET carries on south out of town
@@ -889,6 +891,64 @@ export class City {
     }
   }
 
+  // ---------- things that get knocked over (lamps, traffic lights) ----------
+  // solid: its collision box; parts: [{ im, k }] the instances that draw it; (x, y, z): its foot
+  addKnock(solid, parts, x, y, z) {
+    const base = parts.map(({ im, k }) => {
+      const m = new THREE.Matrix4();
+      im.getMatrixAt(k, m);
+      return m;
+    });
+    const kn = { solid, parts, base, pivot: new THREE.Vector3(x, y, z), dir: new THREE.Vector3(), t: -1 };
+    solid.knock = kn;
+    (this.knocks || (this.knocks = [])).push(kn);
+  }
+
+  // hit hard enough: it stops being solid and topples over the way (dx, dz) it was hit
+  knockDown(solid, dx, dz) {
+    const kn = solid.knock;
+    if (!kn || solid.down) return;
+    solid.down = true;
+    const l = Math.hypot(dx, dz) || 1;
+    kn.dir.set(dx / l, 0, dz / l);
+    kn.t = 0;
+    (this.falling || (this.falling = [])).push(kn);
+  }
+
+  // topple the falling ones: speeding up as they go, a little bounce at the bottom
+  updateKnocks(dt) {
+    if (!this.falling?.length) return;
+    for (let n = this.falling.length - 1; n >= 0; n--) {
+      const kn = this.falling[n];
+      kn.t += dt;
+      const f = Math.min(1, (kn.t / 0.75) ** 2);
+      const over = Math.PI / 2 - 0.06; // (lying almost flat, propped on its head)
+      const bounce = kn.t > 0.75 ? Math.sin((kn.t - 0.75) * 14) * 0.12 * Math.exp(-(kn.t - 0.75) * 6) : 0;
+      const a = f * over - Math.abs(bounce);
+      KN_V.set(0, Math.cos(a), 0).addScaledVector(kn.dir, Math.sin(a));
+      KN_Q.setFromUnitVectors(KN_UP, KN_V);
+      KN_M.makeTranslation(kn.pivot.x, kn.pivot.y, kn.pivot.z).multiply(KN_R.makeRotationFromQuaternion(KN_Q)).multiply(KN_T.makeTranslation(-kn.pivot.x, -kn.pivot.y, -kn.pivot.z));
+      kn.parts.forEach(({ im, k }, i) => {
+        im.setMatrixAt(k, KN_W.multiplyMatrices(KN_M, kn.base[i]));
+        im.instanceMatrix.needsUpdate = true;
+      });
+      if (kn.t > 1.4) this.falling.splice(n, 1);
+    }
+  }
+
+  // stand everything back up (a new run)
+  resetKnocks() {
+    this.falling = [];
+    for (const kn of this.knocks || []) {
+      if (!kn.solid.down) continue;
+      kn.solid.down = false;
+      kn.parts.forEach(({ im, k }, i) => {
+        im.setMatrixAt(k, kn.base[i]);
+        im.instanceMatrix.needsUpdate = true;
+      });
+    }
+  }
+
   // the garage (x, z) is in, if any
   garageAt(x, z) {
     return this.garages.find((g) => x >= g.x0 && x <= g.x1 && z >= g.z0 && z <= g.z1) || null;
@@ -1218,8 +1278,8 @@ export class City {
         if (along === 'x' && Math.abs(z - HIGHWAY_Z) < ROAD_W && x > streetAt(HIGHWAY_FROM)) continue; // (the highway's columns stand there instead)
         if (highwayRampAt(x, z)) continue;
         if (Math.round(t / 12) % 2 === 0) {
-          lamps.push({ x, z, face: along === 'z' ? (ex > 0 ? 1 : -1) : 0, faceZ: along === 'x' ? (ez > 0 ? 1 : -1) : 0 });
-          this.addSolid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 'lamp', 6);
+          const solid = this.addSolid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 'lamp', 6);
+          lamps.push({ x, z, solid, face: along === 'z' ? (ex > 0 ? 1 : -1) : 0, faceZ: along === 'x' ? (ez > 0 ? 1 : -1) : 0 });
         } else if (r() < 0.8) {
           trees.push({ x, z, s: 0.8 + r() * 0.3 });
           this.addSolid(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 'tree', 3);
@@ -1392,6 +1452,7 @@ export class City {
         q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, ang);
         m.compose(p.set(l.x, heightAt(l.x, l.z), l.z), q, s);
         for (const im of ims) im.setMatrixAt(k, m);
+        this.addKnock(l.solid, ims.map((im) => ({ im, k })), l.x, heightAt(l.x, l.z) + CURB, l.z);
       });
       for (const im of ims) {
         im.castShadow = im.material === poleMat;

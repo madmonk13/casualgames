@@ -68,7 +68,9 @@ export class Signals {
         for (const im of [this.poles, this.boxes, ...this.lamps]) im.setMatrixAt(k, m);
         return;
       }
-      city.addSolid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 'lamp', POLE_H);
+      const solid = city.addSolid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 'lamp', POLE_H);
+      // hit hard, it goes over (the lights keep cycling for the traffic all the same)
+      city.addKnock(solid, [this.poles, this.boxes, ...this.lamps].map((im) => ({ im, k })), x, y, z);
     });
     for (const im of [this.poles, this.boxes]) {
       im.castShadow = true;

@@ -34,6 +34,9 @@ export const CAR_HW = 0.92; // half width and half length of the car's footprint
 export const CAR_HL = 2.15;
 const HIT_FREE = 2.5; // closing slower than this is a nudge, not a hit
 const CAR_TALL = 1.5; // for walls that only stand at some heights (a garage's)
+const KNOCK_SPEED = 7; // hit a lamp post or traffic light faster than this (m/s) and it goes over...
+const KNOCK_KEEP = 0.8; // ...and you keep this much of your speed
+const KNOCK_HURT = 0.35; // and take this share of the damage hitting it solid would do
 // Damage: health starts at MAX_HEALTH and each hit takes HIT_DAMAGE × hardness × (impact − HIT_FREE),
 // where the impact is how fast you were closing on it (m/s) along the direction you hit it
 export const MAX_HEALTH = 100;
@@ -259,8 +262,21 @@ export class Car {
     }
     const car = this.box;
     for (const s of city.solidsNear(p.x, p.z, 4, near)) {
+      if (s.down) continue; // knocked over already
       if (s.y1 !== undefined && (p.y >= s.y1 || p.y + CAR_TALL <= s.y0)) continue; // above it or under it
       if (!boxOverlap(car, s.box, mtv)) continue;
+      if (s.knock) {
+        // a lamp post or traffic light, hit hard: it goes over and you carry on, a bit slower
+        const into = -(v.x * mtv.nx + v.z * mtv.nz);
+        if (into > KNOCK_SPEED) {
+          city.knockDown(s, -mtv.nx, -mtv.nz);
+          v.x *= KNOCK_KEEP;
+          v.z *= KNOCK_KEEP;
+          this.hits.push({ kind: 'lamp', speed: Math.min(6, into * 0.4), x: s.box.x, z: s.box.z });
+          this.damage(Car.hitDamage(into, HARDNESS.lamp) * KNOCK_HURT, 'lamp');
+          continue;
+        }
+      }
       const impact = this.pushOut(mtv);
       car.x = p.x;
       car.z = p.z;
