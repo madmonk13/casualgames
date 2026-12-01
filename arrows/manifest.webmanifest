@@ -1,0 +1,17 @@
+{
+  "name": "Snake Escape",
+  "short_name": "Snake Escape",
+  "description": "A board packed with snakes. Tap one to free it, but only if its exit path is clear.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c0c18",
+  "theme_color": "#0c0c18",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

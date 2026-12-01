@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Snake Escape</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0c0c18">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Snake Escape">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -234,6 +242,9 @@ const canvas = document.getElementById('board-canvas');
 const ctx    = canvas.getContext('2d');
 let CS; // logical cell size (px)
 let DPR = 1;
+// View zoom/pan, in canvas pixels: screen = Z * board + (TX, TY).
+let Z = 1, TX = 0, TY = 0;
+const ZMAX = 4;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function inBounds(r, c) { return r >= 0 && r < ROWS && c >= 0 && c < COLS; }
@@ -306,6 +317,8 @@ function newGame() {
   strikes = 0; cleared = 0; hintId = -1;
   document.getElementById('overlay').classList.remove('show');
   setStatus('');
+  setStatus(matchMedia('(pointer: coarse)').matches ? 'Pinch to zoom · drag to move' : 'Scroll to zoom · drag to move');
+  Z = 1; TX = 0; TY = 0;
   pickShape();
   let attempts = 0;
   do {
@@ -514,9 +527,26 @@ function setupCanvas() {
   const wrap = document.getElementById('board-wrap');
   const size = wrap.clientWidth;
   DPR = window.devicePixelRatio || 1;
+  const oldW = canvas.width;
   canvas.width  = Math.round(size * DPR);
   canvas.height = Math.round(size * DPR);
   CS = size / Math.max(ROWS, COLS);
+  if (oldW) { const k = canvas.width / oldW; TX *= k; TY *= k; }
+  clampView();
+}
+
+function clampView() {
+  Z = Math.min(ZMAX, Math.max(1, Z));
+  TX = Math.min(0, Math.max(canvas.width  * (1 - Z), TX));
+  TY = Math.min(0, Math.max(canvas.height * (1 - Z), TY));
+}
+
+// Zoom by factor f keeping the board point under canvas pixel (cx, cy) fixed.
+function zoomAt(cx, cy, f) {
+  const wx = (cx - TX) / Z, wy = (cy - TY) / Z;
+  Z *= f; clampView();
+  TX = cx - wx * Z; TY = cy - wy * Z; clampView();
+  render();
 }
 
 function cellCenter(r, c) {
@@ -524,7 +554,13 @@ function cellCenter(r, c) {
 }
 
 function render(skipId = -1) {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // Void (outside shape): near-black, in screen space
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#06060f';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Everything else is drawn in board space through the zoom/pan transform;
+  // animation frames drawn after render() inherit it.
+  ctx.setTransform(Z, 0, 0, Z, TX, TY);
   drawGrid();
   drawPressHighlight(pressedId);
   for (let id = 0; id < pieces.length; id++) {
@@ -542,9 +578,6 @@ function drawPressHighlight(id) {
 }
 
 function drawGrid() {
-  // Void (outside shape): near-black
-  ctx.fillStyle = '#06060f';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
   // Board cells: fill then grid lines in two passes for speed
   ctx.fillStyle = '#10101e';
   for (let r = 0; r < ROWS; r++) {
@@ -932,47 +965,110 @@ function animateExit(pCells, pColor, pTipDir) {
 }
 
 // ── Pointer input (mouse + touch via Pointer Events) ─────────────────────────
+// Pointer position in canvas pixels.
+function canvasPt(e) {
+  const rect = canvas.getBoundingClientRect();
+  return [(e.clientX - rect.left) * canvas.width  / rect.width,
+          (e.clientY - rect.top)  * canvas.height / rect.height];
+}
+
 function pieceAtPointer(e) {
-  const rect   = canvas.getBoundingClientRect();
-  const scaleX = canvas.width  / rect.width;
-  const scaleY = canvas.height / rect.height;
-  const cx  = (e.clientX - rect.left) * scaleX;
-  const cy  = (e.clientY - rect.top)  * scaleY;
-  const col = Math.floor(cx / (CS * DPR));
-  const row = Math.floor(cy / (CS * DPR));
+  const [cx, cy] = canvasPt(e);
+  const col = Math.floor((cx - TX) / Z / (CS * DPR));
+  const row = Math.floor((cy - TY) / Z / (CS * DPR));
   if (!isValidCell(row, col)) return -1;
   const id = cellPiece[row][col];
   return (id !== -1 && !pieces[id].removed) ? id : -1;
 }
 
 canvas.style.touchAction = 'none';   // prevent scroll hijack on mobile
+document.addEventListener('gesturestart', e => e.preventDefault()); // iOS page zoom
+
+// Tap a snake to release it. With two fingers, pinch to zoom (and move the
+// midpoint to pan); when zoomed in, drag with one finger or the mouse to pan.
+// Any pinch or drag cancels the tap.
+const ptrs = new Map();   // pointerId → [x, y] canvas px
+let gesture = null;       // null | {mode:'pan', last} | {mode:'pinch', d0, z0, wx, wy}
+let startPt = null, tapCancelled = false;
+
+function startPinch() {
+  const [a, b] = [...ptrs.values()];
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  gesture = { mode: 'pinch', d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z0: Z,
+              wx: (mx - TX) / Z, wy: (my - TY) / Z };
+}
 
 canvas.addEventListener('pointerdown', e => {
   e.preventDefault();
-  pressedId = pieceAtPointer(e);
-  if (pressedId !== -1) render();
-});
-
-canvas.addEventListener('pointerup', e => {
-  if (pressedId !== -1) {
-    const id = pressedId;
-    pressedId = -1;
-    onClick(id);           // commit the click on release
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  ptrs.set(e.pointerId, canvasPt(e));
+  if (ptrs.size === 1) {
+    startPt = canvasPt(e); tapCancelled = false; gesture = null;
+    pressedId = pieceAtPointer(e);
+  } else {
+    pressedId = -1; tapCancelled = true;
+    if (ptrs.size === 2) startPinch();
   }
+  render();
 });
 
 canvas.addEventListener('pointermove', e => {
-  if (pressedId === -1) return;
-  if (pieceAtPointer(e) !== pressedId) {
+  if (!ptrs.has(e.pointerId)) return;
+  const pt = canvasPt(e);
+  ptrs.set(e.pointerId, pt);
+
+  if (gesture && gesture.mode === 'pinch' && ptrs.size >= 2) {
+    const [a, b] = [...ptrs.values()];
+    const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    Z = gesture.z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / gesture.d0;
+    clampView();
+    TX = mx - gesture.wx * Z; TY = my - gesture.wy * Z;
+    clampView();
+    render();
+    return;
+  }
+  if (ptrs.size !== 1) return;
+
+  if (!gesture && Z > 1 && Math.hypot(pt[0] - startPt[0], pt[1] - startPt[1]) > 8 * DPR) {
+    gesture = { mode: 'pan', last: startPt };
+    pressedId = -1; tapCancelled = true;
+    canvas.style.cursor = 'grabbing';
+  }
+  if (gesture && gesture.mode === 'pan') {
+    TX += pt[0] - gesture.last[0]; TY += pt[1] - gesture.last[1];
+    gesture.last = pt;
+    clampView();
+    render();
+  } else if (pressedId !== -1 && pieceAtPointer(e) !== pressedId) {
     pressedId = -1;   // moved off — cancel without firing
     render();
   }
 });
 
-canvas.addEventListener('pointercancel', () => {
-  pressedId = -1;
-  render();
-});
+function endPointer(e, isUp) {
+  if (!ptrs.delete(e.pointerId)) return;
+  if (ptrs.size === 1) {
+    // Pinch → one finger left: keep panning with it.
+    gesture = { mode: 'pan', last: [...ptrs.values()][0] };
+    return;
+  }
+  if (ptrs.size > 0) { if (ptrs.size === 2) startPinch(); return; }
+  const id = pressedId;
+  pressedId = -1; gesture = null;
+  canvas.style.cursor = '';
+  if (isUp && !tapCancelled && id !== -1) onClick(id);   // commit the click on release
+  else render();
+}
+canvas.addEventListener('pointerup',     e => endPointer(e, true));
+canvas.addEventListener('pointercancel', e => endPointer(e, false));
+
+// Mouse wheel / trackpad: zoom around the cursor.
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+  const [cx, cy] = canvasPt(e);
+  zoomAt(cx, cy, Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0015)));   // ctrlKey = trackpad pinch
+}, { passive: false });
 
 function onClick(id) {
   hintId = -1;
@@ -1002,6 +1098,14 @@ function showHint() {
     if (!pieces[id].removed && !isBlocked(id)) { hintId = id; break; }
   }
   if (hintId < 0) return;
+  // When zoomed in, bring the hinted snake's head into view.
+  const p = pieces[hintId];
+  const [hx, hy] = cellCenter(...p.cells[p.cells.length - 1]);
+  const sx = Z * hx + TX, sy = Z * hy + TY, m = CS * DPR * Z;
+  if (sx < m || sy < m || sx > canvas.width - m || sy > canvas.height - m) {
+    TX = canvas.width / 2 - Z * hx; TY = canvas.height / 2 - Z * hy;
+    clampView();
+  }
   render();
   setTimeout(() => { hintId = -1; render(); }, 1400);
 }
@@ -1032,6 +1136,7 @@ window.addEventListener('resize', () => { setupCanvas(); render(); });
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 newGame();
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
 </body>
 </html>
