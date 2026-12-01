@@ -1,0 +1,260 @@
+// The highway: the long way round to the harbor. It climbs out of the middle of town (where the
+// hill dips) up a ramp that takes over a block of street HIGHWAY_STREET, runs elevated the rest of
+// that street (CLEAR metres over each intersection, on columns standing on the sidewalks), leaves
+// through a gap in the east edge of town, comes down to just above the plain, turns south and
+// runs down the coast, then turns west through a cut in the harbor's headland onto the quay.
+// So town, tunnel, harbor and highway make a loop.
+//
+// It's built from cross-sections every STEP metres along its centre line: the deck, its sides
+// and underside, the barriers and the median are swept between them. To drive on, each piece
+// between two sections is a deck (city.addDeck); its barriers are walls that only stand at its
+// own height, so the streets underneath carry on as before.
+
+import * as THREE from 'three';
+import { ChunkedBuilder, HALF, LIMIT, BLOCK, BLOCKS, ROAD_W, CURB, streetAt, heightAt, HIGHWAY_STREET, HIGHWAY_Z, HIGHWAY_HW, HIGHWAY_FROM, highwayRampAt } from './city.js';
+import { closeStreet } from './traffic.js';
+import { QUAY_Y, HX, HEADLAND, HARBOR_ROAD_Z, signMesh } from './harbor.js';
+import { addLamp } from './nightlights.js';
+
+const CLEAR = 7.5; // the deck's surface over each intersection on the street below
+const THICK = 1.2; // the deck's depth, surface to underside
+const GRADE = 0.06; // how steeply it comes down once it's out of town
+const LOW = QUAY_Y; // its height along the coast (the plain is at -0.4)
+const PLAIN = -0.4;
+const XC = 430; // the coast road runs north-south here
+const R = 40; // the corners' radius
+const STEP = 4; // metres between cross-sections
+const BAR = 0.5, BAR_H = 1.0; // the side barriers: thickness and height
+const MED = 1.0; // half width of the painted median down the middle (the lamps stand on it)
+const MED_H = 0; // (the lamps' foot, on the median)
+const LANE = 3.5, LANES = 4; // four lanes each way
+
+// traffic, the police's routing and the roadworks keep off the block of street the ramp takes up
+// (done as soon as this loads, before any of them pick their streets)
+closeStreet(HIGHWAY_FROM, HIGHWAY_STREET, HIGHWAY_FROM + 1, HIGHWAY_STREET);
+
+export class Highway {
+  constructor(scene, city) {
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    const Z = HIGHWAY_Z, W = HIGHWAY_HW, HRZ = HARBOR_ROAD_Z;
+    // traffic (and the police's routing) keeps off the block of street the ramp comes down
+    const F = HIGHWAY_FROM;
+    // out of town it's over the plain: let the car (and its physics) be there
+    // (the first one starts a little inside the edge, so the car's let through before it's turned
+    // back; there it's the town's own sidewalk)
+    const outside = (x, z) => (x < LIMIT && z > HRZ + 100 ? heightAt(x, z) + (x > HALF + ROAD_W / 2 ? CURB : 0) : x < HX + HEADLAND && z < HRZ + 60 ? QUAY_Y - 0.06 : PLAIN);
+    city.addArea({ x0: LIMIT - 3, x1: XC + 25, z0: Z - 60, z1: Z + 25, height: outside });
+    city.addArea({ x0: XC - 60, x1: XC + 25, z0: HRZ - 25, z1: Z + 25, height: outside });
+    city.addArea({ x0: HX, x1: XC + 25, z0: HRZ - 25, z1: HRZ + 60, height: outside });
+
+    // ---------- the line and its heights ----------
+    // over town: CLEAR above each intersection, smoothed a little so it doesn't bounce with the hills
+    const base = [];
+    for (let i = 0; i <= BLOCKS; i++) base.push(heightAt(streetAt(i), Z));
+    const D = base.map((b, i) => Math.max((base[Math.max(0, i - 1)] + 2 * b + base[Math.min(BLOCKS, i + 1)]) / 4, b) + CLEAR);
+    const x0 = streetAt(F) + ROAD_W / 2; // the foot of the ramp, at the edge of the intersection
+    const rampTop = streetAt(F + 1) - ROAD_W / 2; // the top, already clear of the cross street it reaches
+    const overTown = (x) => {
+      // (its foot a touch above the road, so the corner sidewalks it spreads over don't show through)
+      if (x <= rampTop) return base[F] + 0.2 + ((D[F + 1] - base[F] - 0.2) * (x - x0)) / (rampTop - x0);
+      if (x <= streetAt(F + 1)) return D[F + 1];
+      const f = (x + HALF) / BLOCK, i = Math.min(BLOCKS - 1, Math.floor(f));
+      return D[i] + (D[i + 1] - D[i]) * (f - i);
+    };
+    const pts = [];
+    let s = 0;
+    const add = (x, z) => {
+      const last = pts[pts.length - 1];
+      if (last) s += Math.hypot(x - last.x, z - last.z);
+      pts.push({ x, z, s });
+    };
+    const arc = (cx, cz, a0, a1) => {
+      const n = Math.ceil((R * Math.abs(a1 - a0)) / STEP);
+      for (let k = 1; k <= n; k++) {
+        const a = a0 + ((a1 - a0) * k) / n;
+        add(cx + R * Math.cos(a), cz + R * Math.sin(a));
+      }
+    };
+    for (let x = x0; x < XC - R; x += STEP) add(x, Z);
+    add(XC - R, Z);
+    arc(XC - R, Z - R, Math.PI / 2, 0); // east, round to south
+    for (let z = Z - R - STEP; z > HRZ + R; z -= STEP) add(XC, z);
+    add(XC, HRZ + R);
+    arc(XC - R, HRZ + R, 0, -Math.PI / 2); // south, round to west
+    for (let x = XC - R - STEP; x > HX - 6; x -= STEP) add(x, HRZ);
+    const s8 = streetAt(BLOCKS) - x0; // how far along the last intersection in town is
+    for (const p of pts) {
+      p.town = p.z === Z && p.x <= streetAt(BLOCKS);
+      p.h = p.town ? overTown(p.x) : Math.max(LOW, D[BLOCKS] - GRADE * (p.s - s8));
+      p.ramp = p.town && p.x < rampTop;
+      p.g = city.groundAt(p.x, p.z); // what's underneath
+    }
+    pts.forEach((p, k) => {
+      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
+      const l = Math.hypot(b.x - a.x, b.z - a.z);
+      p.fx = (b.x - a.x) / l;
+      p.fz = (b.z - a.z) / l;
+      p.rx = -p.fz; // its right
+      p.rz = p.fx;
+      // the underside: down to the ground on the ramp and wherever it's low out on the plain
+      p.bottom = p.ramp ? p.g - 0.3 : !p.town && p.h - p.g < 4.5 ? p.g - 0.5 : p.h - THICK;
+    });
+    this.pts = pts;
+    this.onRamp = highwayRampAt;
+
+    // ---------- the deck, swept along the line ----------
+    const B = new ChunkedBuilder(), S = new ChunkedBuilder(), M = new ChunkedBuilder();
+    const C = (hex) => new THREE.Color(hex);
+    const MEDIAN = C(0x8d9096), ROAD = C(0x4f535a), SIDE = C(0xc8c5bc), BARRIER = C(0xdedad0), UNDER = C(0x7d828a), WHITE = C(0xf2f2ee), YELLOW = C(0xf2c230);
+    const at = (p, off, y) => [p.x + p.rx * off, y, p.z + p.rz * off];
+    const UP = [0, 1, 0], DOWN = [0, -1, 0];
+    // one strip from offset a to b (across), y given per section; facing hint per section
+    const sweep = (bld, p, q, a, b, ya, yb, hint, color) => bld.face(at(p, a, ya(p)), at(q, a, ya(q)), at(q, b, yb(q)), at(p, b, yb(p)), hint, color);
+    const top = (p) => p.h;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const p = pts[k], q = pts[k + 1];
+      const out = (sg) => [p.rx * sg, 0, p.rz * sg];
+      sweep(S, p, q, -W, W, top, top, UP, ROAD);
+      // the sides, from the underside to the top of the barriers
+      sweep(B, p, q, -W, -W, (r) => r.bottom, (r) => r.h + BAR_H, out(-1), SIDE);
+      sweep(B, p, q, W, W, (r) => r.bottom, (r) => r.h + BAR_H, out(1), SIDE);
+      if (p.bottom === p.h - THICK && q.bottom === q.h - THICK) sweep(B, p, q, -W, W, (r) => r.h - THICK, (r) => r.h - THICK, DOWN, UNDER);
+      // the barriers along both edges, and the median
+      sweep(B, p, q, -W + BAR, -W + BAR, top, (r) => r.h + BAR_H, out(1), BARRIER);
+      sweep(B, p, q, W - BAR, W - BAR, top, (r) => r.h + BAR_H, out(-1), BARRIER);
+      sweep(B, p, q, -W, -W + BAR, (r) => r.h + BAR_H, (r) => r.h + BAR_H, UP, BARRIER);
+      sweep(B, p, q, W - BAR, W, (r) => r.h + BAR_H, (r) => r.h + BAR_H, UP, BARRIER);
+      // the median: a lighter strip between double yellow lines, drawn over the road
+      // paint: yellow by the median, white at the outer edges, dashes between the lanes
+      const lift = (r) => r.h + 0.04;
+      sweep(M, p, q, -MED + 0.45, MED - 0.45, lift, lift, UP, MEDIAN);
+      const edge = MED + LANES * LANE;
+      for (const sg of [-1, 1]) {
+        sweep(M, p, q, sg * (MED - 0.4), sg * (MED - 0.25), lift, lift, UP, YELLOW);
+        sweep(M, p, q, sg * (MED - 0.15), sg * MED, lift, lift, UP, YELLOW);
+        sweep(M, p, q, sg * edge, sg * (edge + 0.15), lift, lift, UP, WHITE);
+        if (Math.floor(p.s / 4) % 3 === 0) {
+          for (let l = 1; l < LANES; l++) sweep(M, p, q, sg * (MED + l * LANE - 0.075), sg * (MED + l * LANE + 0.075), lift, lift, UP, WHITE);
+        }
+      }
+
+      // ---------- to drive on ----------
+      const len = Math.hypot(q.x - p.x, q.z - p.z), ux = (q.x - p.x) / len, uz = (q.z - p.z) / len, slope = (q.h - p.h) / len;
+      city.addDeck({ cx: p.x, cz: p.z, ux, uz, vx: -uz, vz: ux, u0: -0.4, u1: len + 0.4, v0: -W, v1: W, h0: p.h - slope * 0.4, h1: q.h + slope * 0.4, thick: THICK });
+      // the barriers stand only at the deck's height (on the ramp, all the way down, so nothing
+      // drives in under it from the side)
+      const rot = Math.atan2(ux, uz), mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2;
+      const y0 = p.ramp ? Math.min(p.g, q.g) - 1 : Math.min(p.h, q.h) - 0.6, y1 = Math.max(p.h, q.h);
+      for (const off of [-W + BAR / 2, W - BAR / 2]) {
+        const sld = city.addSolidRotated(mx - uz * off, mz + ux * off, BAR / 2, len / 2 + 0.3, rot, 'wall', BAR_H);
+        sld.y0 = y0;
+        sld.y1 = y1 + BAR_H;
+      }
+    }
+    // the ramp's top end: a wall across under it, where it lifts clear of the street
+    const top0 = pts.find((p) => !p.ramp);
+    const gw = city.groundAt(top0.x, Z);
+    B.face([top0.x, gw - 0.5, Z - W], [top0.x, gw - 0.5, Z + W], [top0.x, top0.h - THICK, Z + W], [top0.x, top0.h - THICK, Z - W], [1, 0, 0], SIDE);
+    const endWall = city.addSolid(top0.x - 0.5, Z - W, top0.x, Z + W, 'wall', 10);
+    endWall.y0 = gw - 1;
+    endWall.y1 = top0.h - THICK;
+
+    // ---------- columns ----------
+    const cols = []; // { x, z, y0, y1, w }
+    for (let i = F + 1; i < BLOCKS; i++) {
+      // over town: a pair on the sidewalks either side of the street, twice a block, with a cap across
+      for (const dx of [-20, 20]) {
+        const x = streetAt(i) + BLOCK / 2 + dx, h = overTown(x);
+        for (const sg of [-1, 1]) {
+          const z = Z + sg * 9, g = city.groundAt(x, z);
+          cols.push({ x, z, y0: g - 0.5, y1: h - THICK, w: 1 });
+          const c = city.addSolid(x - 0.5, z - 0.5, x + 0.5, z + 0.5, 'lamp', h - g);
+          c.y0 = g - 1;
+          c.y1 = h - THICK;
+        }
+        B.box(x - 0.7, h - THICK - 0.8, Z - W, x + 0.7, h - THICK, Z + W, { color: UNDER });
+      }
+    }
+    // out of town, one down the middle every 32 m where it's up off the plain
+    for (let k = 4; k < pts.length; k += 8) {
+      const p = pts[k];
+      if (p.town || p.bottom !== p.h - THICK) continue;
+      cols.push({ x: p.x, z: p.z, y0: p.g - 0.5, y1: p.h - THICK, w: 2.4 });
+    }
+    const colMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0xb9b6ad }), cols.length);
+    const m = new THREE.Matrix4(), q4 = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
+    cols.forEach((c, k) => colMesh.setMatrixAt(k, m.compose(ps.set(c.x, c.y0, c.z), q4.identity(), sc.set(c.w, c.y1 - c.y0, c.w))));
+    colMesh.castShadow = true;
+    colMesh.computeBoundingSphere();
+    this.group.add(colMesh);
+
+    // ---------- lamps down the median ----------
+    const lamps = pts.filter((p, k) => k % 12 === 6);
+    const poleGeo = new THREE.CylinderGeometry(0.12, 0.16, 9, 6).translate(0, MED_H + 4.5, 0);
+    const armGeo = new THREE.BoxGeometry(13, 0.14, 0.14).translate(0, MED_H + 9, 0);
+    const headGeo = new THREE.BoxGeometry(0.9, 0.18, 0.45);
+    const heads = new THREE.BufferGeometry().copy(headGeo.clone().translate(-6.3, MED_H + 8.85, 0));
+    const headPair = mergeTwo(heads, headGeo.clone().translate(6.3, MED_H + 8.85, 0));
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0x3b4048 });
+    const headMat = new THREE.MeshLambertMaterial({ color: 0xfff2cc, emissive: 0x222018 });
+    addLamp(headMat, 0xffe7a8);
+    const ims = [[poleGeo, poleMat], [armGeo, poleMat], [headPair, headMat]].map(([g, mt]) => new THREE.InstancedMesh(g, mt, lamps.length));
+    lamps.forEach((p, k) => {
+      // (the pole's solid, standing on the median)
+      const ls = city.addSolid(p.x - 0.25, p.z - 0.25, p.x + 0.25, p.z + 0.25, 'lamp', 9);
+      ls.y0 = p.h - 1;
+      ls.y1 = p.h + 9;
+      m.compose(ps.set(p.x, p.h, p.z), q4.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, Math.atan2(-p.fx, -p.fz)), sc.set(1, 1, 1));
+      for (const im of ims) im.setMatrixAt(k, m);
+    });
+    for (const im of ims) {
+      im.castShadow = im.material === poleMat;
+      im.computeBoundingSphere();
+      this.group.add(im);
+    }
+
+    // ---------- a sign over the deck, early on, so you know where it goes ----------
+    const sp = pts.find((p) => p.x > streetAt(F + 1) + 24);
+    const sign = signMesh('⚓  HARBOR  ➜');
+    sign.scale.setScalar(1.3);
+    sign.rotation.y = -Math.PI / 2; // facing west, at the traffic coming up the ramp
+    sign.position.set(sp.x - 0.4, sp.h + 6.4, Z + W / 2);
+    this.group.add(sign);
+    B.box(sp.x, sp.h + 5.4, Z - W, sp.x + 0.6, sp.h + 5.8, Z + W, { color: C(0x3b4048) }); // the gantry's beam
+    for (const sg of [-1, 1]) B.box(sp.x, sp.h + BAR_H, Z + sg * (W - 0.25) - 0.25, sp.x + 0.6, sp.h + 5.8, Z + sg * (W - 0.25) + 0.25, { color: C(0x3b4048) });
+
+    // ---------- meshes ----------
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    B.meshes(this.group, mat, { shadow: true, receive: true });
+    S.meshes(this.group, mat, { shadow: false, receive: true });
+    M.meshes(this.group, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { shadow: false, receive: true });
+    this.map = pts.filter((p, k) => k % 3 === 0 || k === pts.length - 1);
+  }
+
+  // the minimap: drawn over the streets, since it's up above them
+  drawMap(ctx, tx, tz, k) {
+    ctx.strokeStyle = '#41454d';
+    ctx.lineWidth = 2 * HIGHWAY_HW * k;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    this.map.forEach((p, n) => (n ? ctx.lineTo(tx(p.x), tz(p.z)) : ctx.moveTo(tx(p.x), tz(p.z))));
+    ctx.stroke();
+    ctx.strokeStyle = '#f2c230';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+}
+
+// two geometries' positions and normals as one (for a pair of lamp heads)
+function mergeTwo(a, b) {
+  const g = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal']) {
+    const A = a.toNonIndexed().getAttribute(name), Bb = b.toNonIndexed().getAttribute(name);
+    const arr = new Float32Array(A.array.length + Bb.array.length);
+    arr.set(A.array);
+    arr.set(Bb.array, A.array.length);
+    g.setAttribute(name, new THREE.BufferAttribute(arr, 3));
+  }
+  return g;
+}

@@ -53,7 +53,7 @@ export class Skids {
       if (d < STEP) continue;
       // a strip from where the mark got to, to here
       const nx = (-dz / d) * (WIDTH / 2), nz = (dx / d) * (WIDTH / 2);
-      const y0 = city.groundAt(prev[0], prev[1]) + LIFT, y1 = city.groundAt(x, z) + LIFT;
+      const y0 = city.surfaceAt(prev[0], prev[1], car.pos.y) + LIFT, y1 = city.surfaceAt(x, z, car.pos.y) + LIFT;
       this.pos.set([prev[0] - nx, y0, prev[1] - nz, prev[0] + nx, y0, prev[1] + nz, x + nx, y1, z + nz, x - nx, y1, z - nz], this.next * 12);
       this.next = (this.next + 1) % COUNT;
       this.last[k] = [x, z];

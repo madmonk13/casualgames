@@ -7,10 +7,12 @@
 // you were closing on the thing and the harder it is. At zero the car is totaled: the engine
 // dies and it rolls to a stop.
 // The town is hilly: gravity pulls you along slopes, and over a crest at speed the ground
-// drops away faster than you fall, so you fly. Hard landings rattle the food too.
+// drops away faster than you fall, so you fly. Hard landings rattle the food too. In a parking
+// garage the ground is whichever deck or ramp you're on (city.surfaceAt), and its walls only
+// stand at their own levels (a solid's y0..y1).
 
 import * as THREE from 'three';
-import { LIMIT, normalAt } from './city.js';
+import { LIMIT } from './city.js';
 
 const ACCEL = 9; // m/s² of pull from a standstill...
 const TOP = 31; // ...fading to nothing at this speed (about 70 mph)
@@ -31,6 +33,7 @@ const LAND_FREE = 4; // landing harder than this (m/s into the ground) rattles t
 export const CAR_HW = 0.92; // half width and half length of the car's footprint
 export const CAR_HL = 2.15;
 const HIT_FREE = 2.5; // closing slower than this is a nudge, not a hit
+const CAR_TALL = 1.5; // for walls that only stand at some heights (a garage's)
 // Damage: health starts at MAX_HEALTH and each hit takes HIT_DAMAGE × hardness × (impact − HIT_FREE),
 // where the impact is how fast you were closing on it (m/s) along the direction you hit it
 export const MAX_HEALTH = 100;
@@ -197,11 +200,12 @@ export class Car {
     p.z += v.z * dt;
     this.collide(city, traffic);
 
-    // up and down: ballistic, then back on the ground if that's where we'd be
+    // up and down: ballistic, then back on the ground if that's where we'd be (the ground being
+    // whatever's under where the car was this step, so you can drive under a deck and onto one)
+    const was = p.y;
     this.vy -= GRAVITY * dt;
     p.y += this.vy * dt;
-    const ground = city.groundAt(p.x, p.z);
-    normalAt(p.x, p.z, this.normal);
+    const ground = city.surfaceAt(p.x, p.z, was, this.normal);
     // the vertical speed you'd have just following the ground
     const follow = -(this.normal.x * v.x + this.normal.z * v.z) / this.normal.y;
     if (p.y <= ground) {
@@ -238,8 +242,8 @@ export class Car {
 
   collide(city, traffic) {
     const p = this.pos, v = this.vel;
-    // the edge of town
-    for (const axis of ['x', 'z']) {
+    // the edge of town (except where the road carries on out of it: the tunnel, the harbor)
+    for (const axis of city.areaAt(p.x, p.z) ? [] : ['x', 'z']) {
       const lim = LIMIT - CAR_HW;
       if (Math.abs(p[axis]) > lim) {
         const into = v[axis] * Math.sign(p[axis]);
@@ -255,6 +259,7 @@ export class Car {
     }
     const car = this.box;
     for (const s of city.solidsNear(p.x, p.z, 4, near)) {
+      if (s.y1 !== undefined && (p.y >= s.y1 || p.y + CAR_TALL <= s.y0)) continue; // above it or under it
       if (!boxOverlap(car, s.box, mtv)) continue;
       const impact = this.pushOut(mtv);
       car.x = p.x;

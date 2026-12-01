@@ -113,10 +113,18 @@ function sample(path, s, o) {
 }
 
 // the turns open at the end of a lane: no U-turns, and only onto streets that exist
+// Blocks of street traffic never uses (the highway's ramp takes one), as "i,j,i2,j2" both ways
+const CLOSED = new Set();
+export function closeStreet(i, j, i2, j2) {
+  CLOSED.add(`${i},${j},${i2},${j2}`);
+  CLOSED.add(`${i2},${j2},${i},${j}`);
+}
+export const streetClosed = (i, j, i2, j2) => CLOSED.has(`${i},${j},${i2},${j2}`);
+
 function choices(lane) {
   const all = [0, 1, -1].filter((t) => {
     const [fx, fz] = DIRS[turnDir(lane.d, t)];
-    return inGrid(lane.ni + fx, lane.nj + fz);
+    return inGrid(lane.ni + fx, lane.nj + fz) && !streetClosed(lane.ni, lane.nj, lane.ni + fx, lane.nj + fz);
   });
   const fit = all.filter((t) => t === 0 || (t === 1 && lane.k === 1) || (t === -1 && lane.k === 0));
   return fit.length ? fit : all;
@@ -162,7 +170,7 @@ export class Traffic {
       const i = Math.floor(Math.random() * (BLOCKS + 1)), j = Math.floor(Math.random() * (BLOCKS + 1));
       const d = Math.floor(Math.random() * 4);
       const [fx, fz] = DIRS[d];
-      if (!inGrid(i + fx, j + fz)) continue;
+      if (!inGrid(i + fx, j + fz) || streetClosed(i, j, i + fx, j + fz)) continue;
       const lane = lanePath(i, j, d, Math.random() < 0.5 ? 0 : 1);
       if (this.works?.isClosed(lane)) continue;
       const s = Math.random() * lane.len;

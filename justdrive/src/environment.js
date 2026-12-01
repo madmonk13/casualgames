@@ -378,7 +378,7 @@ export class Environment {
     if (this.snow.visible) {
       const u = this.snowMat.uniforms;
       u.uTime.value = this.clock % 10000;
-      u.uIntensity.value = snow;
+      u.uIntensity.value = snow * (1 - (this.shelter || 0)); // none under a garage deck
       // centre the box a little ahead of the camera, where the car is heading
       camera.getWorldDirection(u.uOrigin.value);
       u.uOrigin.value.y = 0;

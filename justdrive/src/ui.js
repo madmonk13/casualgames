@@ -467,6 +467,7 @@ export class UI {
     const tz = (z) => W / 2 - (z - car.pos.z) * k;
     ctx.fillStyle = '#8f949e';
     ctx.fillRect(0, 0, W, W);
+    this.harbor?.drawMap(ctx, tx, tz, k);
     ctx.fillStyle = '#c9cbd1';
     ctx.fillRect(tx(LIMIT), tz(LIMIT), (2 * LIMIT) * k, (2 * LIMIT) * k);
     // parks and alleys
@@ -480,6 +481,8 @@ export class UI {
       }
       ctx.fillStyle = '#6e737c';
       for (const a of city.alleys) ctx.fillRect(tx(a.x1), tz(a.z1), (a.x1 - a.x0) * k, (a.z1 - a.z0) * k);
+      ctx.fillStyle = '#a3a8b0';
+      for (const g of city.garages || []) ctx.fillRect(tx(g.x1), tz(g.z1), (g.x1 - g.x0) * k, (g.z1 - g.z0) * k);
     }
     ctx.fillStyle = '#5b5f68';
     for (let i = 0; i <= BLOCKS; i++) {
@@ -487,12 +490,13 @@ export class UI {
       ctx.fillRect(tx(s + ROAD_W / 2), tz(HALF + ROAD_W / 2), ROAD_W * k, (2 * HALF + ROAD_W) * k);
       ctx.fillRect(tx(HALF + ROAD_W / 2), tz(s + ROAD_W / 2), (2 * HALF + ROAD_W) * k, ROAD_W * k);
     }
+    this.highway?.drawMap(ctx, tx, tz, k);
     // the landmarks, as little icons
     if (city?.landmarks) {
       ctx.font = '22px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      for (const l of city.landmarks) ctx.fillText({ clock: '🕰️', stadium: '🏟️', mast: '📡' }[l.kind], tx(l.x), tz(l.z));
+      for (const l of city.landmarks) ctx.fillText({ clock: '🕰️', stadium: '🏟️', mast: '📡', garage: '🅿️', harbor: '⚓' }[l.kind], tx(l.x), tz(l.z));
     }
     ctx.fillStyle = '#e8ecf2';
     for (const v of traffic.vehicles) {

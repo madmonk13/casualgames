@@ -6,7 +6,7 @@
 // obeys them (see traffic.js); you and the police don't have to.
 
 import * as THREE from 'three';
-import { BLOCKS, streetAt, ROAD_W, LANE_W, CURB, heightAt } from './city.js';
+import { BLOCKS, streetAt, ROAD_W, LANE_W, CURB, heightAt, highwayRampAt } from './city.js';
 import { hash2 } from './rng.js';
 
 const GREEN = 9; // seconds of green each way...
@@ -61,6 +61,12 @@ export class Signals {
         m.compose(p.set(x - fx * 0.22, y + POLE_H + 1.15 - c * 0.55, z - fz * 0.22), q, one); // 4 cm proud of the box
         this.lamps[c].setMatrixAt(k, m);
         this.lamps[c].setColorAt(k, DARK[c]);
+      }
+      // (a pole that would stand on the highway's ramp isn't put up; its lights still run)
+      if (highwayRampAt(x, z)) {
+        m.makeScale(0, 0, 0);
+        for (const im of [this.poles, this.boxes, ...this.lamps]) im.setMatrixAt(k, m);
+        return;
       }
       city.addSolid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 'lamp', POLE_H);
     });

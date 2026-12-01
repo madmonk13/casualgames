@@ -1,17 +1,23 @@
 // Roadworks. Each time the game loads, two or three random blocks of street have a lane closed:
 // a taper of cones steering traffic out of it, a line of cones along the lane line, striped
 // barriers and a flashing arrow board inside. Traffic treats a closed lane as off-limits (it
-// changes lane at the intersection before), no delivery address is left inside one, and to you
-// it's all solid, though the cones are light and only a barrier hurts much.
+// changes lane at the intersection before), and no delivery address is left inside one. The
+// barriers and arrow boards are solid; the cones aren't: anything that drives into one (you, the
+// police, traffic) sends it flying, and it lands on its side where it falls. They're stood back up
+// at the start of each run.
 
 import * as THREE from 'three';
 import { BLOCKS, streetAt, LANE_W, ROAD_W, heightAt } from './city.js';
-import { lanePath, laneKey } from './traffic.js';
+import { lanePath, laneKey, streetClosed } from './traffic.js';
 
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const CONE_STEP = 3.5; // metres between cones along the lane line
 const TAPER = 12; // the cones fan out across the lane over this far at the start
 const KEEP_CLEAR = 70; // no roadworks this close to where you start
+const CONE_R = 0.25; // a cone's reach, added to whatever hits it
+const CONE_G = 14; // gravity on a flying cone
+const CONE_KICK = 1.25; // a cone leaves a little faster than what hit it
+const CONE_SLOW = 0.985; // the car loses this share of its speed per cone (a light tap)
 
 export class Construction {
   // start: { x, z } the starting spot, kept clear
@@ -22,7 +28,7 @@ export class Construction {
     for (let tries = 0; this.zones.length < count && tries < 200; tries++) {
       const i = Math.floor(Math.random() * (BLOCKS + 1)), j = Math.floor(Math.random() * (BLOCKS + 1));
       const d = Math.floor(Math.random() * 4), [fx, fz] = DIRS[d];
-      if (i + fx < 0 || j + fz < 0 || i + fx > BLOCKS || j + fz > BLOCKS) continue;
+      if (i + fx < 0 || j + fz < 0 || i + fx > BLOCKS || j + fz > BLOCKS || streetClosed(i, j, i + fx, j + fz)) continue;
       const k = Math.random() < 0.7 ? 1 : 0; // mostly the kerb lane
       const lane = lanePath(i, j, d, k);
       const mx = (lane.x0 + lane.x1) / 2, mz = (lane.z0 + lane.z1) / 2;
@@ -53,13 +59,16 @@ export class Construction {
       [new THREE.BoxGeometry(0.45, 0.06, 0.45).translate(0, 0.03, 0), 0x1d1f23],
       [new THREE.ConeGeometry(0.18, 0.7, 8).translate(0, 0.06 + 0.35, 0), 0xff7a1e],
     ];
-    for (const [geo, color] of coneParts) {
-      const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }), cones.length);
-      cones.forEach(([x, z], n) => im.setMatrixAt(n, m.makeTranslation(x, heightAt(x, z), z)));
+    this.cones = cones.map(([x, z]) => ({ home: [x, z], x, z, y: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), spin: new THREE.Vector3(), state: 'up', rest: 0 }));
+    this.coneMeshes = coneParts.map(([geo, color]) => {
+      const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }), Math.max(1, cones.length));
+      im.count = cones.length;
       im.castShadow = true;
+      im.frustumCulled = false; // (they fly about, and the bounds would go stale)
       scene.add(im);
-    }
-    for (const [x, z] of cones) city.addSolid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 'cone', 0.8);
+      return im;
+    });
+    this.reset();
 
     // barriers: striped orange and white, alternating
     const bar = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 1.0, 2.2).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), Math.max(1, barriers.length));
@@ -104,12 +113,103 @@ export class Construction {
     return this.zones.some((r) => x > r.x0 - pad && x < r.x1 + pad && z > r.z0 - pad && z < r.z1 + pad);
   }
 
-  // flash the arrows
-  update(clock) {
+  // stand every cone back up where it was put
+  reset() {
+    for (const c of this.cones) {
+      [c.x, c.z] = c.home;
+      c.y = heightAt(c.x, c.z);
+      c.vx = c.vy = c.vz = 0;
+      c.q.identity();
+      c.state = 'up';
+    }
+    this.coneMoved = true;
+    this.placeCones();
+  }
+
+  placeCones() {
+    if (!this.coneMoved) return;
+    this.coneMoved = false;
+    this.cones.forEach((c, n) => {
+      // pivot round the cone's middle while it tumbles; lying down, its side rests on the road
+      const lift = c.state === 'up' ? 0 : 0.22;
+      CM.compose(CP.set(c.x, c.y + lift, c.z), c.q, ONE).multiply(c.state === 'up' ? ID : CENTRE);
+      for (const im of this.coneMeshes) im.setMatrixAt(n, CM);
+    });
+    for (const im of this.coneMeshes) im.instanceMatrix.needsUpdate = true;
+  }
+
+  // movers: things that knock cones over, each { box: { x, z, hw, hl, rot }, vx, vz, car? (a Car,
+  // slowed a touch), player? (yours: told what it hit, for the thud) }
+  update(clock, dt = 0, movers = []) {
     const on = clock % 1 < 0.6;
     for (const a of this.boards) a.visible = on;
+    for (const c of this.cones) {
+      if (c.state === 'fly') this.flyCone(c, dt);
+      for (const m of movers) {
+        const sp = Math.hypot(m.vx, m.vz);
+        if (sp < 1.5 || Math.abs(m.box.x - c.x) > 6 || Math.abs(m.box.z - c.z) > 6) continue;
+        // into the mover's own frame: across and along it
+        const b = m.box, s = Math.sin(b.rot), co = Math.cos(b.rot), dx = c.x - b.x, dz = c.z - b.z;
+        const along = dx * s + dz * co, across = dx * co - dz * s;
+        if (Math.abs(along) > b.hl + CONE_R || Math.abs(across) > b.hw + CONE_R) continue;
+        if (c.state === 'fly' && c.y > heightAt(c.x, c.z) + 1.2) continue; // already sailing over it
+        this.knock(c, m, sp);
+      }
+    }
+    this.placeCones();
+  }
+
+  knock(c, m, sp) {
+    const k = CONE_KICK * (0.85 + Math.random() * 0.3);
+    // off the front at the car's speed and a bit, fanning out to the side it was hit on
+    const side = (Math.random() - 0.5) * 0.5 * sp;
+    c.vx = m.vx * k + Math.cos(m.box.rot) * side;
+    c.vz = m.vz * k - Math.sin(m.box.rot) * side;
+    c.vy = 2.5 + sp * 0.18 + Math.random() * 1.5;
+    c.y += 0.05;
+    c.spin.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(6 + sp * 0.4);
+    if (c.state !== 'fly') c.rest = 0;
+    c.state = 'fly';
+    this.coneMoved = true;
+    if (m.car) {
+      m.car.vel.x *= CONE_SLOW;
+      m.car.vel.z *= CONE_SLOW;
+      // a soft knock: the plastic thud, but too light to rattle the food or throw sparks
+      if (m.player) m.car.hits.push({ kind: 'cone', speed: Math.min(3, sp * 0.15), x: c.x, z: c.z });
+    }
+  }
+
+  flyCone(c, dt) {
+    c.vy -= CONE_G * dt;
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    c.z += c.vz * dt;
+    // tumble
+    DQ.setFromAxisAngle(AX.copy(c.spin).normalize(), c.spin.length() * dt);
+    c.q.premultiply(DQ);
+    const g = heightAt(c.x, c.z);
+    if (c.y <= g) {
+      c.y = g;
+      // bounce, scrub off speed and spin, and once it's barely moving lay it on its side
+      c.vy = -c.vy * 0.3;
+      c.vx *= 0.6;
+      c.vz *= 0.6;
+      c.spin.multiplyScalar(0.5);
+      if (Math.hypot(c.vx, c.vz) < 1 && c.vy < 1.2) {
+        c.state = 'down';
+        // on its side, pointing the way it was going, turned a little at random
+        const yaw = Math.atan2(c.vx, c.vz) + (Math.random() - 0.5) * 1.2;
+        c.q.setFromAxisAngle(UPV, yaw).multiply(DQ.setFromAxisAngle(XV, Math.PI / 2));
+        c.vx = c.vy = c.vz = 0;
+      }
+    }
+    this.coneMoved = true;
   }
 }
+
+const CM = new THREE.Matrix4(), CP = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), DQ = new THREE.Quaternion(), AX = new THREE.Vector3();
+const UPV = new THREE.Vector3(0, 1, 0), XV = new THREE.Vector3(1, 0, 0);
+const ID = new THREE.Matrix4(), CENTRE = new THREE.Matrix4().makeTranslation(0, -0.4, 0); // the cone's middle, about which it turns
 
 // a chunky arrow, pointing to the board's own right (dir 1) or left (-1), facing +z
 function arrowGeometry(dir) {

@@ -4,7 +4,7 @@
 //   Joyride:  no clock, no orders, no police.
 
 import * as THREE from 'three';
-import { City, streetAt, LANE_W } from './city.js';
+import { City, streetAt, LANE_W, HALF, TUNNEL_STREET, TUNNEL_X, TUNNEL_HW, HIGHWAY_FROM, HIGHWAY_STREET, HIGHWAY_HW } from './city.js';
 import { buildCar } from './car.js';
 import { setNight } from './nightlights.js';
 import { Car, CAR_HW, CAR_HL, MAX_HEALTH, boxOverlap } from './driving.js';
@@ -14,6 +14,8 @@ import { Construction } from './construction.js';
 import { Skids } from './skids.js';
 import { Deliveries } from './deliveries.js';
 import { Police } from './police.js';
+import { Harbor } from './harbor.js';
+import { Highway } from './highway.js';
 import { Input } from './input.js';
 import { UI, money } from './ui.js';
 import { loadSave, writeSave, clearSave, defaultSave } from './save.js';
@@ -85,6 +87,24 @@ const traffic = new Traffic(scene, city, signals);
 traffic.works = works;
 const deliveries = new Deliveries(scene, city);
 const police = new Police(scene, city);
+const harbor = new Harbor(scene, city); // south of town, through the tunnel
+const highway = new Highway(scene, city); // and the long way round, over town and down the coast
+// no delivery address on the block the highway's ramp takes up
+{
+  const off = (s) => !highway.onRamp(s.x, s.z);
+  city.spots = city.spots.filter(off);
+  deliveries.restaurants = deliveries.restaurants.filter(off);
+  deliveries.homes = deliveries.homes.filter(off);
+}
+// the police's ways out of town after you: down the tunnel, and along the highway
+{
+  const tunnel = [];
+  for (let z = -HALF - 10; z > harbor.zH - 30; z -= 16) tunnel.push({ x: TUNNEL_X, z, y: harbor.roadH(z), fx: 0, fz: -1 });
+  police.setRoutes([
+    { entry: { i: TUNNEL_STREET, j: 0 }, pts: tunnel, width: TUNNEL_HW, lane: 2.6 },
+    { entry: { i: HIGHWAY_FROM, j: HIGHWAY_STREET }, pts: highway.pts.filter((p, k) => k % 3 === 0).map((p) => ({ x: p.x, z: p.z, y: p.h, fx: p.fx, fz: p.fz })), width: HIGHWAY_HW, lane: 6.3 },
+  ], harbor);
+}
 const sfx = new Sfx();
 
 // ---------- game state ----------
@@ -154,6 +174,7 @@ function startRun(mode) {
   car.reset();
   traffic.reset(body.pos.x, body.pos.z);
   police.reset();
+  works.reset();
   if (mode === 'delivery') deliveries.reset(body.pos);
   else deliveries.hide();
   run = {
@@ -377,7 +398,7 @@ function updateGetaway(dt) {
   setLevel();
 
   // Busted: stopped (or crawling) with a cop right on you
-  if (police.nearest(body.pos.x, body.pos.z) < BUST_RANGE && body.speed < BUST_SPEED) run.bust += dt / BUST_TIME;
+  if (police.nearest(body.pos.x, body.pos.z, body.pos.y) < BUST_RANGE && body.speed < BUST_SPEED) run.bust += dt / BUST_TIME;
   else run.bust = Math.max(0, run.bust - dt * BUST_DRAIN);
   if (run.bust >= 1) {
     run.bust = 1;
@@ -429,6 +450,7 @@ function bumpCops() {
   const me = body.box;
   for (const c of police.active) {
     const m = {};
+    if (Math.abs(c.body.pos.y - body.pos.y) > 2) continue; // a deck between you
     if (!boxOverlap(me, c.body.box, m)) continue;
     const depth = m.depth / 2;
     body.pos.x += m.nx * depth;
@@ -703,7 +725,10 @@ function updateCamera(dt, snap = false) {
       camTarget.y += 0.6;
     }
     // never under a hill either
-    camTarget.y = Math.max(camTarget.y, city.groundAt(camTarget.x, camTarget.z) + 1.6);
+    camTarget.y = Math.max(camTarget.y, city.surfaceAt(camTarget.x, camTarget.z, p.y) + 1.6);
+    // and in a garage, under the deck above (the one over the car or over the camera, whichever's lower)
+    const ceil = Math.min(city.ceilingAt(p.x, p.z, p.y), city.ceilingAt(camTarget.x, camTarget.z, p.y));
+    if (ceil < Infinity) camTarget.y = Math.max(p.y + 1.2, Math.min(camTarget.y, ceil - 0.45));
     camTarget.y -= camKick;
     lookTarget.set(p.x + fx * 7, p.y + 1.1 - camKick * 0.5, p.z + fz * 7);
   }
@@ -749,6 +774,9 @@ function updateCamera(dt, snap = false) {
   sun.position.copy(p).addScaledVector(env.lightDir, SUN_DIST);
   sun.target.position.copy(p);
   clouds.update(dt, camera); // the clouds ride a ring round the camera, far off over the rooftops
+  // no rain under a garage deck
+  const roofed = city.ceilingAt(camera.position.x, camera.position.z, camera.position.y - 0.5) < Infinity ? 1 : 0;
+  env.shelter = (env.shelter || 0) + (roofed - (env.shelter || 0)) * Math.min(1, dt * 6);
   env.update(dt, camera, renderer);
   setNight(env.dark ?? 0);
 }
@@ -784,8 +812,24 @@ function frameGap(idle) {
 }
 
 const player = { x: 0, z: 0, hw: CAR_HW, hl: CAR_HL, rot: 0, vx: 0, vz: 0 };
+let trafficAway = false; // the traffic's hidden while you're down at the harbor
 const speedLines = document.getElementById('speed-lines');
 let speedLinesShown = 0;
+
+// everything that can knock a roadworks cone flying: you, the police and traffic
+const movers = [];
+const youMover = { box: null, vx: 0, vz: 0, car: body, player: true };
+function coneMovers() {
+  movers.length = 0;
+  if (state === 'run' || state === 'ending') {
+    Object.assign(youMover, { box: body.box, vx: body.vel.x, vz: body.vel.z });
+    movers.push(youMover);
+  }
+  for (const c of police.cops) if (c.active) movers.push(c.mover || (c.mover = { box: null, vx: 0, vz: 0, car: c.body }));
+  for (const c of police.cops) if (c.active) Object.assign(c.mover, { box: c.body.box, vx: c.body.vel.x, vz: c.body.vel.z });
+  for (const v of traffic.vehicles) movers.push(v.mover ? Object.assign(v.mover, { box: v.box, vx: v.vx, vz: v.vz }) : (v.mover = { box: v.box, vx: v.vx, vz: v.vz }));
+  return movers;
+}
 
 let last = performance.now();
 function frame(now) {
@@ -809,10 +853,18 @@ function frame(now) {
   player.x = body.pos.x;
   player.z = body.pos.z;
   player.rot = body.facing;
-  traffic.update(dt, player);
+  // down at the harbor the town's traffic is parked out of sight, and the harbor only shows when
+  // you're near enough to see it
+  harbor.update(player);
+  const away = player.z < harbor.mid;
+  if (away !== trafficAway) {
+    trafficAway = away;
+    for (const v of traffic.vehicles) v.group.visible = !away;
+  }
+  if (!away) traffic.update(dt, player);
   signals.update(traffic.clock);
   city.update(time);
-  works.update(time);
+  works.update(time, dt, coneMovers());
   smoke.emit(body, dt);
   smoke.update(dt);
   // tyre marks while sliding or braking hard
@@ -846,6 +898,8 @@ function frame(now) {
 }
 
 ui.city = city; // the minimap draws the parks and alleys
+ui.harbor = harbor;
+ui.highway = highway;
 parkAtStart();
 traffic.reset(body.pos.x, body.pos.z);
 deliveries.hide();
@@ -854,4 +908,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer };
+window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway };
