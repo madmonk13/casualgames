@@ -12,6 +12,7 @@ import { DEFAULT_COLORS, DEFAULT_STYLE } from './save.js';
 import { tailMat, headMat, glassMat } from './vehicles.js';
 import { glowGeometry, glowMesh } from './nightlights.js';
 import { TILE, tileUV, shadeByHeight, noiseTexture } from './look.js';
+import { Rider, bikeParts, bikePose, BIKE } from './rider.js';
 
 export const CAR_L = 4.4;
 export const CAR_W = 1.9;
@@ -96,6 +97,9 @@ export const STYLES = {
     name: 'Roadster',
     body: [[-2.15, 0.3], [2.15, 0.3], [2.22, 0.5], [2.12, 0.68], [0.75, 0.82], [-1.1, 0.84], [-1.8, 0.87], [-2.15, 0.84], [-2.2, 0.55]],
     cabin: null, // open top: just a windscreen, no roof
+    // someone at the wheel (it shows, with no roof): where they sit and where the wheel is
+    // (a touch smaller than life, to sit in proportion with the car)
+    driver: { size: 0.8, hip: [0.4, 0.93, -0.5], neck: [0.4, 1.27, -0.59], knees: [0.4, 0.98, -0.08], feet: [0.4, 0.62, 0.18], wheel: [0.4, 1.06, 0.0] },
     wheel: { r: 0.33, front: 1.35, rear: -1.3 },
     bumper: [0.36, 2.17, 0.36, -2.18],
     head: [0.6, 2.17, -0.55],
@@ -114,6 +118,8 @@ export const STYLES = {
       add(new THREE.BoxGeometry(CAR_W - 0.06, 0.05, 0.12).rotateX(-0.55).translate(0, 1.18, 0.55), m.dark, false);
     },
   },
+  // a motorcycle (rider.js): narrower and quicker, see driving.js
+  bike: { name: 'Motorcycle', bike: true },
 };
 
 // The windows: windscreen, side windows and rear glass. The windscreen and rear window stand
@@ -221,12 +227,82 @@ export function buildCar(styleName = DEFAULT_STYLE) {
   const rims = new THREE.MeshLambertMaterial({ color: DEFAULT_COLORS.rims });
   const dark = new THREE.MeshLambertMaterial({ color: 0x1b1c20, flatShading: true });
   const mats = { paint, stripe, rims, dark };
+  const scarf = new THREE.MeshLambertMaterial({ color: 0xe9e4d8, flatShading: true });
+  const chrome = new THREE.MeshLambertMaterial({ color: 0xc4c9cf, flatShading: true });
   const flameMat = new THREE.MeshBasicMaterial({ color: 0x66d9ff, transparent: true, opacity: 0.85, depthWrite: false });
   const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
 
   // the parts of the current body style, rebuilt whenever the style changes
   let style, bumper, wing, flames, wheels, wheelR, cockpit, steering, steeringSpin;
+  // the person on board (roadster and bike), the bike's fork, and how its rider's sitting
+  let rider = null, fork = null, pose = null, lean = 0, tuck = 0, footDown = 0;
+  const riderMats = () => ({ helmet: paint, jacket: stripe, trousers: dark, dark, glass: glassMat, scarf });
   const geos = [];
+
+  // the roadster's driver: hands at a quarter to three on the rim, turning with it
+  function handsOnWheel(a) {
+    const P = steering.position, t = steering.rotation.x, R = 0.16;
+    for (let k = 0; k < 2; k++) {
+      const sx = k === 0 ? 1 : -1;
+      const x = sx * R * Math.cos(a), y = sx * R * Math.sin(a);
+      pose.hands[k] = [P.x + x, P.y + y * Math.cos(t), P.z + y * Math.sin(t)];
+    }
+    rider.pose(pose);
+  }
+
+  // the motorcycle, and its rider
+  function buildBike(add) {
+    const P = bikeParts(), r = BIKE.wheelR, hz = BIKE.head[1];
+    const keyMat = { paint, dark, chrome, glass: glassMat, head: headMat, tail: tailMat };
+    for (const [k, list] of Object.entries(P.body)) for (const g of list) add(g, keyMat[k], k === 'paint' || k === 'dark');
+    // racing stripes over the tank and the tail
+    for (const sx of [-0.06, 0.06]) {
+      add(new THREE.BoxGeometry(0.07, 0.02, 0.5).rotateX(0.14).translate(sx, 1.025, 0.2), stripe, false);
+      add(new THREE.BoxGeometry(0.06, 0.02, 0.32).rotateX(-0.22).translate(sx, 0.965, -0.66), stripe, false);
+    }
+    // the fork and all on it turn about the steering head
+    fork = new THREE.Group();
+    fork.position.z = hz;
+    tilt.add(fork);
+    for (const [k, list] of Object.entries(P.fork)) for (const g of list) add(g.translate(0, 0, -hz), keyMat[k], true, fork);
+    add(P.lamp.translate(0, 0, -hz), headMat, false, fork);
+    add(P.screen.translate(0, 0, -hz), glassMat, false, fork);
+    wheelR = r;
+    wheels = [];
+    for (const front of [true, false]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(0, r, front ? BIKE.front - hz : BIKE.rear);
+      const spinner = new THREE.Group();
+      pivot.add(spinner);
+      for (const g of P.wheel.dark) add(g.clone(), dark, true, spinner);
+      for (const g of P.wheel.chrome) add(g.clone(), rims, false, spinner);
+      (front ? fork : tilt).add(pivot);
+      wheels.push({ pivot, spinner, front: false }); // (the fork does the steering)
+    }
+    bumper = new THREE.Group();
+    tilt.add(bumper);
+    wing = null;
+    cockpit = [];
+    steering = new THREE.Group();
+    steeringSpin = new THREE.Group();
+    steering.add(steeringSpin);
+    // after dark: the tail-light's halo; on boost, a flame from the silencer
+    const glowGeo = glowGeometry({ tails: [[0, BIKE.tail[0], BIKE.tail[1]]], size: 0.55 });
+    geos.push(glowGeo);
+    tilt.add(glowMesh(glowGeo));
+    const [ex, ey, ez] = BIKE.exhaust;
+    const f = new THREE.Group();
+    add(new THREE.ConeGeometry(0.09, 0.7, 8).rotateX(-Math.PI / 2).translate(0, 0, -0.35), flameMat, false, f);
+    add(new THREE.ConeGeometry(0.045, 0.4, 6).rotateX(-Math.PI / 2).translate(0, 0, -0.2), flameCoreMat, false, f);
+    f.position.set(ex, ey + 0.04, ez - 0.02);
+    f.visible = false;
+    tilt.add(f);
+    flames = [f];
+    rider = new Rider(riderMats(), { make: (g, m) => add(g, m, true), tint: true, size: 0.9 });
+    tilt.add(rider.group);
+    pose = bikePose();
+    rider.pose(pose);
+  }
 
   function build(name) {
     for (const g of geos) g.dispose();
@@ -244,6 +320,15 @@ export function buildCar(styleName = DEFAULT_STYLE) {
       geos.push(geo);
       return m;
     };
+    rider = fork = null;
+    lean = tuck = footDown = 0;
+    if (S.bike) {
+      buildBike(add);
+      const d = shownDamage;
+      shownDamage = -1;
+      showDamage(Math.max(0, d));
+      return;
+    }
     // the body up to the waistline, and the cabin on it a little narrower, so the sides step in
     // above the doors (an open car is all one piece)
     const cowl = S.body[S.cabin ? S.cabin[0] : 4];
@@ -276,7 +361,10 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     ];
     // the steering wheel, tilted toward the driver; it turns with the front wheels
     steering = new THREE.Group();
-    steering.position.set(0.35, cy + 0.09, cz - 0.16); // (far enough from the driver's eye to stay clear of the camera's near plane)
+    // (far enough from the driver's eye to stay clear of the camera's near plane; in the roadster,
+    // where it shows from outside, where the driver can reach it)
+    if (S.driver) steering.position.fromArray(S.driver.wheel);
+    else steering.position.set(0.35, cy + 0.09, cz - 0.16);
     steering.rotation.x = -0.35;
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 6, 18), dark);
     const spokes = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.02), dark);
@@ -286,7 +374,21 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     steering.add(steeringSpin);
     tilt.add(steering);
     geos.push(rim.geometry, spokes.geometry, hub.geometry);
-    cockpit.push(rim, spokes, hub);
+    for (const m of [rim, spokes, hub]) m.castShadow = true;
+    if (S.driver) {
+      // the driver, and the column the wheel's on
+      const [wx, wy, wz] = S.driver.wheel;
+      add(new THREE.BoxGeometry(0.05, 0.05, 1).rotateX(0.5).translate(wx, wy - 0.12, wz + 0.22), dark, false);
+      rider = new Rider(riderMats(), { make: (g, m) => add(g, m, true), tint: true, size: S.driver.size });
+      tilt.add(rider.group);
+      const D = S.driver;
+      pose = {
+        hip: D.hip, neck: D.neck, hands: [[], []],
+        knees: [1, -1].map((sx) => [D.knees[0] + sx * 0.09, D.knees[1], D.knees[2]]),
+        feet: [1, -1].map((sx) => [D.feet[0] + sx * 0.1, D.feet[1], D.feet[2]]),
+      };
+      handsOnWheel(0);
+    } else cockpit.push(rim, spokes, hub);
     for (const m of cockpit) m.visible = false;
 
     // front bumper hangs from its left end, so it can droop at the right when it's damaged
@@ -395,6 +497,8 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     // where the driver's eyes are, in the car's own frame (z forward, y up, +x the left side):
     // on the left, a little back from the foot of the windscreen and high enough to see the bonnet
     eye() {
+      if (style.bike) return [0, 1.7, 0.12];
+      if (style.driver) return [style.driver.neck[0], style.driver.neck[1] + 0.24, style.driver.neck[2] + 0.2];
       const [cz, cy] = style.body[4];
       return [0.35, cy + 0.32, cz - 0.5];
     },
@@ -402,6 +506,7 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     // rest would all be in the way, or seen from inside out
     setInside(on) {
       inside = on;
+      if (rider) rider.group.visible = !on;
       tilt.traverse((m) => {
         if (!m.isMesh) return;
         m.visible = cockpit.includes(m) ? on : !on || m.material === paint || m.material.blending === THREE.AdditiveBlending;
@@ -440,8 +545,20 @@ export function buildCar(styleName = DEFAULT_STYLE) {
         w.pivot.rotation.y = w.front ? -steerAngle : 0;
       }
       steeringSpin.rotation.z = steerAngle * 2.4; // (the steering wheel turns a lot more than the road wheels)
+      if (style.driver) handsOnWheel(steeringSpin.rotation.z);
       // lean out of turns, squat under boost, and droop the suspension in the air
-      const rollTarget = s.airborne || s.crashed ? 0 : s.steer * 0.06 * Math.min(1, s.speed / 20);
+      let rollTarget = s.airborne || s.crashed ? 0 : s.steer * 0.06 * Math.min(1, s.speed / 20);
+      if (style.bike) {
+        // a bike leans into the turn, more the faster it's going; the rider tucks in on boost and
+        // puts a foot down when it stops
+        fork.rotation.y = -steerAngle * 0.8;
+        const slow = Math.abs(s.speed) < 1.2 && !s.airborne && !s.crashed;
+        footDown += ((slow ? 1 : 0) - footDown) * Math.min(1, dt * 6);
+        tuck += ((s.boosting ? 1 : 0) - tuck) * k;
+        lean += ((s.airborne || s.crashed ? 0 : s.steer * Math.min(0.55, Math.abs(s.speed) / 30)) - lean) * k;
+        rollTarget = lean - footDown * 0.09; // (a little over onto the foot that's down, the left)
+        rider.pose(bikePose(fork.rotation.y, tuck, footDown, pose));
+      }
       roll += (rollTarget - roll) * k;
       squat += ((s.boosting ? 0.04 : 0) - squat) * k;
       const shudder = jolt * jolt * Math.sin(jolt * 40) * 0.06;
@@ -461,9 +578,11 @@ export function buildCar(styleName = DEFAULT_STYLE) {
       }
       if (s.crashed) {
         if (crashYawV === 0 && crashRollV === 0) {
-          // first frame of the wreck: set it spinning, and rolling if it was fast
+          // first frame of the wreck: set it spinning, and rolling if it was fast (a bike always
+          // goes over)
           crashYawV = (Math.random() < 0.5 ? -1 : 1) * (2 + Math.min(6, s.speed * 0.15));
           crashRollV = s.speed > 25 ? (Math.random() < 0.5 ? -1 : 1) * Math.min(10, s.speed * 0.2) : 0.001;
+          if (style.bike && Math.abs(crashRollV) < 3) crashRollV = (Math.random() < 0.5 ? -1 : 1) * 3;
         }
         crashYaw += crashYawV * dt;
         crashYawV *= Math.exp(-dt * 1.6);
@@ -471,7 +590,10 @@ export function buildCar(styleName = DEFAULT_STYLE) {
         crashRollV *= Math.exp(-dt * 1.4);
         // settle back on its wheels (or its roof) once the roll dies down
         if (Math.abs(crashRollV) < 1.5) {
-          const rest = Math.round(crashRoll / Math.PI) * Math.PI;
+          // (on its side, for a bike)
+          const step = style.bike ? Math.PI / 2 : Math.PI;
+          let rest = Math.round(crashRoll / step) * step;
+          if (style.bike && Math.abs(rest) < 1) rest = Math.sign(crashRoll || 1) * step;
           crashRoll += (rest - crashRoll) * Math.min(1, dt * 4);
         }
         spin.rotation.set(0, crashYaw, crashRoll);

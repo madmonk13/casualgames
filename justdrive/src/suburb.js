@@ -560,7 +560,12 @@ export class Suburb {
     // the sports field and the track round it
     const fx0 = R.x0 + 44, fx1 = R.x1 - 12, fz0 = R.z0 + 14, fz1 = bz0 - 52;
     const TRACK = C(0xb5553f), PITCH = C(0x5fa646), LINE = C(0xf2f2ee);
-    G.flat(fx0 - 7, fz0 - 7, fx1 + 7, fz1 + 7, Y + WALK, TRACK);
+    // (the track's a ring round the pitch, not a sheet under it: a centimetre apart, the two
+    // flickered through each other)
+    G.flat(fx0 - 7, fz0 - 7, fx1 + 7, fz0, Y + WALK, TRACK);
+    G.flat(fx0 - 7, fz1, fx1 + 7, fz1 + 7, Y + WALK, TRACK);
+    G.flat(fx0 - 7, fz0, fx0, fz1, Y + WALK, TRACK);
+    G.flat(fx1, fz0, fx1 + 7, fz1, Y + WALK, TRACK);
     G.flat(fx0, fz0, fx1, fz1, Y + PAVE, PITCH);
     const ly = Y + PAVE + 0.02, mz = (fz0 + fz1) / 2, mx = (fx0 + fx1) / 2;
     P.flat(fx0 + 2, fz0 + 2, fx1 - 2, fz0 + 2.15, ly, LINE);
@@ -616,16 +621,42 @@ export class Suburb {
     for (const dx of [-7, -1]) B.box(px + dx - 0.12, Y, pz - 5.5, px + dx + 0.12, Y + 2.6, pz - 5.2, { color: BLUE });
     B.box(px - 7, Y + 2.5, pz - 5.5, px - 1, Y + 2.7, pz - 5.2, { color: BLUE });
     for (const sx of [-5.2, -2.8]) B.box(px + sx - 0.3, Y + 0.6, pz - 5.55, px + sx + 0.3, Y + 0.7, pz - 5.15, { color: GREY });
-    // the slide: a ladder tower and the chute down
-    B.box(px + 3, Y, pz - 1, px + 4.6, Y + 2.2, pz + 0.6, { color: RED });
-    B.face([px + 4.6, Y + 2.2, pz - 0.7], [px + 4.6, Y + 2.2, pz + 0.3], [px + 8.2, Y + 0.2, pz + 0.3], [px + 8.2, Y + 0.2, pz - 0.7], [0.5, 1, 0], YEL);
+    // the slide: a ladder tower and the chute down. Ride a bike up the chute and over the top of the
+    // tower and you fly off the far side, into the sand (a car's too wide: it hits the chute's sides)
+    const SL = { x0: px + 4.6, x1: px + 8.6, z0: pz - 0.95, z1: pz + 0.55, top: Y + 2.2, foot: Y + WALK + 0.01 };
+    B.box(px + 3, Y, pz - 1, px + 4.6, SL.top, pz + 0.6, { color: RED });
+    B.face([SL.x0, SL.top + 0.01, SL.z0], [SL.x0, SL.top + 0.01, SL.z1], [SL.x1, SL.foot, SL.z1], [SL.x1, SL.foot, SL.z0], [0.5, 1, 0], YEL);
+    // (its rails, and the chute's sides down to the sand)
+    for (const z of [SL.z0, SL.z1]) {
+      B.face([SL.x0, Y, z], [SL.x1, Y, z], [SL.x1, SL.foot, z], [SL.x0, SL.top, z], [0, 0, z < pz ? -1 : 1], YEL);
+      B.box(SL.x0, SL.top, z - 0.03, SL.x0 + 1.2, SL.top + 0.08, z + 0.03, { color: GREY });
+    }
+    // the chute and the tower's top to drive on, and the tower and under the chute solid below them
+    this.city.addDeck({ cx: SL.x1, cz: pz, ux: -1, uz: 0, vx: 0, vz: 1, u0: 0, u1: SL.x1 - SL.x0, v0: SL.z0 - pz, v1: SL.z1 - pz, h0: SL.foot, h1: SL.top, thick: 1 });
+    this.city.addDeck({ cx: px + 3, cz: pz, ux: 1, uz: 0, vx: 0, vz: 1, u0: 0, u1: 1.6, v0: -1, v1: 0.6, h0: SL.top, h1: SL.top, thick: 1 });
+    // (the tower stops you from the side, but not a bike coming off the chute, whose middle is still
+    // a way down it when its front gets to the top)
+    const tower = this.city.addSolid(px + 3, pz - 1, px + 4.6, pz + 0.6, 'barrier', 2.6);
+    tower.y0 = Y - 1;
+    tower.y1 = SL.top - 1.2;
+    // the chute's sides, in steps standing to just under it, where it's too high to drive up onto
+    // from the side
+    for (let k = 0; k < 3; k++) {
+      const xa = SL.x0 + k, xb = xa + 1;
+      const lowAt = SL.top + ((SL.foot - SL.top) * (xb - SL.x0)) / (SL.x1 - SL.x0);
+      for (const z of [SL.z0, SL.z1]) {
+        const sol = this.city.addSolid(xa, z - 0.05, xb, z + 0.05, 'barrier', 2.6);
+        sol.y0 = Y - 1;
+        sol.y1 = lowAt - 0.08;
+      }
+    }
     // the climbing frame
     for (const [ox, oz] of [[0, 0], [2.2, 0], [0, 2.2], [2.2, 2.2]]) B.box(px - 6 + ox, Y, pz + 2 + oz, px - 5.8 + ox, Y + 2.4, pz + 2.2 + oz, { color: GRN });
     B.box(px - 6.1, Y + 2.3, pz + 1.9, px - 3.5, Y + 2.5, pz + 4.5, { color: GRN });
     const m = new THREE.Mesh(B.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
     m.castShadow = true;
     this.group.add(m);
-    for (const [x0, z0, x1, z1] of [[px - 7.2, pz - 5.6, px - 0.8, pz - 5.1], [px + 3, pz - 1, px + 4.6, pz + 0.6], [px - 6.1, pz + 1.9, px - 3.5, pz + 4.5]]) {
+    for (const [x0, z0, x1, z1] of [[px - 7.2, pz - 5.6, px - 0.8, pz - 5.1], [px - 6.1, pz + 1.9, px - 3.5, pz + 4.5]]) {
       this.city.addSolid(x0, z0, x1, z1, 'barrier', 2.6);
     }
     // trees: lots, but not in the pond, on the paths or in the playground

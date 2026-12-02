@@ -30,7 +30,7 @@ const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // +x, +z, -x, -z
 const TURN_SAMPLES = 40; // points along each curve through an intersection
 const TURN_PACE = 0.55; // share of cruising speed taken round a corner...
 const SLOW_IN = 0.45; // ...easing down to it over the approach (m/s less per metre closer)
-const TYPES = [['sedan', 30], ['hatch', 20], ['suv', 18], ['pickup', 8], ['van', 10], ['boxtruck', 7], ['bus', 7]];
+const TYPES = [['sedan', 30], ['hatch', 20], ['motorbike', 9], ['suv', 18], ['pickup', 8], ['van', 10], ['boxtruck', 7], ['bus', 7]];
 
 function pickType() {
   const total = TYPES.reduce((a, [, w]) => a + w, 0);

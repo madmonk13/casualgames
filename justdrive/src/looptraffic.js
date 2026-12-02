@@ -19,7 +19,7 @@ import { QUAY_Y, HARBOR_ROAD_Z } from './harbor.js';
 import { bump, settle } from './bump.js';
 
 const COUNT = 14;
-const TYPES = ['sedan', 'sedan', 'hatch', 'suv', 'suv', 'pickup', 'van', 'boxtruck', 'semi', 'semi', 'bus'];
+const TYPES = ['sedan', 'sedan', 'hatch', 'suv', 'motorbike', 'suv', 'pickup', 'van', 'boxtruck', 'semi', 'semi', 'bus'];
 const LANE = 3.5, MED = 1.0; // the highway's lanes start out from its painted median
 const LIMIT_HWY = 27, LIMIT_LOW = 14, LIMIT_TURN = 8; // m/s: on the highway, in the tunnel and harbor, round the corner
 const ACCEL = 3, DECEL = 7;

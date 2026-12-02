@@ -8,7 +8,7 @@ export const SENS_MIN = 0.3;
 export const SENS_MAX = 1.5;
 export const DEFAULT_COLORS = { body: '#e84a3a', stripe: '#f7f7f2', rims: '#c0c6cc' };
 export const DEFAULT_STYLE = 'coupe';
-export const STYLE_IDS = ['coupe', 'muscle', 'hatch', 'pickup', 'supercar', 'roadster'];
+export const STYLE_IDS = ['coupe', 'muscle', 'hatch', 'pickup', 'supercar', 'roadster', 'bike'];
 const HEX = /^#[0-9a-f]{6}$/i;
 
 export function defaultSave() {

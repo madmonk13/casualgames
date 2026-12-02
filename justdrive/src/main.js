@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { City, streetAt, LANE_W, HALF, ROAD_W, SUBURB_STREETS, LIMIT, EDGE_DEPTH, TUNNEL_STREET, TUNNEL_X, TUNNEL_HW, HIGHWAY_FROM, HIGHWAY_STREET, HIGHWAY_HW } from './city.js';
-import { buildCar } from './car.js';
+import { buildCar, STYLES } from './car.js';
 import { setNight } from './nightlights.js';
 import { Car, CAR_HW, CAR_HL, MAX_HEALTH, boxOverlap } from './driving.js';
 import { Traffic } from './traffic.js';
@@ -149,7 +149,7 @@ const harborRoad = new HarborRoad(scene, city); // the fork from the harbor out 
 // physics, the police, the minimap and the stunts
 const loopTraffic = new LoopTraffic(scene, loopRoute(harbor, highway), traffic.honks);
 // and the suburb's own, round Maple Loop
-const suburbTraffic = new LoopTraffic(scene, suburb.trafficRoute, traffic.honks, { count: 8, types: ['sedan', 'hatch', 'suv', 'pickup', 'van', 'sedan', 'suv', 'hatch'], lanes: 1, closed: true });
+const suburbTraffic = new LoopTraffic(scene, suburb.trafficRoute, traffic.honks, { count: 8, types: ['sedan', 'hatch', 'suv', 'pickup', 'van', 'motorbike', 'suv', 'hatch'], lanes: 1, closed: true });
 // and a few cars between the two along Harbor Road
 const harborRoadTraffic = new LoopTraffic(scene, harborRoad.trafficRoute((x, z) => suburb.ground(x, z)), traffic.honks, { count: 6, types: ['sedan', 'pickup', 'suv', 'van', 'hatch', 'boxtruck'], lanes: 1 });
 // the railway across it all, its level crossings, and the trains (which the physics treats as
@@ -167,7 +167,7 @@ function updateBlobs() {
   carBlobs.begin();
   for (const v of allTraffic.vehicles) if (v.path && v.group.visible) carBlobs.under(v.group, v.spec.W * 1.25, v.spec.L * 1.12);
   for (const c of police.cops) if (c.active) carBlobs.under(c.model.group, 2.2, 5.0);
-  if (car.group.visible) carBlobs.under(car.group, CAR_HW * 2.6, CAR_HL * 2.3);
+  if (car.group.visible) carBlobs.under(car.group, body.box.hw * 2.6, body.box.hl * 2.3);
   carBlobs.end();
 }
 function gatherTraffic() {
@@ -214,6 +214,7 @@ const sfx = new Sfx();
 // ---------- game state ----------
 let save = loadSave();
 const body = new Car();
+body.setBike(!!STYLES[save.style]?.bike);
 const car = buildCar(save.style);
 car.setColors(save.colors);
 scene.add(car.group);
@@ -243,6 +244,9 @@ const ui = new UI({
   pause: (on) => setPaused(on),
   style: (id) => {
     car.setStyle(id);
+    body.setBike(!!STYLES[id]?.bike); // (a motorcycle handles like one)
+    player.hw = body.box.hw;
+    player.hl = body.box.hl;
     writeSave(save);
   },
   colors: (colors) => {
@@ -907,7 +911,7 @@ function handleNearMisses() {
     if (d < 10) {
       const c = Math.cos(v.yaw), s = Math.sin(v.yaw);
       // the gap between your car and its box, roughly
-      const gap = Math.max(Math.abs(dx * c - dz * s) - v.spec.W / 2, Math.abs(dx * s + dz * c) - v.spec.L / 2) - CAR_HW;
+      const gap = Math.max(Math.abs(dx * c - dz * s) - v.spec.W / 2, Math.abs(dx * s + dz * c) - v.spec.L / 2) - body.box.hw;
       const rel = Math.hypot(body.vel.x - v.vx, body.vel.z - v.vz);
       if (rel > NEAR_SPEED) v.nearGap = Math.min(v.nearGap ?? Infinity, gap);
     } else if (d > 14 && v.nearGap !== undefined) {
@@ -1133,7 +1137,7 @@ function frameGap(idle) {
   return k * refresh - refresh * 0.5;
 }
 
-const player = { x: 0, z: 0, hw: CAR_HW, hl: CAR_HL, rot: 0, vx: 0, vz: 0 };
+const player = { x: 0, z: 0, hw: body.box.hw, hl: body.box.hl, rot: 0, vx: 0, vz: 0 };
 let trafficAway = false; // the traffic's hidden while you're down at the harbor
 const speedLines = document.getElementById('speed-lines');
 let speedLinesShown = 0;

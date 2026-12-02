@@ -7,8 +7,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { glowGeometry, glowMesh, addLamp } from './nightlights.js';
 import { carAtlas, TILE, tileUV, shadeByHeight } from './look.js';
+import { Rider, bikeParts, bikePose, BIKE } from './rider.js';
 
 const SPECS = {
+  motorbike: { L: BIKE.L, W: BIKE.W, H: 1.8, wheelR: BIKE.wheelR, axles: [BIKE.front, BIKE.rear], bike: true },
   sedan: { L: 4.5, W: 1.8, H: 1.48, wheelR: 0.33, axles: [1.4, -1.4], lower: [0.3, 0.92], cabin: { z0: -1.3, z1: 0.8, y1: 1.42, inset: 0.12 } },
   hatch: { L: 3.9, W: 1.75, H: 1.5, wheelR: 0.31, axles: [1.2, -1.2], lower: [0.3, 0.92], cabin: { z0: -1.85, z1: 0.5, y1: 1.44, inset: 0.1 } },
   suv: { L: 4.8, W: 1.95, H: 1.82, wheelR: 0.4, axles: [1.5, -1.5], lower: [0.4, 1.12], cabin: { z0: -2.3, z1: 0.9, y1: 1.75, inset: 0.1 } },
@@ -20,6 +22,7 @@ const SPECS = {
 };
 export const VEHICLE_TYPES = Object.keys(SPECS);
 export const VEHICLE_NAMES = {
+  motorbike: 'a motorbike',
   sedan: 'a sedan', hatch: 'a hatchback', suv: 'an SUV', pickup: 'a pickup', van: 'a van',
   boxtruck: 'a box truck', bus: 'a bus', semi: 'a semi truck',
 };
@@ -138,6 +141,7 @@ function arch(r, x, z) {
 // tail, head, chrome, and the blinkers.
 function partsFor(type, variant = 0) {
   const s = SPECS[type];
+  if (s.bike) return bikeTraffic(s);
   const P = { paint: [], glass: [], dark: [], cargo: [], tail: [], head: [], chrome: [], blinkL: [], blinkR: [] };
   const { L, W } = s;
   let tailY = 0.8, headY = 0.75, frontZ = L / 2, rearZ = -L / 2, mirror = null, nose = null;
@@ -246,6 +250,26 @@ function partsFor(type, variant = 0) {
       P.dark.push(arch(s.wheelR, sx * (W / 2 + 0.005), z));
     }
   }
+  return finish(P, glow, s);
+}
+
+// a motorbike and its rider (rider.js), all in one piece: the rider's helmet takes the paint
+function bikeTraffic(s) {
+  const B = bikeParts(), r = BIKE.wheelR;
+  const P = { paint: [], glass: [], dark: [], chrome: [], tail: [], head: [] };
+  for (const part of [B.body, B.fork]) for (const [k, list] of Object.entries(part)) P[k].push(...list);
+  P.head.push(tileUV(B.lamp, TILE.lens));
+  P.glass.push(B.screen);
+  for (const z of [BIKE.front, BIKE.rear]) for (const [k, list] of Object.entries(B.wheel)) P[k].push(...list.map((g) => g.clone().translate(0, r, z)));
+  const rider = new Rider({}, { size: 0.9 });
+  rider.pose(bikePose());
+  const KEY = { helmet: 'paint', jacket: 'dark', trousers: 'dark', dark: 'dark', glass: 'glass', scarf: 'chrome' };
+  for (const [k, list] of Object.entries(rider.bake())) P[KEY[k]].push(...list);
+  const glow = glowGeometry({ tails: [[0, BIKE.tail[0], BIKE.tail[1]]], size: 0.55 });
+  return finish(P, glow, s);
+}
+
+function finish(P, glow, s) {
   // every other part takes its key's plain tile
   const plain = { dark: TILE.dark, chrome: TILE.chrome, head: TILE.white, tail: TILE.white };
   const out = { glow };

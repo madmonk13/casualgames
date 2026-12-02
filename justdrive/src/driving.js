@@ -32,6 +32,10 @@ const AIR_STEER = 0.25; // a little steering in the air
 const LAND_FREE = 4; // landing harder than this (m/s into the ground) rattles the food
 export const CAR_HW = 0.92; // half width and half length of the car's footprint
 export const CAR_HL = 2.15;
+// How a car handles, and the motorcycle: half its width, a shorter wheelbase, so it turns tighter
+// and slips through gaps; quicker off the line, a little less grip
+const CAR = { hw: CAR_HW, hl: CAR_HL, accel: ACCEL, top: TOP, wheelbase: WHEELBASE, steer: STEER_MAX, grip: GRIP, slideGrip: SLIDE_GRIP };
+export const BIKE_HANDLING = { hw: 0.42, hl: 1.08, accel: 10.5, top: 30, wheelbase: 1.45, steer: 0.5, grip: 9, slideGrip: 2.6 };
 const HIT_FREE = 2.5; // closing slower than this is a nudge, not a hit
 const CAR_TALL = 1.5; // for walls that only stand at some heights (a garage's)
 const KNOCK_SPEED = 7; // hit a lamp post or traffic light faster than this (m/s) and it goes over...
@@ -46,7 +50,7 @@ const LAND_HURT = 10; // landing harder than this (m/s into the ground) dents th
 const LAND_DAMAGE = 2.5; // ...this much per m/s over
 const CONK_DECEL = 7; // engine dead, rolling to a stop
 // how heavy traffic is to shove, by type
-const VEHICLE_MASS = { sedan: 1, hatch: 0.9, suv: 1.15, pickup: 1.2, van: 1.3, boxtruck: 2.2, bus: 3, semi: 4, train: 40 };
+const VEHICLE_MASS = { motorbike: 0.35, sedan: 1, hatch: 0.9, suv: 1.15, pickup: 1.2, van: 1.3, boxtruck: 2.2, bus: 3, semi: 4, train: 40 };
 const TRAIN_HARD = 8; // (and a train hits that much harder: a moving one totals you)
 
 const mtv = { nx: 0, nz: 0, depth: 0 };
@@ -83,6 +87,7 @@ export class Car {
   constructor() {
     this.pos = new THREE.Vector3();
     this.vel = new THREE.Vector3();
+    this.handling = CAR;
     this.reset(0, 0, 0);
   }
 
@@ -137,8 +142,17 @@ export class Car {
     return this.airTime > 0.12;
   }
 
+  // a car, or a motorcycle (bike: true)
+  setBike(bike) {
+    this.handling = bike ? BIKE_HANDLING : CAR;
+    if (this._box) {
+      this._box.hw = this.handling.hw;
+      this._box.hl = this.handling.hl;
+    }
+  }
+
   get box() {
-    const b = this._box || (this._box = { x: 0, z: 0, hw: CAR_HW, hl: CAR_HL, rot: 0 });
+    const b = this._box || (this._box = { x: 0, z: 0, hw: this.handling.hw, hl: this.handling.hl, rot: 0 });
     b.x = this.pos.x;
     b.z = this.pos.z;
     b.rot = this.facing;
@@ -166,7 +180,7 @@ export class Car {
       vf = Math.abs(vf) <= d ? 0 : vf - Math.sign(vf) * d;
       this.braking = true;
     } else if (thr > 0.05) {
-      vf += ACCEL * thr * Math.max(0, 1 - vf / (TOP * this.topScale)) * dt;
+      vf += this.handling.accel * thr * Math.max(0, 1 - vf / (this.handling.top * this.topScale)) * dt;
     } else if (thr < -0.05) {
       vf = Math.max(-REV_TOP, vf - REVERSE * -thr * dt);
     } else {
@@ -177,9 +191,9 @@ export class Car {
     this.reversing = vf < -0.3;
 
     // steering: the wheel angle shrinks with speed, the turn rate grows with it (bicycle model)
-    const angle = ctl.steer * STEER_MAX / (1 + Math.abs(vf) / STEER_FALLOFF);
+    const angle = ctl.steer * this.handling.steer / (1 + Math.abs(vf) / STEER_FALLOFF);
     this.wheel += (angle - this.wheel) * Math.min(1, dt * 12);
-    this.facing -= (vf / WHEELBASE) * Math.tan(this.wheel) * dt * (this.contact ? 1 : AIR_STEER);
+    this.facing -= (vf / this.handling.wheelbase) * Math.tan(this.wheel) * dt * (this.contact ? 1 : AIR_STEER);
     fx = Math.sin(this.facing);
     fz = Math.cos(this.facing);
     rx = -fz;
@@ -188,7 +202,7 @@ export class Car {
     // grip: a hard brake into a turn at speed breaks the back loose
     const sliding = this.braking && Math.abs(ctl.steer) > 0.4 && Math.abs(vf) > 9;
     this.sliding = sliding; // (the game scores these as drifts)
-    if (this.contact) vl *= Math.exp(-(sliding ? SLIDE_GRIP : GRIP) * dt);
+    if (this.contact) vl *= Math.exp(-(sliding ? this.handling.slideGrip : this.handling.grip) * dt);
     // gravity along the slope: downhill speeds you up, uphill slows you down
     if (this.contact) {
       const n = this.normal;
@@ -248,7 +262,7 @@ export class Car {
     const p = this.pos, v = this.vel;
     // the edge of town (except where the road carries on out of it: the tunnel, the harbor)
     for (const axis of city.areaAt(p.x, p.z) ? [] : ['x', 'z']) {
-      const lim = LIMIT - CAR_HW;
+      const lim = LIMIT - this.handling.hw;
       if (Math.abs(p[axis]) > lim) {
         const into = v[axis] * Math.sign(p[axis]);
         p[axis] = Math.sign(p[axis]) * lim;
@@ -282,7 +296,7 @@ export class Car {
       car.x = p.x;
       car.z = p.z;
       if (impact > HIT_FREE) {
-        this.hits.push({ kind: s.kind, speed: impact, x: p.x - mtv.nx * CAR_HW, z: p.z - mtv.nz * CAR_HW });
+        this.hits.push({ kind: s.kind, speed: impact, x: p.x - mtv.nx * this.handling.hw, z: p.z - mtv.nz * this.handling.hw });
         this.damage(Car.hitDamage(impact, HARDNESS[s.kind] ?? 1), s.kind);
       }
     }
