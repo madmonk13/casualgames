@@ -649,3 +649,37 @@ h2 { margin: 0; font-size: 26px; }
   .swatch { width: 28px; height: 28px; }
   .pref-label { margin-bottom: 4px; }
 }
+
+/* the loading screen */
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: linear-gradient(#8fc6f2, #d4ecff);
+  transition: opacity 0.5s ease;
+}
+#loading.done { opacity: 0; pointer-events: none; }
+#loading h1 { font-size: 54px; }
+.load-bar {
+  width: min(280px, 70vw);
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(29, 34, 48, 0.15);
+  overflow: hidden;
+}
+#load-fill {
+  width: 3%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.35s ease;
+}
+#load-text { font-size: 16px; font-weight: 600; color: var(--ink-soft); }
+
+/* carrying on an interrupted run: dark, so it doesn't read as one of the coloured modes */
+#btn-continue { background: var(--ink); color: #fff; border-color: var(--ink); }

@@ -163,6 +163,12 @@ export class UI {
         this.refreshPrefs();
       };
     }
+    for (const b of document.querySelectorAll('#gfx-chips .side-chip')) {
+      b.onclick = () => {
+        if (b.dataset.gfx === this.save.graphics) return;
+        this.h.graphics(b.dataset.gfx);
+      };
+    }
     $('btn-prefs-done').onclick = () => this.showMenu(this.save);
     $('btn-prefs-reset').onclick = () => {
       this.save.style = DEFAULT_STYLE;
@@ -214,6 +220,7 @@ export class UI {
   refreshPrefs() {
     this.showSensitivity();
     for (const b of document.querySelectorAll('#view-chips .side-chip')) b.classList.toggle('selected', b.dataset.view === this.save.view);
+    for (const b of document.querySelectorAll('#gfx-chips .side-chip')) b.classList.toggle('selected', b.dataset.gfx === this.save.graphics);
     const intros = Object.values(this.save.intros).filter(Boolean).length;
     $('btn-intros').textContent = intros === Object.keys(this.save.intros).length ? 'On' : intros === 0 ? 'Off' : 'On for some modes';
     $('btn-intros').classList.toggle('selected', intros > 0);
@@ -236,8 +243,21 @@ export class UI {
     $('best-getaway').textContent = save.bestScore > 0 ? `Best ${fmt(save.bestScore)} · longest ${clock(save.longest)}` : 'Shake off the police';
     $('best-joyride').textContent = save.bestStunts > 0 ? `Best stunts ${fmt(save.bestStunts)} · air ${save.bestAir.toFixed(1)}s` : 'Jumps, drifts and near misses';
     $('best-relay').textContent = save.bestRelay > 0 ? `Best ${save.bestRelay} checkpoint${save.bestRelay === 1 ? '' : 's'} · longest ${clock(save.longestRelay)}` : 'Checkpoint after checkpoint';
+    $('btn-continue').classList.add('hidden');
     this.show('menu');
     this.setMode('menu');
+  }
+
+  // offer to carry on an interrupted run (label: what it was), or not (null)
+  offerResume(label) {
+    const b = $('btn-continue');
+    b.classList.toggle('hidden', !label);
+    if (!label) return;
+    b.textContent = label;
+    b.onclick = () => {
+      b.classList.add('hidden');
+      this.h.resume();
+    };
   }
 
   // which in-world UI is visible for a game state, and for which mode

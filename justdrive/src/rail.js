@@ -23,7 +23,7 @@
 
 import * as THREE from 'three';
 import { worldDetail } from './look.js';
-import { ChunkedBuilder, BLOCKS, LIMIT, EDGE_DEPTH, ROAD_W, CURB, streetAt, heightAt, RAIL_Z, RAIL_HW, RAIL_STATION, RAIL_ST_HW, railHW, TUNNEL_X, TUNNEL_HW } from './city.js';
+import { ChunkedBuilder, BLOCKS, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BANK_RUN, streetAt, heightAt, RAIL_Z, RAIL_HW, RAIL_STATION, RAIL_ST_HW, railHW, TUNNEL_X, TUNNEL_HW } from './city.js';
 import { addLamp } from './nightlights.js';
 import { signMesh, HX, QUAY_Y, HARBOR_RAIL_Z } from './harbor.js';
 
@@ -425,11 +425,22 @@ export class Rail {
     }
     // the bank over the tunnel between the edge of town and Maple Grove's east mouth (the
     // countryside leaves a gap in it for the line)
-    for (let x = -A; x > MG_E + HEAD_D + 1e-6; x -= 3) {
-      const xb = Math.max(MG_E + HEAD_D, x - 3);
-      const h = (xx, zz) => this.cs.bankAt(xx, zz) ?? PLAIN;
-      const z0 = RAIL_Z - RAIL_HW, z1 = RAIL_Z + RAIL_HW;
-      B.face([x, h(x, z0), z0], [xb, h(xb, z0), z0], [xb, h(xb, z1), z1], [x, h(x, z1), z1], UP, GRASS);
+    {
+      // (the bank's own surface runs straight between points a fifth of the way down it, so this
+      // does too, from the same points, a few centimetres under it, and a little wider than the gap:
+      // tucked under the bank's edges, so no crack shows the field below)
+      const RUN = BANK_RUN, xs = [];
+      for (let k = 0; k <= 5; k++) xs.push(-A - RUN * k * 0.2);
+      const bank = (xx, zz) => {
+        const k = Math.min(4, Math.floor((-A - xx) / (RUN * 0.2))), x0 = xs[k], x1 = xs[k + 1], t = (xx - x0) / (x1 - x0);
+        return lerp(this.cs.bankAt(x0, zz) ?? PLAIN, this.cs.bankAt(x1, zz) ?? PLAIN, t) - 0.03;
+      };
+      const xe = MG_E + HEAD_D, pts = [...xs.filter((x) => x > xe), xe];
+      const z0 = RAIL_Z - RAIL_HW - 0.6, z1 = RAIL_Z + RAIL_HW + 0.6;
+      for (let k = 0; k < pts.length - 1; k++) {
+        const x = pts[k], xb = pts[k + 1];
+        B.face([x, bank(x, z0), z0], [xb, bank(xb, z0), z0], [xb, bank(xb, z1), z1], [x, bank(x, z1), z1], UP, GRASS);
+      }
     }
     B.meshes(this.group, worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.45), { shadow: false, receive: true });
     // (one instanced mesh per 200 m of line, so the stretches out of view are culled)
@@ -481,7 +492,14 @@ export class Rail {
         box(inX(HEAD_D), yr + OPEN_H, zc - VOID_HW, deep, yr + OPEN_H + 0.3, zc + VOID_HW, DARKC, D);
         box(deep, bed - 0.5, zc - VOID_HW, inX(BORE + 0.3), yr + OPEN_H, zc + VOID_HW, DARKC, D);
         // (in town the gap in the edge buildings is closed off at the back, under the building over it)
-        if (q.name === 'town') box(inX(A - LIMIT - 0.4), bed - 6, zc - RAIL_HW, inX(A - LIMIT), yr + OPEN_H + 0.2, zc + RAIL_HW, C(0x9aa0a8));
+        if (q.name === 'town') {
+          // (each a few centimetres inside the faces of the buildings round the gap, so they never
+          // share a plane with one and flicker)
+          const IN = 0.05;
+          box(inX(A - LIMIT - 0.4), bed - 6, zc - RAIL_HW + IN, inX(A - LIMIT - IN), yr + OPEN_H + 0.2, zc + RAIL_HW - IN, C(0x9aa0a8));
+          // and along both sides, all the way back (the buildings either side aren't all that deep)
+          for (const sg of [-1, 1]) box(inX(HEAD_D), bed - 6, zc + sg * (RAIL_HW - IN), inX(A - LIMIT - IN), yr + OPEN_H + 0.2, zc + sg * (RAIL_HW - 0.35), C(0x9aa0a8));
+        }
         // a stop behind the doors, for anything that gets in while one's up
         this.city.addSolid(Math.min(inX(BLOCK_IN), inX(BLOCK_IN + 0.6)), zc - VOID_HW, Math.max(inX(BLOCK_IN), inX(BLOCK_IN + 0.6)), zc + VOID_HW, 'building', 40);
         // the doors, one per bore, and a signal over each; a beacon on top

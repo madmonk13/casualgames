@@ -168,6 +168,25 @@ export class Relay {
     const d = cp.via ? this.way(this.last, { x: cp.x, z: cp.z, s: cp.sFrom }, cp.gateFrom) : this.way(this.last, cp, cp.area);
     cp.limit = Math.round(TIME_BASE + d / speed);
     cp.left = cp.limit;
+    this.show(cp);
+  }
+
+  // ---------- for resuming a relay after a reload ----------
+  snapshot() {
+    return this.cp ? { n: this.n, area: this.area, came: this.came, last: this.last, queue: this.queue, cp: this.cp } : null;
+  }
+
+  restore(d, from) {
+    if (!d?.cp) {
+      this.reset(from);
+      return;
+    }
+    Object.assign(this, { n: d.n, area: d.area, came: d.came, last: d.last, queue: d.queue || [] });
+    this.show(d.cp);
+  }
+
+  // checkpoint cp is the one to make for: its marker and label
+  show(cp) {
     this.cp = cp;
     this.tick = Math.ceil(cp.left);
     const m = this.marker;

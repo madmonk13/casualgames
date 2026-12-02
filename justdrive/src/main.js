@@ -27,7 +27,7 @@ import { Stunts } from './stunts.js';
 import { Blobs } from './shadows.js';
 import { Input } from './input.js';
 import { UI, money } from './ui.js';
-import { loadSave, writeSave, clearSave, defaultSave } from './save.js';
+import { loadSave, writeSave, clearSave, defaultSave, loadGraphics, loadRun, writeRun, clearRun } from './save.js';
 import { Clouds, Smoke } from './scenery.js';
 import { Environment } from './environment.js';
 import { Sfx } from './audio.js';
@@ -65,20 +65,53 @@ const NEAR_GAP = 1.0; // squeezing past traffic with less room than this (m) is 
 const NEAR_SPEED = 8; // (at least this much faster than it)
 
 // ---------- renderer & scene ----------
+// The loading screen (in index.html, so it's up before any of this loads): the world's built in
+// stages, each pausing a moment so the bar can move, and it fades once the first frame's drawn
+const loadFill = document.getElementById('load-fill'), loadText = document.getElementById('load-text');
+function loadStep(text, k) {
+  if (loadText) loadText.textContent = text;
+  if (loadFill) loadFill.style.width = `${Math.round(k * 100)}%`;
+  // (an animation frame, so it's drawn; or a moment, in a tab that isn't showing)
+  return new Promise((r) => {
+    requestAnimationFrame(() => setTimeout(r, 0));
+    setTimeout(r, 60);
+  });
+}
+let loadingShown = true;
+function loadDone() {
+  if (!loadingShown) return;
+  loadingShown = false;
+  if (loadFill) loadFill.style.width = '100%';
+  const el = document.getElementById('loading');
+  if (!el) return;
+  el.classList.add('done');
+  setTimeout(() => el.remove(), 600);
+}
+await loadStep('Starting the engine', 0.05);
+
 const canvas = document.getElementById('game');
 // a logarithmic depth buffer keeps depth sharp from the bonnet to the skyline, so parts that
 // nearly touch (window bands, bumpers, tyres) never flicker through each other at a distance
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true });
-// 1.5 looks as sharp as 2-3x on a phone for well under half the pixels
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-renderer.shadowMap.enabled = true;
+// Graphics (Settings): high is everything below; low (picked, or on 'auto' after it was too slow
+// here last time) leaves out what costs older phones and tablets most: the logarithmic depth buffer
+// (writing depth from the shader stops the GPU skipping hidden pixels: every building behind
+// another gets drawn), antialiasing, the sun's shadows (the contact shadows stay), and some pixels
+const GFX = loadGraphics();
+const LOW = GFX.low;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !LOW, logarithmicDepthBuffer: !LOW });
+// 1.5 looks as sharp as 2-3x on a phone for well under half the pixels; and if frames run slow it
+// eases down (see adaptResolution), as far as MIN_RATIO
+const MAX_RATIO = LOW ? 1 : 1.5, MIN_RATIO = LOW ? 0.6 : 0.75;
+let pixelRatio = Math.min(window.devicePixelRatio, MAX_RATIO);
+renderer.setPixelRatio(pixelRatio);
+renderer.shadowMap.enabled = !LOW;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 // filmic tone mapping: highlights roll off instead of clipping, and the colours sit together
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 1500); // a near plane this far keeps the depth buffer sharp
+const camera = new THREE.PerspectiveCamera(60, 1, 0.3, LOW ? 900 : 1500); // a near plane this far keeps the depth buffer sharp (without the log buffer, a nearer far plane helps too)
 
 const hemi = new THREE.HemisphereLight(0xe2f2ff, 0xb4c6da, 1.7);
 scene.add(hemi);
@@ -94,18 +127,22 @@ const clouds = new Clouds(scene);
 const env = new Environment(scene, { hemi, sun, clouds });
 const smoke = new Smoke(scene);
 const skids = new Skids(scene);
+await loadStep('Building the city', 0.15);
 const city = new City(scene, CITY_SEED);
 const signals = new Signals(scene, city);
 const works = new Construction(scene, city, START);
 // no delivery address inside the roadworks
 city.spots = city.spots.filter((s) => !works.inside(s.x, s.z));
-const traffic = new Traffic(scene, city, signals);
+const traffic = new Traffic(scene, city, signals, LOW ? 18 : 30);
 traffic.works = works;
 const deliveries = new Deliveries(scene, city);
 const police = new Police(scene, city);
+await loadStep('Down to the harbor', 0.45);
 const harbor = new Harbor(scene, city); // south of town, through the tunnel
 const highway = new Highway(scene, city); // and the long way round, over town and down the coast
+await loadStep('Out into the country', 0.6);
 const countryside = new Countryside(scene, highway); // the farmland, beach and sea round it all
+await loadStep('Laying out Maple Grove', 0.7);
 const suburb = new Suburb(scene, city, countryside); // Maple Grove, out west
 const harborRoad = new HarborRoad(scene, city); // the fork from the harbor out to it
 // traffic on the loop out of town (tunnel, harbor road, highway), and both lots together for the
@@ -117,9 +154,11 @@ const suburbTraffic = new LoopTraffic(scene, suburb.trafficRoute, traffic.honks,
 const harborRoadTraffic = new LoopTraffic(scene, harborRoad.trafficRoute((x, z) => suburb.ground(x, z)), traffic.honks, { count: 6, types: ['sedan', 'pickup', 'suv', 'van', 'hatch', 'boxtruck'], lanes: 1 });
 // the railway across it all, its level crossings, and the trains (which the physics treats as
 // very heavy traffic)
+await loadStep('Running the metro', 0.85);
 const rail = new Rail(scene, { city, suburb, countryside });
 for (const t of [traffic, loopTraffic, suburbTraffic, harborRoadTraffic, police]) t.rail = rail;
 // kickers, landing ramps and the harbor's stunt yard
+await loadStep('Calling in the traffic', 0.93);
 const stunts = new Stunts(scene, { city, harbor });
 const allTraffic = { vehicles: [], honks: traffic.honks, shove: (v, ...a) => (v.owner || traffic).shove(v, ...a) };
 // contact shadows under everything that moves: traffic, trains, the police and you
@@ -196,6 +235,10 @@ let airClock = 0;
 
 const ui = new UI({
   play: (mode) => startRun(mode),
+  resume: () => {
+    const d = loadRun();
+    if (d) startRun(d.mode, d);
+  },
   endRun: () => state === 'run' && endRun({ gaveUp: true }),
   pause: (on) => setPaused(on),
   style: (id) => {
@@ -212,6 +255,13 @@ const ui = new UI({
   },
   intros: () => writeSave(save),
   view: () => writeSave(save),
+  // a new graphics setting builds a new renderer: start again with it
+  graphics: (mode) => {
+    save.graphics = mode;
+    save.autoLow = false;
+    writeSave(save);
+    location.reload();
+  },
   reset: () => {
     const { style, colors, touchSensitivity, view } = save; // resetting scores keeps the car and your controls
     clearSave();
@@ -233,7 +283,9 @@ function parkAtStart() {
   steerSmooth = 0;
 }
 
-function startRun(mode) {
+// mode: which; resume: a saved run to carry on (see snapshotRun), or null for a new one
+function startRun(mode, resume = null) {
+  if (!resume) clearRun();
   parkAtStart();
   skids.clear();
   car.reset();
@@ -266,15 +318,72 @@ function startRun(mode) {
   comboAt = -99;
   ui.combo(0, 1);
   ui.resetHud();
-  // the mode's intro tips first (if they're still on), then the countdown
+  if (resume) applyResume(resume);
+  // the mode's intro tips first (if they're still on), then the countdown (straight to the
+  // countdown, carrying on a run)
   state = 'intro';
   ui.setMode('intro', mode);
   ui.updateHud(run, body, deliveries);
   updateCamera(0, true);
+  if (resume) {
+    state = 'ready';
+    ui.setMode('ready');
+    return;
+  }
   ui.maybeTour(mode, () => {
     state = 'ready';
     ui.setMode('ready');
   });
+}
+
+// ---------- carrying a run on after a reload ----------
+// What's saved: the run's numbers, where the car was (and its damage), the time of day and the
+// weather, and the delivery order or relay checkpoint in hand. It comes back at a standstill with
+// the countdown; the traffic, trains and police are placed afresh round it.
+function snapshotRun() {
+  if (state !== 'run' || !run || body.crashed) return;
+  writeRun({
+    t: Date.now(), mode: run.mode, run: { ...run, wreck: null },
+    car: { x: body.pos.x, y: body.pos.y, z: body.pos.z, facing: body.facing, health: body.health },
+    env: env.snapshot(),
+    deliveries: run.mode === 'delivery' ? deliveries.snapshot() : null,
+    relay: run.mode === 'relay' ? relay.snapshot() : null,
+  });
+}
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && snapshotRun());
+window.addEventListener('pagehide', snapshotRun);
+
+function applyResume(d) {
+  Object.assign(run, d.run, { mode: d.mode, wreck: null, ending: 0 });
+  const c = d.car;
+  body.reset(c.x, c.z, c.facing);
+  body.pos.y = city.surfaceAt(c.x, c.z, c.y + 0.5);
+  if (Number.isFinite(c.health)) body.health = c.health;
+  prevPos.copy(body.pos);
+  prevFacing = body.facing;
+  view.pos.copy(body.pos);
+  view.facing = body.facing;
+  traffic.reset(body.pos.x, body.pos.z);
+  loopTraffic.reset(body.pos);
+  suburbTraffic.reset(body.pos);
+  harborRoadTraffic.reset(body.pos);
+  gatherTraffic();
+  env.restore(d.env);
+  if (d.mode === 'delivery') deliveries.restore(d.deliveries, body.pos);
+  if (d.mode === 'relay') relay.restore(d.relay, body.pos);
+}
+
+// what the menu's Continue button says
+function resumeLabel(d) {
+  const r = d.run;
+  const detail = {
+    delivery: `${money(r.cash || 0)} · ${Math.max(0, Math.ceil(r.time || 0))}s left`,
+    getaway: `${Math.round(r.score || 0)} points`,
+    relay: `checkpoint #${(r.checkpoints || 0) + 1}`,
+    joyride: `${r.stunts || 0} stunt points`,
+  }[d.mode];
+  const name = { delivery: 'shift', getaway: 'getaway', relay: 'relay', joyride: 'joyride' }[d.mode];
+  return `▶  Continue your ${name}${detail ? ` · ${detail}` : ''}`;
 }
 
 function go() {
@@ -286,6 +395,7 @@ function go() {
 
 // how: { gaveUp, totaled }
 function endRun(how = {}) {
+  clearRun();
   deliveries.hide();
   relay.hide();
   input.release();
@@ -405,6 +515,11 @@ function stepCar(dt, ctl) {
 function updateRun(dt) {
   steerSmooth += (input.steer() - steerSmooth) * Math.min(1, dt * 12);
   stepCar(dt, { throttle: input.throttle(), steer: steerSmooth, brake: input.brake() });
+  snapClock += dt;
+  if (snapClock >= 3) {
+    snapClock = 0;
+    snapshotRun();
+  }
   handleHits();
   handleWater();
   handleAir(dt);
@@ -711,7 +826,7 @@ function handleAir(dt) {
 }
 
 // ---------- Joyride stunts ----------
-let combo = 0, comboAt = -99, lastGround = null;
+let combo = 0, comboAt = -99, lastGround = null, snapClock = 0;
 const comboMult = () => Math.min(COMBO_MAX, 1 + COMBO_STEP * (combo - 1));
 function stunt(what, points) {
   scoreStunts([[what, points]]);
@@ -979,6 +1094,36 @@ function noteRefresh(now) {
   refresh = rafGaps[22];
   rafGaps.length = 0;
 }
+// Resolution that follows the frame rate: while you're driving, if frames take much longer than
+// they should the pixel ratio comes down a step (as far as MIN_RATIO), and goes back up when there's
+// room again. On 'auto', still too slow at the lowest step: the sun's shadows go, and it starts on
+// low next time.
+let mapClock = 0, frameAvg = 1 / 60, adaptClock = 0, slowChecks = 0;
+function adaptResolution(dt) {
+  frameAvg += (dt - frameAvg) * 0.05;
+  adaptClock += dt;
+  if (adaptClock < 2) return;
+  adaptClock = 0;
+  const target = frameGap(false) / 1000 + refresh / 2000;
+  let next = pixelRatio;
+  if (frameAvg > target * 1.3) next = Math.max(MIN_RATIO, pixelRatio * 0.85);
+  else if (frameAvg < target * 1.05) next = Math.min(MAX_RATIO, window.devicePixelRatio, pixelRatio * 1.1);
+  if (Math.abs(next - pixelRatio) > 0.01) {
+    pixelRatio = next;
+    renderer.setPixelRatio(pixelRatio);
+    resize();
+  }
+  if (GFX.mode === 'auto' && !LOW && pixelRatio <= MIN_RATIO + 0.01 && frameAvg > target * 1.5) {
+    if (++slowChecks >= 2 && renderer.shadowMap.enabled) {
+      renderer.shadowMap.enabled = false;
+      scene.traverse((o) => o.material && [].concat(o.material).forEach((m) => (m.needsUpdate = true)));
+      save.autoLow = true;
+      writeSave(save);
+      ui.toast('Lighter graphics on (see Settings)');
+    }
+  } else slowChecks = 0;
+}
+
 function frameGap(idle) {
   const want = idle ? 1000 / 30 : 1000 / 60;
   const k = Math.max(1, Math.floor(want / refresh + 0.25)); // refreshes per drawn frame
@@ -1075,11 +1220,16 @@ function frame(now) {
   if (state === 'run' && body.health < MAX_HEALTH * 0.5) smoke.damaged(body, 1 - body.health / (MAX_HEALTH * 0.5), dt);
   updateCarVisual(dt);
   updateCamera(dt);
-  if (state === 'intro' || state === 'ready' || playing) {
+  // (the minimap's a lot of canvas drawing: a dozen or so times a second is plenty)
+  mapClock -= dt;
+  if ((state === 'intro' || state === 'ready' || playing) && mapClock <= 0) {
+    mapClock = LOW ? 1 / 10 : 1 / 15;
     ui.drawMap(body, allTraffic, run.mode === 'delivery' ? deliveries : null, run.mode === 'getaway' ? police : null);
   }
+  if (playing) adaptResolution(dt);
   updateBlobs();
   renderer.render(scene, camera);
+  loadDone();
 }
 
 ui.city = city; // the minimap draws the parks and alleys
@@ -1098,6 +1248,10 @@ gatherTraffic();
 deliveries.hide();
 updateCamera(0, true);
 ui.showMenu(save);
+{
+  const d = loadRun();
+  ui.offerResume(d ? resumeLabel(d) : null);
+}
 requestAnimationFrame(frame);
 
 // handy for debugging from the console

@@ -269,6 +269,17 @@ export class Environment {
     this.forced = null;
   }
 
+  // for resuming after a reload: the time of day and the weather
+  snapshot() {
+    return { clock: this.clock, snowing: this.snowing, weatherTimer: this.weatherTimer, snowTarget: this.snowTarget, snowLevel: this.snowLevel };
+  }
+
+  restore(d) {
+    if (!d) return;
+    for (const k of ['clock', 'weatherTimer', 'snowTarget', 'snowLevel']) if (Number.isFinite(d[k])) this[k] = d[k];
+    this.snowing = !!d.snowing;
+  }
+
   // 0..1 through the day, 0 = sunrise
   get phase() {
     return (this.clock / DAY_LENGTH) % 1;

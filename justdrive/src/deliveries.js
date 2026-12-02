@@ -124,6 +124,29 @@ export class Deliveries {
     this.arrow.visible = false;
   }
 
+  // ---------- for resuming a shift after a reload: the order in progress, if any ----------
+  snapshot() {
+    const o = this.order, at = (s) => ({ x: s.x, z: s.z });
+    return o ? { from: at(o.from), to: at(o.to), pay: o.pay, limit: o.limit, left: o.left, condition: o.condition, late: o.late } : null;
+  }
+
+  // (carrying on from car: with that order back on, or fresh offers)
+  restore(d, car) {
+    const find = (list, p) => list.find((s) => Math.abs(s.x - p.x) < 0.5 && Math.abs(s.z - p.z) < 0.5);
+    const from = d && find(this.restaurants, d.from), to = d && find(this.homes, d.to);
+    if (!from || !to) {
+      this.reset(car);
+      return;
+    }
+    this.order = { from, to, pay: d.pay, limit: d.limit, left: d.left, condition: d.condition, late: d.late };
+    this.offers = [];
+    this.hold = 0;
+    for (const m of this.offerMarkers) m.group.visible = false;
+    this.dropMarker.group.visible = true;
+    placeMarker(this.dropMarker, to);
+    drawLabel(this.dropMarker.label, 'Drop-off', from.name, this.dropMarker.color);
+  }
+
   hide() {
     for (const m of this.offerMarkers) m.group.visible = false;
     this.dropMarker.group.visible = false;

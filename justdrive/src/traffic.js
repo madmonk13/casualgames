@@ -133,7 +133,8 @@ function choices(lane) {
 const tmp = { x: 0, z: 0, fx: 0, fz: 1 };
 
 export class Traffic {
-  constructor(scene, city, signals = null) {
+  constructor(scene, city, signals = null, count = COUNT) {
+    this.count = count;
     this.scene = scene;
     this.city = city;
     this.signals = signals; // the traffic lights (signals.js), if there are any
@@ -149,7 +150,7 @@ export class Traffic {
     for (const v of this.vehicles) this.scene.remove(v.group);
     this.vehicles.length = 0;
     this.nodes.clear();
-    for (let n = 0; n < COUNT; n++) {
+    for (let n = 0; n < this.count; n++) {
       const type = pickType();
       const built = buildVehicle(type, randomPaint(Math.random, type), { variant: Math.random() });
       const v = {

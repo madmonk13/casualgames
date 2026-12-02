@@ -1158,9 +1158,12 @@ export class City {
       const h0 = up > 0 ? lo : L[k + 1], h1 = up > 0 ? L[k + 1] : lo;
       surface(-G_RU, G_RU, v0, v1, h0, h1);
       const P = (u, v, h) => { const [x, z] = W(u, v); return [x, h, z]; };
-      // (the ground floor's ramp is drawn a touch high where it meets the ground, so they don't flicker)
-      const vl = k ? 0 : 0.03;
-      B.face(P(-G_RU, v0, h0 + vl), P(G_RU, v0, h1 + vl), P(G_RU, v1, h1 + vl), P(-G_RU, v1, h0 + vl), [0, 1, 0], RAMP);
+      // (the ground floor's ramp is drawn a touch high where it meets the ground, so they don't
+      // flicker: from the ground's own height at each corner of its foot, the ground being sloped
+      // across it)
+      const foot = up > 0 ? -G_RU : G_RU;
+      const lift = (u, v, h) => (k === 0 && u === foot ? Math.max(h, gAt(u, v)) + 0.04 : h);
+      B.face(P(-G_RU, v0, lift(-G_RU, v0, h0)), P(G_RU, v0, lift(G_RU, v0, h1)), P(G_RU, v1, lift(G_RU, v1, h1)), P(-G_RU, v1, lift(-G_RU, v1, h0)), [0, 1, 0], RAMP);
       B.face(P(-G_RU, v0, h0 - G_SLAB), P(G_RU, v0, h1 - G_SLAB), P(G_RU, v1, h1 - G_SLAB), P(-G_RU, v1, h0 - G_SLAB), [0, -1, 0], CEIL);
       // lane arrows would be nice; a centre line will do
       const vm = (v0 + v1) / 2;

@@ -112,7 +112,9 @@ export class Highway {
     const UP = [0, 1, 0], DOWN = [0, -1, 0];
     // one strip from offset a to b (across), y given per section; facing hint per section
     const sweep = (bld, p, q, a, b, ya, yb, hint, color) => bld.face(at(p, a, ya(p)), at(q, a, ya(q)), at(q, b, yb(q)), at(p, b, yb(p)), hint, color);
-    const top = (p) => p.h;
+    // (drawn a hair over the deck's height: where it runs out onto the quay, at the quay's own height,
+    // the two would otherwise flicker through each other)
+    const top = (p) => p.h + 0.02;
     for (let k = 0; k < pts.length - 1; k++) {
       const p = pts[k], q = pts[k + 1];
       const out = (sg) => [p.rx * sg, 0, p.rz * sg];
@@ -234,7 +236,7 @@ export class Highway {
 
     // ---------- a sign over the deck, early on, so you know where it goes ----------
     const sp = pts.find((p) => p.x > streetAt(F + 1) + 24);
-    const sign = signMesh('⚓  HARBOR  ➜');
+    const sign = signMesh('⚓  HARBOR  ⬆');
     sign.scale.setScalar(1.3);
     sign.rotation.y = -Math.PI / 2; // facing west, at the traffic coming up the ramp
     sign.position.set(sp.x - 0.4, sp.h + 6.4, Z + W / 2);

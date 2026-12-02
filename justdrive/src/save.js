@@ -28,6 +28,8 @@ export function defaultSave() {
     colors: { ...DEFAULT_COLORS }, // preferences: body, stripe and rim colours
     touchSensitivity: DEFAULT_SENSITIVITY, // preference: how touch steering responds to a slide
     view: 'chase', // preference: the camera while driving, 'chase' (behind the car) or 'car' (the driver's seat)
+    graphics: 'auto', // preference: 'auto' (sharp, easing off if it's slow), 'high' or 'low' (for older phones and tablets)
+    autoLow: false, // on 'auto', it was too slow here last time: start light
   };
 }
 
@@ -46,12 +48,49 @@ export function loadSave() {
     save.colors = cleanColors(save.colors);
     if (!STYLE_IDS.includes(save.style)) save.style = DEFAULT_STYLE;
     if (save.view !== 'car') save.view = 'chase';
+    if (!['auto', 'high', 'low'].includes(save.graphics)) save.graphics = 'auto';
+    save.autoLow = save.autoLow === true;
     save.intros = { ...defaultSave().intros, ...(typeof save.intros === 'object' ? save.intros : {}) };
     const sens = Number(save.touchSensitivity);
     save.touchSensitivity = Number.isFinite(sens) ? Math.min(SENS_MAX, Math.max(SENS_MIN, sens)) : DEFAULT_SENSITIVITY;
     return save;
   } catch {
     return defaultSave();
+  }
+}
+
+// Just the graphics preference, read before anything's built (the renderer's set up from it)
+export function loadGraphics() {
+  const s = loadSave();
+  return { mode: s.graphics, low: s.graphics === 'low' || (s.graphics === 'auto' && s.autoLow) };
+}
+
+// The run in progress, kept apart from the scores and settings: saved every few seconds (and
+// whenever the page goes out of sight), so a run survives a reload or the tablet dropping the app
+// in the background. Older than a few hours, it's let go.
+const RUN_KEY = 'justdrive.run.v1';
+const RUN_MAX_AGE = 6 * 3600 * 1000;
+export function loadRun() {
+  try {
+    const d = JSON.parse(localStorage.getItem(RUN_KEY));
+    if (!d || !d.mode || !d.run || !d.car || Date.now() - d.t > RUN_MAX_AGE) return null;
+    return d;
+  } catch {
+    return null;
+  }
+}
+export function writeRun(d) {
+  try {
+    localStorage.setItem(RUN_KEY, JSON.stringify(d));
+  } catch {
+    // storage unavailable: no resuming
+  }
+}
+export function clearRun() {
+  try {
+    localStorage.removeItem(RUN_KEY);
+  } catch {
+    // ignore
   }
 }
 
