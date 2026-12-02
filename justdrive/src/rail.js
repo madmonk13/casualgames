@@ -46,8 +46,10 @@ const VOID_HW = TRACK + BORE_HW + 0.15; // the dark inside, either side of the m
 const PORTAL_HW = 7.5; // the headwall's half width
 const SLOT = 6.6; // the headwall above each bore, where the door goes when it's up
 const BLOCK_IN = DOOR_IN + 2.6; // a stop this far in, behind the door, for anything that sneaks in
-const DOOR_T = 1.6; // seconds for a door to go up or down
-const DOOR_LEAD = 4.5; // a door starts up this long before a train gets to it
+const DOOR_T = 1.3; // seconds for a door to go up or down
+const DOOR_LEAD = 2.2; // a door starts up this long before a train gets to it (it's high enough
+// for one a little over halfway up)
+const DOOR_AFTER = 2; // ...and starts down once the train's tail is this far past the mouth
 // Maple Grove: its mouths, the ramp down to the west one, and the rails' height across it
 const MG_E = -395, MG_W = -1030, MG_RAMP = -940;
 const SUB_Y = -0.35 + TOP;
@@ -762,7 +764,7 @@ export class Rail {
     for (const t of this.trains) {
       if (t.dir !== b.dir) continue;
       const a = this.ahead(t, p.sp);
-      if (LOOP - a < t.len + 4 || a < 8 || a / Math.max(t.speed, 3) < DOOR_LEAD) return true;
+      if (LOOP - a < t.len + DOOR_AFTER || a < 6 || a / Math.max(t.speed, 3) < DOOR_LEAD) return true;
     }
     return false;
   }
@@ -1152,8 +1154,10 @@ let doorCache = null;
 function doorGeo() {
   if (doorCache) return doorCache;
   const p = new Parts(), w = BORE_HW - 0.05, h = OPEN_H + BED + 0.1;
-  p.box(-w, 0, -0.18, w, h, 0.18, 0x6f767e);
-  for (let y = 0.9; y < h - 0.3; y += 0.75) p.box(-w, y, -0.24, w, y + 0.12, 0.24, 0x5a6068); // ribs
+  // (the slab and its ribs stop a little short of the striped bands' ends and edges, so no two faces
+  // share a plane and flicker, seen from below when it's up)
+  p.box(-w + 0.03, 0.03, -0.18, w - 0.03, h - 0.03, 0.18, 0x6f767e);
+  for (let y = 0.9; y < h - 0.3; y += 0.75) p.box(-w + 0.015, y, -0.24, w - 0.015, y + 0.12, 0.24, 0x5a6068); // ribs
   for (let x = -w; x < w - 1e-6; x += 0.5) p.box(x, 0, -0.25, Math.min(w, x + 0.5), 0.6, 0.25, Math.round((x + w) / 0.5) % 2 ? 0xf0c21e : 0x26282c);
   p.box(-w, h - 0.35, -0.25, w, h, 0.25, 0xf0c21e);
   doorCache = p.geometry();

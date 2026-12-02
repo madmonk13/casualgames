@@ -275,6 +275,8 @@ const ui = new UI({
 function parkAtStart() {
   body.reset(START.x, START.z, START.facing);
   body.pos.y = city.groundAt(START.x, START.z);
+  // (and tilted to the hill it's parked on: the physics, which would do it, isn't running yet)
+  city.groundNormal(START.x, START.z, body.normal);
   prevPos.copy(body.pos);
   prevFacing = body.facing;
   view.pos.copy(body.pos);
@@ -358,6 +360,7 @@ function applyResume(d) {
   const c = d.car;
   body.reset(c.x, c.z, c.facing);
   body.pos.y = city.surfaceAt(c.x, c.z, c.y + 0.5);
+  city.groundNormal(c.x, c.z, body.normal);
   if (Number.isFinite(c.health)) body.health = c.health;
   prevPos.copy(body.pos);
   prevFacing = body.facing;
