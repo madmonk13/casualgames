@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { buildVehicle, randomPaint } from './vehicles.js';
 import { HALF, ROAD_W, TUNNEL_X } from './city.js';
 import { QUAY_Y, HARBOR_ROAD_Z } from './harbor.js';
+import { bump, settle } from './bump.js';
 
 const COUNT = 14;
 const TYPES = ['sedan', 'sedan', 'hatch', 'suv', 'suv', 'pickup', 'van', 'boxtruck', 'semi', 'semi', 'bus'];
@@ -142,7 +143,7 @@ export class LoopTraffic {
       if (d < SPAWN_MIN || (!anywhere && d < GONE && this.inView(x, TMP.y, z))) continue;
       if (this.rail?.onLine(x, z) && this.rail.crossingNear(x)) continue; // (not right on a level crossing)
       if (this.vehicles.some((o) => o !== v && o.path && o.dir === dir && Math.abs(o.s - s) < 30 && Math.abs(o.lane - lane) < 1)) continue;
-      Object.assign(v, { s, dir, lane, path: true, ox: 0, oz: 0, stun: 0, cruise: 0.85 + Math.random() * 0.2 });
+      Object.assign(v, { s, dir, lane, path: true, ox: 0, oz: 0, kx: 0, kz: 0, touch: 0, stun: 0, cruise: 0.85 + Math.random() * 0.2 });
       v.speed = TMP.limit * v.cruise * 0.8;
       v.group.visible = true;
       this.pose(v);
@@ -206,9 +207,7 @@ export class LoopTraffic {
     }
     v.speed += Math.max(-DECEL * dt, Math.min(ACCEL * dt, want - v.speed));
     v.s += v.speed * v.dir * dt;
-    const ease = Math.exp(-dt * 1.2);
-    v.ox *= ease;
-    v.oz *= ease;
+    settle(v, dt);
     this.pose(v);
   }
 
@@ -218,7 +217,7 @@ export class LoopTraffic {
     v.x = TMP.x - tz * off + v.ox;
     v.z = TMP.z + tx * off + v.oz;
     v.y = TMP.y;
-    v.yaw = Math.atan2(tx, tz) + (v.stun > 0 ? Math.sin(v.stun * 18) * 0.03 * v.stun : 0);
+    v.yaw = Math.atan2(tx, tz);
     v.vx = tx * v.speed;
     v.vz = tz * v.speed;
     // pitched to the grade
@@ -233,8 +232,7 @@ export class LoopTraffic {
 
   // you (or a cop) shoved v: it lurches, stops for a moment and honks
   shove(v, dx, dz, vel, mass) {
-    v.ox += dx + (vel.x * 0.02) / mass;
-    v.oz += dz + (vel.z * 0.02) / mass;
+    bump(v, dx, dz, vel, mass);
     v.speed *= 0.6;
     if (v.stun <= 0 && v.honked <= 0) {
       this.honks.push(v);

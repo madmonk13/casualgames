@@ -33,6 +33,7 @@ const HG = 0.75; // half the gauge
 const TOP = 0.1; // the rails stand this far over a street they cross...
 const BED = 0.32; // ...and the ballast's top is this far under the rails
 const RIDE = 0.16; // and you drive this far under them (on the sleepers)
+const BED_CLEAR = 0.08; // out of town, the ballast stays at least this far over the ground beside it
 const PLAIN = -0.4;
 // the tunnel mouths
 const BORE = 30; // how far into each mouth the track is drawn (it's dark in there)
@@ -277,7 +278,12 @@ export class Rail {
       city.addArea({
         x0, x1, z0: q.z - w, z1: q.z + w,
         contains: (x, z) => Math.abs(z - q.z) < this.hwAt(q, x) && !own.some((c) => Math.abs(x - c.x) < c.hw),
-        height: (x, z) => secY(q, x, clamp((z - q.z) * q.dx, -TRACK, TRACK)) - RIDE,
+        height: (x, z) => {
+          const y = secY(q, x, clamp((z - q.z) * q.dx, -TRACK, TRACK)) - RIDE;
+          // (out of town the bed's raised clear of the ground round it: drive on that, not sunk in it)
+          const floor = q.name === 'harbor' ? QUAY_Y + BED_CLEAR : q.name === 'suburb' && y > PLAIN ? PLAIN + BED_CLEAR : -Infinity;
+          return Math.max(y, floor);
+        },
       }, true);
     }
 
@@ -363,8 +369,10 @@ export class Rail {
       // fields, which carry on under the bank, except on the way down into a tunnel)
       const bedY = (sc, o) => {
         let b = y(sc, o) - BED;
-        if (!sc.town && sc.surface && b < sc.g + 0.03 && y(sc, o) > sc.g) b = sc.g + 0.03;
-        if (q.name === 'suburb' && y(sc, o) > PLAIN + 0.1) b = Math.max(b, PLAIN + 0.03);
+        // (a few centimetres clear: the streets, pavements and paths round it are only a couple
+        // apart, and anything closer flickers against them)
+        if (!sc.town && sc.surface && b < sc.g + BED_CLEAR && y(sc, o) > sc.g) b = sc.g + BED_CLEAR;
+        if (q.name === 'suburb' && y(sc, o) > PLAIN + 0.1) b = Math.max(b, PLAIN + BED_CLEAR);
         return b;
       };
       const at = (sc, o, h) => [sc.x, h, sc.z + sc.rz * o];

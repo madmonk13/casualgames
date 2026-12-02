@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { buildVehicle, randomPaint } from './vehicles.js';
 import { BLOCKS, streetAt, ROAD_W, LANE_W, heightAt } from './city.js';
+import { bump, settle, clearBump } from './bump.js';
 
 const COUNT = 30; // vehicles in the pool
 const NEAR = 30; // never spawn closer to the player than this...
@@ -188,7 +189,7 @@ export class Traffic {
       v.turn = this.chooseTurn(lane);
       v.cruise = (v.type === 'bus' || v.type === 'boxtruck' ? 9 : 11) + Math.random() * 3;
       v.speed = v.cruise * 0.8;
-      v.ox = v.oz = 0;
+      clearBump(v);
       v.stun = v.wait = v.stall = v.ghost = 0;
       this.pose(v);
       v.group.visible = true;
@@ -229,6 +230,13 @@ export class Traffic {
       return false;
     }
     return true;
+  }
+
+  // could you see v from where you are?
+  inSight(v, player) {
+    const d = Math.hypot(v.x - player.x, v.z - player.z);
+    if (d < NEAR) return true;
+    return d < SEEN && (this.city?.lineOfSight(player.x, player.z, v.x, v.z) ?? true);
   }
 
   // The player is a { x, z, hw, hl, rot, vx, vz } box everyone keeps clear of
@@ -323,12 +331,16 @@ export class Traffic {
         v.honked = 4;
       }
       // (only inside an intersection, where cars can gridlock each other; a queue just waits)
-      if (v.stall > STALL_MAX && path.kind === 'turn') {
+      // (and only where you can't see it: in front of you, cars wait and honk, never drive through
+      // each other)
+      if (v.stall > STALL_MAX && path.kind === 'turn' && !this.inSight(v, player)) {
         v.ghost = 2;
         v.stall = 0;
       }
     } else v.stall = Math.max(0, v.stall - dt);
     v.ghost = Math.max(0, v.ghost - dt);
+    // squeezing through and you come round the corner: stop it
+    if (v.ghost > 0 && this.inSight(v, player)) v.ghost = 0;
     v.honked = Math.max(0, v.honked - dt);
 
     if (v.stun > 0) {
@@ -338,7 +350,7 @@ export class Traffic {
     v.speed += Math.max(-DECEL * dt, Math.min(ACCEL * dt, want - v.speed));
     v.s += v.speed * dt;
     // ended up inside the car in front (a shove, or a squeeze gone wrong): ease back out of it
-    if (gap < -0.5 && v.speed < 0.5) v.s = Math.max(0, v.s - Math.min(-gap, 3 * dt));
+    if (gap < 0 && v.speed < 0.5) v.s = Math.max(0, v.s - Math.min(-gap, 3 * dt));
 
     // on to the next piece of road
     while (v.s >= v.path.len) {
@@ -359,10 +371,8 @@ export class Traffic {
       }
     }
 
-    // a shove from the player eases off back into the lane
-    const ease = Math.exp(-dt * 1.2);
-    v.ox *= ease;
-    v.oz *= ease;
+    // a shove from the player slides it, then it eases back into the lane
+    settle(v, dt);
     this.pose(v);
 
     // signal for the turn ahead
@@ -379,7 +389,7 @@ export class Traffic {
     v.x = tmp.x + v.ox;
     v.z = tmp.z + v.oz;
     const yaw = Math.atan2(tmp.fx, tmp.fz);
-    v.yaw = yaw + (v.stun > 0 ? Math.sin(v.stun * 18) * 0.03 * v.stun : 0);
+    v.yaw = yaw;
     v.vx = tmp.fx * v.speed;
     v.vz = tmp.fz * v.speed;
     const y = heightAt(v.x, v.z);
@@ -394,11 +404,7 @@ export class Traffic {
 
   // the player shoved v by (dx, dz) while moving at vel: it lurches and stops for a moment
   shove(v, dx, dz, vel, mass) {
-    v.ox += dx;
-    v.oz += dz;
-    // a hard hit knocks it along a bit too
-    v.ox += vel.x * 0.02 / mass;
-    v.oz += vel.z * 0.02 / mass;
+    bump(v, dx, dz, vel, mass);
     v.speed *= 0.6;
     if (v.stun <= 0 && v.honked <= 0) {
       this.honks.push(v);
