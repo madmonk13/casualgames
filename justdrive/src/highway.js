@@ -11,6 +11,7 @@
 // own height, so the streets underneath carry on as before.
 
 import * as THREE from 'three';
+import { worldDetail } from './look.js';
 import { ChunkedBuilder, HALF, LIMIT, BLOCK, BLOCKS, ROAD_W, CURB, streetAt, heightAt, HIGHWAY_STREET, HIGHWAY_Z, HIGHWAY_HW, HIGHWAY_FROM, HIGHWAY_GAP, highwayRampAt } from './city.js';
 import { closeStreet } from './traffic.js';
 import { QUAY_Y, HX, HEADLAND, HARBOR_ROAD_Z, signMesh } from './harbor.js';
@@ -244,8 +245,8 @@ export class Highway {
     // ---------- meshes ----------
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     B.meshes(this.group, mat, { shadow: true, receive: true });
-    S.meshes(this.group, mat, { shadow: false, receive: true });
-    M.meshes(this.group, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { shadow: false, receive: true });
+    S.meshes(this.group, worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.34), { shadow: false, receive: true });
+    M.meshes(this.group, worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.6), { shadow: false, receive: true });
     this.map = pts.filter((p, k) => k % 3 === 0 || k === pts.length - 1);
   }
 

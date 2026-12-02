@@ -138,6 +138,7 @@ export class Traffic {
     this.city = city;
     this.signals = signals; // the traffic lights (signals.js), if there are any
     this.works = null; // the roadworks (construction.js): closed lanes to keep out of
+    this.rail = null; // the railway (rail.js): level crossings to wait at
     this.vehicles = [];
     this.nodes = new Map(); // "i,j" -> vehicles in that intersection
     this.honks = []; // vehicles that honked since the game last read them
@@ -150,7 +151,7 @@ export class Traffic {
     this.nodes.clear();
     for (let n = 0; n < COUNT; n++) {
       const type = pickType();
-      const built = buildVehicle(type, randomPaint(Math.random, type));
+      const built = buildVehicle(type, randomPaint(Math.random, type), { variant: Math.random() });
       const v = {
         type, group: built.group, spec: built.spec, blinkers: built.blinkers,
         x: 0, z: 0, yaw: 0, vx: 0, vz: 0, ox: 0, oz: 0, speed: 0, cruise: 0,
@@ -180,6 +181,7 @@ export class Traffic {
       // (the first fill, before you start, can go anywhere)
       if (minDist >= NEAR && dist < SEEN && this.city?.lineOfSight(px, pz, tmp.x, tmp.z)) continue;
       if (this.vehicles.some((o) => o !== v && o.path && Math.hypot(o.x - tmp.x, o.z - tmp.z) < 14)) continue;
+      if (this.rail?.onLine(tmp.x, tmp.z)) continue;
       v.path = lane;
       v.s = s;
       v.turn = this.chooseTurn(lane);
@@ -291,6 +293,16 @@ export class Traffic {
       if (light === 'red' || (light === 'amber' && stopIn > (v.speed * v.speed) / (2 * STOP_DECEL))) {
         red = true;
         want = Math.min(want, Math.sqrt(2 * STOP_DECEL * Math.max(0, stopIn - 0.5)));
+        v.wait = 0;
+      }
+    }
+    // a level crossing ahead (rail.js): wait at the line while its lights are on, or if there's no
+    // room to get right across
+    if (this.rail && path.kind === 'lane' && fz !== 0) {
+      const h = this.rail.hold(v.x, v.z, null, fx, fz, v.speed, STOP_DECEL, gap, v.spec.L);
+      if (h < Infinity) {
+        red = true;
+        want = Math.min(want, Math.sqrt(2 * STOP_DECEL * Math.max(0, h - 0.5)));
         v.wait = 0;
       }
     }

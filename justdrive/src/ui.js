@@ -519,6 +519,7 @@ export class UI {
       ctx.fillRect(tx(s + ROAD_W / 2), tz(HALF + ROAD_W / 2), ROAD_W * k, (2 * HALF + ROAD_W) * k);
       ctx.fillRect(tx(HALF + ROAD_W / 2), tz(s + ROAD_W / 2), (2 * HALF + ROAD_W) * k, ROAD_W * k);
     }
+    this.rail?.drawMap(ctx, tx, tz, k);
     this.highway?.drawMap(ctx, tx, tz, k);
     // the landmarks, as little icons
     if (city?.landmarks) {
@@ -529,7 +530,7 @@ export class UI {
     }
     ctx.fillStyle = '#e8ecf2';
     for (const v of traffic.vehicles) {
-      if (!v.path) continue;
+      if (!v.path || v.train) continue;
       ctx.fillRect(tx(v.x) - 2, tz(v.z) - 2, 4, 4);
     }
     // a dot, pinned to the edge when it's off the map
@@ -578,6 +579,26 @@ export class UI {
   showPause(on) {
     this.show(on ? 'pause' : null);
     $('btn-pause').classList.toggle('hidden', on);
+  }
+
+  // the combo counter under the HUD: how many stunts in a row, and what they're worth (n < 2: hide it)
+  combo(n, mult) {
+    let el = $('combo');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'combo';
+      document.body.appendChild(el);
+    }
+    clearTimeout(this.comboTimer);
+    if (n < 2) {
+      el.classList.remove('show', 'pop');
+      return;
+    }
+    el.textContent = `COMBO ×${Number.isInteger(mult) ? mult : mult.toFixed(1)}  ·  ${n} in a row`;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('show', 'pop');
+    this.comboTimer = setTimeout(() => el.classList.remove('show'), 3000);
   }
 
   toast(text) {

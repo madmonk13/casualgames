@@ -444,6 +444,69 @@ export class Sfx {
     for (const m of [1, 1.26]) this.tone(base * m, { type: 'square', dur: 0.45, vol: 0.035, attack: 0.02 });
   }
 
+  // A level crossing's bell: one ding (vol 0..1, with how close it is)
+  bell(vol) {
+    if (!this.ready || vol <= 0) return;
+    const v = 0.08 * vol * vol;
+    this.tone(1180, { type: 'triangle', dur: 0.32, vol: v, attack: 0.002, out: this.cabin });
+    this.tone(2830, { type: 'sine', dur: 0.14, vol: v * 0.45, attack: 0.002, out: this.cabin });
+  }
+
+  // A train's horn: two long blasts of a low, slightly sour chord
+  trainHorn(vol) {
+    if (!this.ready || vol <= 0) return;
+    const ctx = this.ctx, t0 = ctx.currentTime, v = 0.035 * vol;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1500;
+    lp.connect(this.cabin);
+    for (const [at, dur] of [[0, 1.2], [1.45, 0.75]]) {
+      for (const f of [311, 370, 466]) {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = f * (1 + (Math.random() - 0.5) * 0.006);
+        const g = ctx.createGain(), t = t0 + at;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(v, t + 0.08);
+        g.gain.setValueAtTime(v, t + dur - 0.12);
+        g.gain.linearRampToValueAtTime(0.0001, t + dur);
+        o.connect(g).connect(lp);
+        o.start(t);
+        o.stop(t + dur + 0.05);
+      }
+    }
+  }
+
+  // Into the harbor: a heavy splash and the slosh after it
+  splash() {
+    if (!this.ready) return;
+    this.burst({ type: 'lowpass', freq: 900, slideTo: 200, q: 0.7, dur: 0.9, vol: 0.5, attack: 0.01 });
+    this.burst({ type: 'bandpass', freq: 2400, slideTo: 700, q: 1.2, dur: 0.6, vol: 0.25 });
+    this.tone(90, { dur: 0.4, vol: 0.35, slideTo: 40 });
+  }
+
+  // A tunnel door starting to move: a two-tone klaxon and the grind of the gear
+  portal(vol) {
+    if (!this.ready || vol <= 0) return;
+    const v = 0.05 * vol;
+    for (const [at, f] of [[0, 520], [0.32, 410], [0.64, 520], [0.96, 410]]) this.tone(f, { type: 'square', at, dur: 0.28, vol: v * 0.5, attack: 0.01, out: this.cabin });
+    this.burst({ type: 'lowpass', freq: 220, q: 0.8, dur: 1.4, vol: 0.12 * vol, attack: 0.2 });
+  }
+
+  // The nearest train (dist metres from its nearest car, Infinity for none): a low rumble that
+  // swells as it nears, and the clack of its wheels over the rail joints
+  trainUpdate(dist, speed, dt) {
+    if (!this.ready) return;
+    if (!this.trainLoop) this.trainLoop = this.loop('lowpass', 150, 0.9);
+    const near = Number.isFinite(dist) ? Math.max(0, 1 - Math.max(0, dist) / 140) : 0;
+    this.trainLoop.gain.gain.setTargetAtTime(near * near * 0.55 * Math.min(1, speed / 10 + 0.15), this.ctx.currentTime, 0.2);
+    this.clack = (this.clack ?? 0) - dt * speed;
+    if (this.clack <= 0) {
+      this.clack += 15;
+      if (near > 0.05 && speed > 2) for (const at of [0, 0.09]) this.burst({ type: 'lowpass', freq: 380, q: 1, at, dur: 0.07, vol: 0.2 * near * near });
+    }
+  }
+
   // Stamping on the brake that isn't there: a dry squeak.
   noBrakes() {
     if (!this.ready) return;

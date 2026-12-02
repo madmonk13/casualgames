@@ -11,6 +11,7 @@
 // verges too; the fences keep you in.
 
 import * as THREE from 'three';
+import { worldDetail } from './look.js';
 import { ChunkedBuilder, WEST } from './city.js';
 import { QUAY_Y, HX, HEADLAND, HARBOR_ROAD_Z, WEST_CUT_HW, signMesh } from './harbor.js';
 import { mulberry32 } from './rng.js';
@@ -201,8 +202,8 @@ export class HarborRoad {
 
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     B.meshes(this.group, mat, { shadow: true, receive: true });
-    G.meshes(this.group, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), { shadow: false, receive: true });
-    P.meshes(this.group, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), { shadow: false, receive: true });
+    G.meshes(this.group, worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 0.34), { shadow: false, receive: true });
+    P.meshes(this.group, worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 0.6), { shadow: false, receive: true });
 
     // ---------- for the minimap ----------
     this.map = ss.filter((s, k) => k % 4 === 0 || k === ss.length - 1).map(along);

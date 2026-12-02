@@ -22,6 +22,9 @@ import { Suburb } from './suburb.js';
 import { HarborRoad } from './harborroad.js';
 import { Relay, AREA_NAMES } from './relay.js';
 import { Countryside } from './countryside.js';
+import { Rail } from './rail.js';
+import { Stunts } from './stunts.js';
+import { Blobs } from './shadows.js';
 import { Input } from './input.js';
 import { UI, money } from './ui.js';
 import { loadSave, writeSave, clearSave, defaultSave } from './save.js';
@@ -52,6 +55,10 @@ const BUSTED_TIME = 2.2; // seconds to watch them close in before the results
 const ROADBLOCK_BONUS = 150; // per star, for getting past a roadblock
 // Joyride stunts: points per second in the air, per second of drift, and per near miss
 const AIR_POINTS = 100, DRIFT_POINTS = 80, NEAR_MISS_POINTS = 50;
+const OVER_TRAIN_POINTS = 300, OVER_LINE_POINTS = 120, PLATFORM_POINTS = 100;
+// stunts within COMBO_WINDOW seconds of each other chain into a combo: each one in it is worth
+// COMBO_STEP more of itself than the last, up to COMBO_MAX times
+const COMBO_WINDOW = 3, COMBO_STEP = 0.5, COMBO_MAX = 4;
 const DRIFT_SLIP = 3.5; // sliding this fast sideways (m/s) at speed, or braking into a slide, is a drift...
 const DRIFT_MIN = 0.4; // ...and one this long scores
 const NEAR_GAP = 1.0; // squeezing past traffic with less room than this (m) is a near miss
@@ -66,6 +73,9 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicD
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+// filmic tone mapping: highlights roll off instead of clipping, and the colours sit together
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 1500); // a near plane this far keeps the depth buffer sharp
@@ -105,13 +115,29 @@ const loopTraffic = new LoopTraffic(scene, loopRoute(harbor, highway), traffic.h
 const suburbTraffic = new LoopTraffic(scene, suburb.trafficRoute, traffic.honks, { count: 8, types: ['sedan', 'hatch', 'suv', 'pickup', 'van', 'sedan', 'suv', 'hatch'], lanes: 1, closed: true });
 // and a few cars between the two along Harbor Road
 const harborRoadTraffic = new LoopTraffic(scene, harborRoad.trafficRoute((x, z) => suburb.ground(x, z)), traffic.honks, { count: 6, types: ['sedan', 'pickup', 'suv', 'van', 'hatch', 'boxtruck'], lanes: 1 });
+// the railway across it all, its level crossings, and the trains (which the physics treats as
+// very heavy traffic)
+const rail = new Rail(scene, { city, suburb, countryside });
+for (const t of [traffic, loopTraffic, suburbTraffic, harborRoadTraffic, police]) t.rail = rail;
+// kickers, landing ramps and the harbor's stunt yard
+const stunts = new Stunts(scene, { city, harbor });
 const allTraffic = { vehicles: [], honks: traffic.honks, shove: (v, ...a) => (v.owner || traffic).shove(v, ...a) };
+// contact shadows under everything that moves: traffic, trains, the police and you
+const carBlobs = new Blobs(scene, 220, 0.5);
+function updateBlobs() {
+  carBlobs.begin();
+  for (const v of allTraffic.vehicles) if (v.path && v.group.visible) carBlobs.under(v.group, v.spec.W * 1.25, v.spec.L * 1.12);
+  for (const c of police.cops) if (c.active) carBlobs.under(c.model.group, 2.2, 5.0);
+  if (car.group.visible) carBlobs.under(car.group, CAR_HW * 2.6, CAR_HL * 2.3);
+  carBlobs.end();
+}
 function gatherTraffic() {
   allTraffic.vehicles.length = 0;
   for (const v of traffic.vehicles) allTraffic.vehicles.push(v);
   for (const v of loopTraffic.vehicles) allTraffic.vehicles.push(v);
   for (const v of suburbTraffic.vehicles) allTraffic.vehicles.push(v);
   for (const v of harborRoadTraffic.vehicles) allTraffic.vehicles.push(v);
+  for (const v of rail.pool) allTraffic.vehicles.push(v);
 }
 // no delivery address on the block the highway's ramp takes up
 {
@@ -215,6 +241,7 @@ function startRun(mode) {
   loopTraffic.reset(body.pos);
   suburbTraffic.reset(body.pos);
   harborRoadTraffic.reset(body.pos);
+  rail.reset();
   gatherTraffic();
   police.reset();
   works.reset();
@@ -235,6 +262,9 @@ function startRun(mode) {
   };
   countdown = 0;
   airClock = 0;
+  combo = 0;
+  comboAt = -99;
+  ui.combo(0, 1);
   ui.resetHud();
   // the mode's intro tips first (if they're still on), then the countdown
   state = 'intro';
@@ -376,6 +406,7 @@ function updateRun(dt) {
   steerSmooth += (input.steer() - steerSmooth) * Math.min(1, dt * 12);
   stepCar(dt, { throttle: input.throttle(), steer: steerSmooth, brake: input.brake() });
   handleHits();
+  handleWater();
   handleAir(dt);
   if (body.crashed) return startEnding({ totaled: true });
 
@@ -638,17 +669,37 @@ function handleHits() {
 }
 
 // Airtime: a toast for a good jump; a hard landing rattles the food like a bump does
+// (and, while you're up there, whether you went over the metro, or a train on it, and whether you
+// took off from a station platform)
+let airOver = null, airFrom = null, airWater = false;
+const WATER_JUMP_POINTS = 200;
 function handleAir(dt) {
-  if (body.airborne) airClock += dt;
-  else if (airClock > 0) {
-    // (Joyride scores even a short hop; elsewhere only a real jump gets a callout)
-    if (airClock > (run.mode === 'joyride' ? 0.3 : 0.5)) {
-      run.bestAir = Math.max(run.bestAir, airClock);
-      if (run.mode === 'joyride') stunt(`Air ${airClock.toFixed(1)}s`, Math.round(airClock * AIR_POINTS));
-      else ui.toast(`Airtime ${airClock.toFixed(1)}s!`);
-      sfx.chime();
+  if (body.airborne) {
+    if (airClock === 0) airFrom = lastGround && rail.onPlatform(lastGround.x, lastGround.z) ? 'platform' : null;
+    airClock += dt;
+    const o = rail.overLine(body.pos.x, body.pos.z, body.pos.y);
+    if (o === 'train' || (o && !airOver)) airOver = o;
+    if (stunts.overWater(body.pos.x, body.pos.z)) airWater = true;
+  } else {
+    if (airClock > 0) {
+      // (Joyride scores even a short hop; elsewhere only a real jump gets a callout)
+      if (airClock > (run.mode === 'joyride' ? 0.3 : 0.5)) {
+        run.bestAir = Math.max(run.bestAir, airClock);
+        if (run.mode === 'joyride') {
+          const list = [[`Air ${airClock.toFixed(1)}s`, Math.round(airClock * AIR_POINTS)]];
+          if (airOver === 'train') list.push(['Over the train', OVER_TRAIN_POINTS]);
+          else if (airOver === 'line') list.push(['Over the line', OVER_LINE_POINTS]);
+          if (airFrom === 'platform') list.push(['Platform leap', PLATFORM_POINTS]);
+          if (airWater) list.push(['Water jump', WATER_JUMP_POINTS]);
+          scoreStunts(list);
+        } else ui.toast(airOver === 'train' ? 'Over the train!' : `Airtime ${airClock.toFixed(1)}s!`);
+        sfx.chime();
+      }
+      airClock = 0;
+      airOver = airFrom = null;
+      airWater = false;
     }
-    airClock = 0;
+    if (body.contact) lastGround = { x: body.pos.x, z: body.pos.z };
   }
   if (body.landing > 0) {
     sfx.landing(body.landing * 2);
@@ -660,9 +711,38 @@ function handleAir(dt) {
 }
 
 // ---------- Joyride stunts ----------
+let combo = 0, comboAt = -99, lastGround = null;
+const comboMult = () => Math.min(COMBO_MAX, 1 + COMBO_STEP * (combo - 1));
 function stunt(what, points) {
-  run.stunts += points;
-  ui.toast(`${what} +${points}`);
+  scoreStunts([[what, points]]);
+}
+// into the harbor off the water jump (or off the barge): a splash, and you're back on the quay
+function handleWater() {
+  if (!stunts.inWater(body.pos.x, body.pos.z, body.pos.y)) return;
+  sfx.splash();
+  ui.toast('Splash!');
+  const r = stunts.respawn;
+  body.reset(r.x, r.z, r.facing);
+  body.pos.y = city.surfaceAt(r.x, r.z, 50);
+  prevPos.copy(body.pos);
+  prevFacing = body.facing;
+  airClock = 0;
+  airOver = airFrom = null;
+  airWater = false;
+  updateCamera(0, true);
+}
+
+// several at once (a jump that went over a train): one toast for them all
+function scoreStunts(list) {
+  let total = 0;
+  for (const [, points] of list) {
+    combo = time - comboAt < COMBO_WINDOW ? combo + 1 : 1;
+    comboAt = time;
+    total += Math.round(points * comboMult());
+  }
+  run.stunts += total;
+  ui.toast(`${list.map(([what]) => what).join(' + ')} +${total}`);
+  ui.combo(combo, comboMult());
 }
 
 // drifts: sliding sideways at speed; scored when the slide ends
@@ -683,6 +763,22 @@ function handleDrift(dt) {
   }
 }
 
+// the railway: snapping a level crossing's barrier, or darting across right in front of a train
+function handleRail(events) {
+  if (state !== 'run') return;
+  for (const e of events) {
+    if (e.kind === 'gate') {
+      if (!e.player) continue;
+      sfx.knock();
+      sfx.thud('crate');
+      if (run.mode === 'joyride') stunt('Gate crasher', 40);
+    } else if (e.kind === 'beat') {
+      if (run.mode === 'joyride') stunt('Beat the train', 200);
+      else ui.toast('Beat the train!');
+    }
+  }
+}
+
 // near misses: how close you came to each car you passed; scored once you're clear of it,
 // as long as you didn't touch it
 function handleNearMisses() {
@@ -699,7 +795,8 @@ function handleNearMisses() {
     } else if (d > 14 && v.nearGap !== undefined) {
       if (v.nearGap < NEAR_GAP && !v.touched) {
         stunt('Near miss', NEAR_MISS_POINTS);
-        sfx.horn(v.type === 'bus' || v.type === 'boxtruck');
+        if (v.train) sfx.trainHorn(0.9);
+        else sfx.horn(v.type === 'bus' || v.type === 'boxtruck');
       }
       v.nearGap = undefined;
       v.touched = false;
@@ -918,6 +1015,7 @@ function frame(now) {
   if (paused) {
     sfx.update({ running: false, idle: false, speed: 0, contact: false, slip: 0, airborne: false, boosting: false, health: 1 });
     sfx.sirenUpdate(Infinity, time);
+    sfx.trainUpdate(Infinity, 0, 0);
     renderer.render(scene, camera);
     return;
   }
@@ -945,6 +1043,7 @@ function frame(now) {
   loopTraffic.update(dt, body, camera);
   suburbTraffic.update(dt, body, camera);
   harborRoadTraffic.update(dt, body, camera);
+  handleRail(rail.update(dt, { player: body, cops: police.cops, sfx }));
   gatherTraffic();
   signals.update(traffic.clock);
   city.update(time);
@@ -979,6 +1078,7 @@ function frame(now) {
   if (state === 'intro' || state === 'ready' || playing) {
     ui.drawMap(body, allTraffic, run.mode === 'delivery' ? deliveries : null, run.mode === 'getaway' ? police : null);
   }
+  updateBlobs();
   renderer.render(scene, camera);
 }
 
@@ -988,6 +1088,7 @@ ui.highway = highway;
 ui.suburb = suburb;
 ui.harborRoad = harborRoad;
 ui.relay = relay;
+ui.rail = rail;
 parkAtStart();
 traffic.reset(body.pos.x, body.pos.z);
 loopTraffic.reset(body.pos);
@@ -1000,4 +1101,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, suburb, suburbTraffic, harborRoad, harborRoadTraffic, relay };
+window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, suburb, suburbTraffic, harborRoad, harborRoadTraffic, relay, rail, stunts };

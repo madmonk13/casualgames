@@ -3,13 +3,13 @@
 // falling back to the cached copy. Three.js and the font come from CDNs and are
 // cache-first, since those URLs never change.
 
-const CACHE = 'just-drive-v27';
+const CACHE = 'just-drive-v35';
 const SHELL = [
   './', 'index.html', 'style.css', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
   'src/main.js', 'src/city.js', 'src/driving.js', 'src/traffic.js', 'src/signals.js', 'src/construction.js', 'src/skids.js', 'src/deliveries.js', 'src/police.js', 'src/vehicles.js', 'src/car.js',
   'src/ui.js', 'src/scenery.js', 'src/save.js', 'src/rng.js', 'src/input.js', 'src/audio.js',
-  'src/environment.js', 'src/nightlights.js', 'src/harbor.js', 'src/highway.js', 'src/looptraffic.js', 'src/countryside.js', 'src/suburb.js', 'src/harborroad.js', 'src/relay.js',
+  'src/environment.js', 'src/nightlights.js', 'src/harbor.js', 'src/highway.js', 'src/looptraffic.js', 'src/countryside.js', 'src/suburb.js', 'src/harborroad.js', 'src/relay.js', 'src/rail.js', 'src/stunts.js', 'src/shadows.js', 'src/look.js',
 ];
 const CDN = [
   'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',

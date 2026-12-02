@@ -11,7 +11,7 @@
 // it is by road, and gets a little tighter as you go.
 
 import * as THREE from 'three';
-import { BLOCKS, BLOCK, streetAt, LIMIT, EDGE_DEPTH, ROAD_W, TUNNEL_X, TUNNEL_HW, HIGHWAY_HW, SUBURB_STREETS, highwayRampAt } from './city.js';
+import { BLOCKS, BLOCK, streetAt, LIMIT, EDGE_DEPTH, ROAD_W, TUNNEL_X, TUNNEL_HW, HIGHWAY_HW, SUBURB_STREETS, highwayRampAt, RAIL_Z, RAIL_HW } from './city.js';
 import { HARBOR_ROAD_Z, HX, WEST_CUT_HW } from './harbor.js';
 import { along, HR_HW, HR_LEN } from './harborroad.js';
 import { makeMarker, placeMarker, drawLabel } from './deliveries.js';
@@ -39,7 +39,7 @@ export class Relay {
     for (let i = 0; i <= BLOCKS; i++) {
       for (let j = 0; j < BLOCKS; j++) {
         for (const [x, z] of [[streetAt(i), streetAt(j) + BLOCK / 2], [streetAt(j) + BLOCK / 2, streetAt(i)]]) {
-          if (highwayRampAt(x, z)) continue;
+          if (highwayRampAt(x, z) || Math.abs(z - RAIL_Z) < RAIL_HW + 8) continue; // (not on the ramp, or a level crossing)
           P.town.push({ x, z, y: city.groundAt(x, z), r: R_STREET });
         }
       }
@@ -59,7 +59,7 @@ export class Relay {
     }
     // Maple Grove: its streets (the police's nav points along them)
     for (const n of suburb.navNodes) {
-      if (!n.s || n.s.entry) continue;
+      if (!n.s || n.s.entry || Math.abs(n.z - RAIL_Z) < RAIL_HW + 8) continue;
       P.suburb.push({ x: n.x, z: n.z, y: suburb.ground(n.x, n.z), r: R_STREET - 1 });
     }
 

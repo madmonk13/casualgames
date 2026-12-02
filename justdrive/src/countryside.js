@@ -7,7 +7,9 @@
 // buildings, and instanced trees and turbines), built once.
 
 import * as THREE from 'three';
-import { Builder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BLOCKS, streetAt, heightAt, BANK_RUN, WEST } from './city.js';
+import { worldDetail } from './look.js';
+import { Builder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BLOCKS, streetAt, heightAt, BANK_RUN, WEST, RAIL_Z, RAIL_HW, groundAO } from './city.js';
+import { railDist } from './rail.js';
 import { HX, HEADLAND, HARBOR_ROAD_Z } from './harbor.js';
 import { harborRoadDist } from './harborroad.js';
 import { mulberry32 } from './rng.js';
@@ -73,9 +75,13 @@ export class Countryside {
       }
       us.push(A);
       if (sd.south) us.push(-HARBOR_HW, HARBOR_HW), us.sort((a, b) => a - b);
+      const eastWest = sd.dir[0] < 0; // (on the west, the metro comes out of the bank: rail.js fills in over its tunnel)
+      if (eastWest) us.push(RAIL_Z - RAIL_HW, RAIL_Z + RAIL_HW), us.sort((a, b) => a - b);
       for (let k = 0; k < us.length - 1; k++) {
         const u0 = us[k], u1 = us[k + 1];
+        if (u1 - u0 < 1e-6) continue;
         if (sd.south && (u0 + u1) / 2 > -HARBOR_HW && (u0 + u1) / 2 < HARBOR_HW) continue; // inside the harbor's land
+        if (eastWest && Math.abs((u0 + u1) / 2 - RAIL_Z) < RAIL_HW) continue; // the railway's cutting (rail.js)
         const [x0, z0] = sd.at(u0), [x1, z1] = sd.at(u1);
         sweep(ray(x0, z0, ...sd.dir, sd.top(u0)), ray(x1, z1, ...sd.dir, sd.top(u1)));
       }
@@ -131,10 +137,13 @@ export class Countryside {
     // down into the water
     land.face([COAST, PLAIN, LAND], [COAST, PLAIN, SHORE_S], [COAST + 8, SEA_Y - 0.5, SHORE_S - 8], [COAST + 8, SEA_Y - 0.5, LAND], UP, WET);
     land.face([-LAND, PLAIN, SHORE_S], [COAST, PLAIN, SHORE_S], [COAST + 8, SEA_Y - 0.5, SHORE_S - 8], [-LAND, SEA_Y - 0.5, SHORE_S - 8], UP, WET);
-    const landMesh = new THREE.Mesh(land.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    const landMesh = new THREE.Mesh(land.geometry(), worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.4, 0.5));
     landMesh.receiveShadow = true;
     this.group.add(landMesh);
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(2 * LAND + 2000, 2 * LAND + 2000).rotateX(-Math.PI / 2).translate(0, SEA_Y, 0), new THREE.MeshLambertMaterial({ color: 0x2f6f9a }));
+    // the sea all round the land (not under it, where the metro's cutting dips below sea level)
+    const seaB = new Builder(), S = LAND + 1000;
+    for (const [x0, z0, x1, z1] of [[COAST, -S, S, S], [-S, -S, COAST, SHORE_S], [-S, SHORE_S, -LAND, S], [-LAND, LAND, COAST, S]]) seaB.flat(x0, z0, x1, z1, SEA_Y);
+    const sea = new THREE.Mesh(seaB.geometry(), new THREE.MeshLambertMaterial({ color: 0x2f6f9a }));
     sea.receiveShadow = true;
     this.group.add(sea);
 
@@ -148,11 +157,13 @@ export class Countryside {
       if (x > COAST - BEACH - m || z < SHORE_S + BEACH + m || Math.abs(x) > LAND - 20 || z > LAND - 20) return false; // the beach
       for (const p of route) if (Math.abs(p.x - x) < 30 + m && Math.abs(p.z - z) < 30 + m) return false; // the highway
       if (harborRoadDist(x, z) < 24 + m) return false; // Harbor Road
+      if (railDist(x, z) < RAIL_HW + 10 + m) return false; // the railway
       return true;
     };
 
     // ---------- farmsteads ----------
     const farm = new Builder();
+    farm.ao = (x, y) => groundAO(y - PLAIN);
     const WALLS = [C(0xf1ead8), C(0xe8dcc0), C(0xd9d4c8)], BARN = [C(0xa63a2e), C(0x8f3328), C(0x7a6a58)], ROOF = [C(0x4a4f57), C(0x5a3e33), C(0x3f4a55)];
     const gable = (x0, z0, x1, z1, y0, y1, ridge, roof, wall) => {
       farm.box(x0, y0, z0, x1, y1, z1, { color: wall, top: false });

@@ -46,7 +46,8 @@ const LAND_HURT = 10; // landing harder than this (m/s into the ground) dents th
 const LAND_DAMAGE = 2.5; // ...this much per m/s over
 const CONK_DECEL = 7; // engine dead, rolling to a stop
 // how heavy traffic is to shove, by type
-const VEHICLE_MASS = { sedan: 1, hatch: 0.9, suv: 1.15, pickup: 1.2, van: 1.3, boxtruck: 2.2, bus: 3, semi: 4 };
+const VEHICLE_MASS = { sedan: 1, hatch: 0.9, suv: 1.15, pickup: 1.2, van: 1.3, boxtruck: 2.2, bus: 3, semi: 4, train: 40 };
+const TRAIN_HARD = 8; // (and a train hits that much harder: a moving one totals you)
 
 const mtv = { nx: 0, nz: 0, depth: 0 };
 const DEAD = { throttle: 0, steer: 0, brake: false, dead: true };
@@ -288,6 +289,8 @@ export class Car {
     if (!traffic) return;
     for (const veh of traffic.vehicles) {
       if (Math.abs(veh.x - p.x) > 14 || Math.abs(veh.z - p.z) > 14) continue;
+      // (not one parked out of sight, nor one on the street under the highway's deck, or over you)
+      if (!veh.group.visible || Math.abs(veh.group.position.y - p.y) > 2.5) continue;
       const vb = veh.box;
       if (!boxOverlap(car, vb, mtv)) continue;
       const mass = VEHICLE_MASS[veh.type] ?? 1;
@@ -302,7 +305,7 @@ export class Car {
       traffic.shove(veh, -mtv.nx * depth * (1 - share), -mtv.nz * depth * (1 - share), before, mass);
       if (impact > HIT_FREE) {
         this.hits.push({ kind: 'traffic', speed: impact, x: (p.x + veh.x) / 2, z: (p.z + veh.z) / 2, vehicle: veh });
-        this.damage(Car.hitDamage(impact, mass), 'traffic');
+        this.damage(Car.hitDamage(impact, veh.train ? TRAIN_HARD : mass), 'traffic');
       }
     }
   }

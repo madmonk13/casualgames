@@ -73,7 +73,7 @@ export class LoopTraffic {
     this.vehicles = [];
     for (let n = 0; n < count; n++) {
       const type = types[n % types.length];
-      const built = buildVehicle(type, randomPaint(Math.random, type));
+      const built = buildVehicle(type, randomPaint(Math.random, type), { variant: Math.random() });
       const v = {
         loop: true, owner: this, type, group: built.group, spec: built.spec, path: null,
         x: 0, z: 0, y: 0, yaw: 0, vx: 0, vz: 0, ox: 0, oz: 0, s: 0, dir: 1, lane: 0, speed: 0, cruise: 1, stun: 0, honked: 0,
@@ -140,6 +140,7 @@ export class LoopTraffic {
       const x = TMP.x - TMP.fz * dir * off, z = TMP.z + TMP.fx * dir * off;
       const d = Math.hypot(x - player.x, z - player.z);
       if (d < SPAWN_MIN || (!anywhere && d < GONE && this.inView(x, TMP.y, z))) continue;
+      if (this.rail?.onLine(x, z) && this.rail.crossingNear(x)) continue; // (not right on a level crossing)
       if (this.vehicles.some((o) => o !== v && o.path && o.dir === dir && Math.abs(o.s - s) < 30 && Math.abs(o.lane - lane) < 1)) continue;
       Object.assign(v, { s, dir, lane, path: true, ox: 0, oz: 0, stun: 0, cruise: 0.85 + Math.random() * 0.2 });
       v.speed = TMP.limit * v.cruise * 0.8;
@@ -178,6 +179,7 @@ export class LoopTraffic {
     let want = TMP.limit * v.cruise;
     // keep back from whatever's ahead in (about) the same lane: another car, or you
     const off = this.laneOffset(v.lane, TMP.w);
+    let room = Infinity;
     for (const o of this.vehicles) {
       if (o === v || !o.path || o.dir !== v.dir) continue;
       let ahead = (o.s - v.s) * v.dir;
@@ -185,11 +187,17 @@ export class LoopTraffic {
       if (ahead <= 0 || ahead > 60) continue;
       if (Math.abs(this.laneOffset(o.lane, TMP.w) - off) > 2.6) continue;
       want = Math.min(want, Math.max(0, (ahead - (v.spec.L + o.spec.L) / 2 - GAP) * 0.9));
+      room = Math.min(room, ahead - (v.spec.L + o.spec.L) / 2);
     }
     const tx = TMP.fx * v.dir, tz = TMP.fz * v.dir, pp = player.pos;
     const ahead = (pp.x - v.x) * tx + (pp.z - v.z) * tz, side = (pp.x - v.x) * -tz + (pp.z - v.z) * tx;
     if (ahead > 0 && ahead < 50 && Math.abs(side) < 2.6 && Math.abs(pp.y - v.y) < 3) {
       want = Math.min(want, Math.max(0, (ahead - v.spec.L / 2 - 3 - GAP * 0.6) * 0.9));
+    }
+    // a level crossing ahead (rail.js): wait at the line
+    if (this.rail) {
+      const h = this.rail.hold(v.x, v.z, v.y, tx, tz, v.speed, 4, room, v.spec.L);
+      if (h < Infinity) want = Math.min(want, Math.sqrt(8 * Math.max(0, h - 0.5)));
     }
     v.honked = Math.max(0, v.honked - dt);
     if (v.stun > 0) {

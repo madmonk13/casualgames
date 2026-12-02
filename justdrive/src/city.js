@@ -8,7 +8,9 @@
 // are sunk into the slope so they stand level.
 
 import * as THREE from 'three';
+import { worldDetail, manholeTexture, drainTexture } from './look.js';
 import { mulberry32, hash2 } from './rng.js';
+import { Blobs } from './shadows.js';
 import { addLamp } from './nightlights.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -79,8 +81,21 @@ const SUBURB_GAP = ROAD_W / 2 + 1; // half width of each gap in the west edge bu
 export const BANK_RUN = 60;
 export const WEST = { x0: -1040, x1: -(LIMIT - 3), z0: -(LIMIT + EDGE_DEPTH), z1: LIMIT + EDGE_DEPTH };
 export const suburbRoadAt = (z) => SUBURB_STREETS.some((j) => Math.abs(z - (j * BLOCK - HALF)) < ROAD_W / 2);
+// The railway (see rail.js): east-west through the middle of block row RAIL_ROW in its own fenced
+// corridor, the blocks either side backing onto it, with a level crossing on every north-south
+// street, then out through the edge of town both ways (under a building bridging the gap)
+export const RAIL_ROW = 4;
+export const RAIL_Z = RAIL_ROW * BLOCK - HALF + BLOCK / 2;
+export const RAIL_HW = 6; // half width of the corridor, fence to fence
+export const RAIL_STATION = 3; // the block (along x) the station's in, where the corridor's wider for the platforms
+export const RAIL_ST_HW = 9.5;
+export const railHW = (x) => (x > RAIL_STATION * BLOCK - HALF && x < (RAIL_STATION + 1) * BLOCK - HALF ? RAIL_ST_HW : RAIL_HW);
 export const CHUNK = 4 * BLOCK; // the static meshes are split into squares this big, so they can be culled
 const chunkKey = (x, z) => `${Math.floor((x + HALF) / CHUNK)},${Math.floor((z + HALF) / CHUNK)}`;
+
+// Baked shading: how much a wall's colour is darkened dy metres up from the ground it stands on
+// (most at its foot, fading out a few metres up), the way the sky's light is blocked down there
+export const groundAO = (dy) => 0.58 + 0.42 * (1 - Math.exp(-Math.max(0, dy) / 5));
 
 // x (or z) of street i, 0..BLOCKS
 export const streetAt = (i) => i * BLOCK - HALF;
@@ -205,12 +220,18 @@ export class Builder {
   }
 
   // a quad from four corners (counter-clockwise seen from the front), with uvs and an optional colour
-  quad(a, b, c, d, n, uvs = [[0, 0], [1, 0], [1, 1], [0, 1]], color = null) {
+  // (ao: if given, (x, y, z) => a factor each corner's colour is darkened by: baked shading)
+  quad(a, b, c, d, n, uvs = [[0, 0], [1, 0], [1, 1], [0, 1]], color = null, ao = this.ao) {
     const base = this.pos.length / 3;
     for (const p of [a, b, c, d]) this.pos.push(p[0], p[1], p[2]);
     for (let k = 0; k < 4; k++) this.nor.push(n[0], n[1], n[2]);
     for (const t of uvs) this.uv.push(t[0], t[1]);
-    if (color) for (let k = 0; k < 4; k++) this.col.push(color.r, color.g, color.b);
+    if (color) {
+      for (const p of [a, b, c, d]) {
+        const f = ao ? ao(p[0], p[1], p[2]) : 1;
+        this.col.push(color.r * f, color.g * f, color.b * f);
+      }
+    }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
@@ -334,7 +355,7 @@ export class ChunkedBuilder extends Builder {
   }
 
   quad(a, b, c, d, n, uvs, color = null) {
-    this.at((a[0] + b[0] + c[0] + d[0]) / 4, (a[2] + b[2] + c[2] + d[2]) / 4).quad(a, b, c, d, n, uvs, color || this.defaultColor);
+    this.at((a[0] + b[0] + c[0] + d[0]) / 4, (a[2] + b[2] + c[2] + d[2]) / 4).quad(a, b, c, d, n, uvs, color || this.defaultColor, this.ao);
   }
 
   grid(x0, z0, x1, z1, stepX, stepZ, lift, color = null) {
@@ -365,6 +386,7 @@ export class City {
     this.spots = []; // delivery addresses: { x, z, dir: [dx, dz] along the kerb, normal: [nx, nz] toward the building, name, restaurant }
     this.parks = new Set(); // "i,j" of park blocks
     this.alleys = []; // { x0, z0, x1, z1 } alleys cut through blocks (drivable, no traffic)
+    this.jumps = []; // { x, z, dx } alley mouths facing a park across the street (stunts.js puts a kicker there)
     const r = mulberry32(seed);
     this.r = r;
 
@@ -375,6 +397,7 @@ export class City {
     // the four kinds of mesh each chunk is made of
     const wallB = new ChunkedBuilder(); // building walls (windowed)
     const solidB = new ChunkedBuilder(); // roofs, rooftop clutter, awnings, the landmarks: plain colours that cast shadows
+    wallB.ao = solidB.ao = (x, y, z) => groundAO(y - heightAt(x, z));
     const surfB = new ChunkedBuilder(); // pavement, kerbs, roads and grass: they take shadows but don't cast them
     const marks = new ChunkedBuilder(); // the paint on the roads
     this.solidB = solidB;
@@ -414,7 +437,7 @@ export class City {
     let mast = null, mastH = -Infinity;
     for (let i = 0; i < BLOCKS; i++) {
       for (let j = 0; j < BLOCKS; j++) {
-        if (this.landmarkBlocks.has(`${i},${j}`)) continue;
+        if (this.landmarkBlocks.has(`${i},${j}`) || j === RAIL_ROW) continue;
         const hh = heightAt(streetAt(i) + BLOCK / 2, streetAt(j) + BLOCK / 2);
         if (hh > mastH) [mast, mastH] = [`${i},${j}`, hh];
       }
@@ -431,12 +454,21 @@ export class City {
         const h = BLOCK / 2 - ROAD_W / 2;
         const x0 = cx - h, x1 = cx + h, z0 = cz - h, z1 = cz + h;
         // a block's top only twists gently (bilinear between its four corners): a 3×3 grid is plenty
-        ground.grid(x0, z0, x1, z1, (x1 - x0) / 3, (z1 - z0) / 3, CURB, pavement);
+        // (on the railway's row, two halves either side of its corridor, each edged with a kerb)
+        const ra = j === RAIL_ROW ? railHW(cx) : 0;
+        const halves = ra ? [[z0, RAIL_Z - ra], [RAIL_Z + ra, z1]] : [[z0, z1]];
+        for (const [za, zb] of halves) {
+          ground.grid(x0, za, x1, zb, (x1 - x0) / 3, (zb - za) / (ra ? 2 : 3), CURB, pavement);
+          ground.skirt(x1, za, x1, zb, 1, 0, Infinity, pavement);
+          ground.skirt(x0, za, x0, zb, -1, 0, Infinity, pavement);
+        }
         // (a block's edges run straight between its corners, so one piece per kerb)
         ground.skirt(x0, z1, x1, z1, 0, 1, Infinity, pavement);
         ground.skirt(x0, z0, x1, z0, 0, -1, Infinity, pavement);
-        ground.skirt(x1, z0, x1, z1, 1, 0, Infinity, pavement);
-        ground.skirt(x0, z0, x0, z1, -1, 0, Infinity, pavement);
+        if (ra) {
+          ground.skirt(x0, RAIL_Z - ra, x1, RAIL_Z - ra, 0, 1, Infinity, pavement);
+          ground.skirt(x0, RAIL_Z + ra, x1, RAIL_Z + ra, 0, -1, Infinity, pavement);
+        }
         const lot = h - SIDEWALK;
         // along the highway the buildings stand back from the street, clear of its wide deck
         const under = i >= HIGHWAY_FROM;
@@ -446,12 +478,24 @@ export class City {
         const landmark = this.landmarkBlocks.get(`${i},${j}`);
         if (landmark) {
           this.buildLandmark(landmark, cx, cz, lot, lm, grass, trees, col);
+        } else if (ra) {
+          // the railway through the middle, buildings either side backing onto it
+          this.buildBlock(cx, cz, cx - lot, lz0, cx + lot, RAIL_Z - ra - 1, { n: false }, false, walls, roofs, awnings, signs, r);
+          this.buildBlock(cx, cz, cx - lot, RAIL_Z + ra + 1, cx + lot, lz1, { s: false }, false, walls, roofs, awnings, signs, r);
+          alley = 'x';
         } else if (this.garageBlocks.has(`${i},${j}`)) {
           clear = this.buildGarage(i, j, cx, cz, lot, walls, roofs, awnings, signs, r);
         } else if (this.isPark(i, j, r)) {
           this.parks.add(`${i},${j}`);
           grass.grid(cx - lot, cz - lot, cx + lot, cz + lot, (2 * lot) / 3, (2 * lot) / 3, CURB + 0.07, col.setHex(0x6fae55)); // clear of the pavement under it, even on a slope
-          this.plantPark(cx, cz, lot, trees, r);
+          // an east-west alley coming out right across the street from it makes a jump (stunts.js
+          // puts a kicker at its mouth): keep a lane clear through the park to land in
+          const a = this.alleys.find((al) => al.x1 - al.x0 > al.z1 - al.z0 && Math.abs((al.z0 + al.z1) / 2 - cz) < 1 && Math.abs(al.x1 - (cx - BLOCK + h)) < 1);
+          if (a) {
+            this.jumps.push({ x: a.x1, z: cz, dx: 1 });
+            alley = 'x';
+          }
+          this.plantPark(cx, cz, lot, trees, r, a ? 10 : 0);
         } else if (hash2(i, j, 77) < ALLEY_CHANCE) {
           // an alley straight through the middle, north-south or east-west, with buildings either side
           alley = hash2(i, j, 78) < 0.5 ? 'z' : 'x';
@@ -469,7 +513,7 @@ export class City {
         } else {
           this.buildBlock(cx, cz, cx - lot, lz0, cx + lot, lz1, {}, false, walls, roofs, awnings, signs, r);
         }
-        this.streetFurniture(cx, cz, h, trees, lamps, r, alley, clear);
+        this.streetFurniture(cx, cz, h, trees, lamps, r, alley, clear, ra || ALLEY_W / 2);
       }
     }
     // the edge of town: a sidewalk round the outside of the outer streets, then an unbroken
@@ -485,30 +529,39 @@ export class City {
       if (tunnelRoad((xs[k] + xs[k + 1]) / 2)) continue;
       ground.strip([xs[k], xs[k + 1]], -wall, -edge, 'x', CURB, pavement);
     }
-    ground.strip(inner, edge, wall, 'z', CURB, pavement); // east (+x)
-    // west, leaving out the roadway where the suburb's streets carry on
-    for (let k = 0; k < inner.length - 1; k++) {
-      if (suburbRoadAt((inner[k] + inner[k + 1]) / 2)) continue;
-      ground.strip([inner[k], inner[k + 1]], -wall, -edge, 'z', CURB, pavement);
+    // east and west, leaving out the railway's corridor (rail.js draws its cutting there), and on
+    // the west the roadway where the suburb's streets carry on
+    const sideCuts = [...new Set([...inner, RAIL_Z - RAIL_HW, RAIL_Z + RAIL_HW])].sort((a, b) => a - b);
+    const railGap = (c) => Math.abs(c - RAIL_Z) < RAIL_HW;
+    for (let k = 0; k < sideCuts.length - 1; k++) {
+      const mid = (sideCuts[k] + sideCuts[k + 1]) / 2;
+      if (railGap(mid)) continue;
+      ground.strip([sideCuts[k], sideCuts[k + 1]], edge, wall, 'z', CURB, pavement);
+      if (!suburbRoadAt(mid)) ground.strip([sideCuts[k], sideCuts[k + 1]], -wall, -edge, 'z', CURB, pavement);
     }
     ground.skirt(-edge, edge, edge, edge, 0, -1, 6, pavement);
     ground.skirt(-edge, -edge, TUNNEL_X - ROAD_W / 2, -edge, 0, 1, 6, pavement);
     ground.skirt(TUNNEL_X + ROAD_W / 2, -edge, edge, -edge, 0, 1, 6, pavement);
-    ground.skirt(edge, -edge, edge, edge, -1, 0, 6, pavement);
+    ground.skirt(edge, -edge, edge, RAIL_Z - RAIL_HW, -1, 0, 6, pavement);
+    ground.skirt(edge, RAIL_Z + RAIL_HW, edge, edge, -1, 0, 6, pavement);
     {
-      // the west kerb, broken where the suburb's streets go through, and the kerbs along each gap
+      // the west kerb, broken where the suburb's streets and the railway go through, and the kerbs
+      // along each street's gap
       let z0 = -edge;
-      for (const j of SUBURB_STREETS) {
-        const zs = streetAt(j);
-        ground.skirt(-edge, z0, -edge, zs - ROAD_W / 2, 1, 0, 6, pavement);
-        ground.skirt(-wall, zs - ROAD_W / 2, -edge, zs - ROAD_W / 2, 0, 1, 6, pavement);
-        ground.skirt(-wall, zs + ROAD_W / 2, -edge, zs + ROAD_W / 2, 0, -1, 6, pavement);
-        z0 = zs + ROAD_W / 2;
+      const gaps = [...SUBURB_STREETS.map((j) => [streetAt(j) - ROAD_W / 2, streetAt(j) + ROAD_W / 2, true]), [RAIL_Z - RAIL_HW, RAIL_Z + RAIL_HW, false]].sort((a, b) => a[0] - b[0]);
+      for (const [g0, g1, street] of gaps) {
+        ground.skirt(-edge, z0, -edge, g0, 1, 0, 6, pavement);
+        if (street) {
+          ground.skirt(-wall, g0, -edge, g0, 0, 1, 6, pavement);
+          ground.skirt(-wall, g1, -edge, g1, 0, -1, 6, pavement);
+        }
+        z0 = g1;
       }
       ground.skirt(-edge, z0, -edge, edge, 1, 0, 6, pavement);
     }
     this.buildEdge(walls, roofs, r);
     this.paintStreets(marks);
+    this.buildManholes();
 
     const add = (b, mat, { shadow = true, receive = false } = {}) => {
       const m = new THREE.Mesh(b.geometry(), mat);
@@ -519,12 +572,18 @@ export class City {
     };
     wallB.meshes(this.group, this.wallMat);
     solidB.meshes(this.group, new THREE.MeshLambertMaterial({ vertexColors: true }));
-    surfB.meshes(this.group, new THREE.MeshLambertMaterial({ vertexColors: true }), { shadow: false, receive: true });
-    const markMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // (with grain and patches laid over them: look.js)
+    surfB.meshes(this.group, worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.34), { shadow: false, receive: true });
+    const markMat = worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.6); // (worn paint)
     marks.meshes(this.group, markMat, { shadow: false, receive: true });
     this.buildSigns(signs);
     this.buildTrees(trees);
     this.buildLamps(lamps);
+    // contact shadows under the trees and lamps
+    this.blobs = new Blobs(this.group, trees.length + lamps.length, 0.36);
+    for (const t of trees) this.blobs.add(t.x, heightAt(t.x, t.z) + CURB, t.z, 3.6 * t.s, 3.6 * t.s, 0, normalAt(t.x, t.z, new THREE.Vector3()));
+    for (const l of lamps) this.blobs.add(l.x, heightAt(l.x, l.z) + CURB, l.z, 1.0, 1.0, 0, normalAt(l.x, l.z, new THREE.Vector3()));
+    this.blobs.end();
     this.buildTanks();
     this.buildLandmarkExtras();
   }
@@ -555,6 +614,17 @@ export class City {
           t = TUNNEL_X + PORTAL_HW;
           continue;
         }
+        // east and west, a gap for the metro's tunnel mouth (rail.js), with a building over it
+        // (its underside the top of the mouth: 5.8 m over the rails, which are 0.1 m up)
+        if ((east || west) && t >= RAIL_Z - RAIL_HW && t < RAIL_Z + RAIL_HW) {
+          const hc = heightAt(east ? LIMIT : -LIMIT, RAIL_Z), yb = hc + 5.9, top = hc + Math.round(34 / WIN_V) * WIN_V + 0.6;
+          const [x0, z0, x1, z1] = rect(RAIL_Z - RAIL_HW, RAIL_Z + RAIL_HW, EDGE_DEPTH);
+          walls[1].box(x0, yb, z0, x1, top, z1, { wallUV: true, top: false });
+          roofs.flat(x0, z0, x1, z1, top);
+          roofs.under(x0, z0, x1, z1, yb);
+          t = RAIL_Z + RAIL_HW;
+          continue;
+        }
         // on the east side, an open gap the highway passes through
         // on the west side, a gap for each of the suburb's streets
         if (west && westGap(t) !== undefined) {
@@ -568,6 +638,7 @@ export class City {
         let w = Math.min(b - t, 12 + r() * 16);
         if (south && t < TUNNEL_X - PORTAL_HW && t + w > TUNNEL_X - PORTAL_HW) w = TUNNEL_X - PORTAL_HW - t;
         if (east && t < HIGHWAY_Z - HIGHWAY_GAP && t + w > HIGHWAY_Z - HIGHWAY_GAP) w = HIGHWAY_Z - HIGHWAY_GAP - t;
+        if ((east || west) && t < RAIL_Z - RAIL_HW && t + w > RAIL_Z - RAIL_HW) w = RAIL_Z - RAIL_HW - t;
         if (west && westNext(t, w) !== undefined) w = westNext(t, w) - SUBURB_GAP - t;
         const [x0, z0, x1, z1] = rect(t, t + w, EDGE_DEPTH * (0.75 + r() * 0.25));
         const corners = [heightAt(x0, z0), heightAt(x1, z0), heightAt(x0, z1), heightAt(x1, z1)];
@@ -822,8 +893,11 @@ export class City {
   // Places outside the city grid that have ground of their own (the tunnel, the harbor): each
   // { x0, z0, x1, z1, height(x, z), ceiling?(x, z) }. The first that holds (x, z) wins.
   // a: { x0, x1, z0, z1, height(x, z), and optionally contains(x, z) for a shape inside that box }
-  addArea(a) {
-    (this.areas || (this.areas = [])).push(a);
+  // (first: ahead of the ones already there, to take over part of one: the metro's tracks)
+  addArea(a, first = false) {
+    const list = this.areas || (this.areas = []);
+    if (first) list.unshift(a);
+    else list.push(a);
   }
 
   areaAt(x, z) {
@@ -990,7 +1064,7 @@ export class City {
     const lot = BLOCK / 2 - ROAD_W / 2 - SIDEWALK;
     for (let i = 0; i < BLOCKS; i++) {
       for (let j = 0; j < BLOCKS; j++) {
-        if (this.landmarkBlocks.has(`${i},${j}`) || hash2(i, j, 77) < ALLEY_CHANCE) continue;
+        if (this.landmarkBlocks.has(`${i},${j}`) || hash2(i, j, 77) < ALLEY_CHANCE || j === RAIL_ROW) continue;
         if (i >= 3 && i <= 4 && j >= 2 && j <= 3) continue;
         const cx = streetAt(i) + BLOCK / 2, cz = streetAt(j) + BLOCK / 2;
         let best = null;
@@ -1283,10 +1357,12 @@ export class City {
     this.spots.push(spot);
   }
 
-  plantPark(cx, cz, h, trees, r) {
+  // (lane: keep this far either side of the middle, east-west, clear for landing a jump in)
+  plantPark(cx, cz, h, trees, r, lane = 0) {
     const n = 10 + Math.floor(r() * 8);
     for (let k = 0; k < n; k++) {
       const x = cx + (r() * 2 - 1) * (h - 3), z = cz + (r() * 2 - 1) * (h - 3);
+      if (Math.abs(z - cz) < lane) continue;
       trees.push({ x, z, s: 0.9 + r() * 0.6 });
       this.addSolid(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 'tree', 3);
     }
@@ -1295,12 +1371,12 @@ export class City {
   // Street trees and lamps along the sidewalk edges of a block, kept clear of the corners
   // (alley: 'x' or 'z' if one runs through the block that way, so its mouths are kept clear)
   // (clear: { x0, z0, x1, z1 } a stretch of sidewalk to keep free, a garage's way in)
-  streetFurniture(cx, cz, h, trees, lamps, r, alley = null, clear = null) {
+  streetFurniture(cx, cz, h, trees, lamps, r, alley = null, clear = null, alleyHW = ALLEY_W / 2) {
     const edge = h - 0.7; // just in from the kerb
     for (const [ex, ez, along] of [[edge, 0, 'z'], [-edge, 0, 'z'], [0, edge, 'x'], [0, -edge, 'x']]) {
       for (let t = -h + 8; t <= h - 8; t += 12) {
-        // an alley running across this edge comes out at t = 0
-        if (alley && alley !== along && Math.abs(t) < ALLEY_W / 2 + 2) continue;
+        // an alley (or the railway) running across this edge comes out at t = 0
+        if (alley && alley !== along && Math.abs(t) < alleyHW + 3) continue;
         const x = cx + (along === 'x' ? t : ex), z = cz + (along === 'z' ? t : ez);
         if (clear && x > clear.x0 && x < clear.x1 && z > clear.z0 && z < clear.z1) continue;
         if (along === 'x' && Math.abs(z - HIGHWAY_Z) < ROAD_W && x > streetAt(HIGHWAY_FROM)) continue; // (the highway's columns stand there instead)
@@ -1314,6 +1390,49 @@ export class City {
         }
       }
     }
+  }
+
+  // Manhole covers in the lanes and drain grates along the kerbs, a few to every block of street
+  // (not in the intersections, on the metro's crossings or the highway's ramp): two instanced meshes
+  buildManholes() {
+    const r = mulberry32(31), holes = [], drains = [];
+    const ok = (x, z) => !highwayRampAt(x, z) && Math.abs(z - RAIL_Z) > RAIL_HW + 4;
+    for (let i = 0; i <= BLOCKS; i++) {
+      const s = streetAt(i);
+      for (let b = 0; b < BLOCKS; b++) {
+        const a0 = streetAt(b) + ROAD_W / 2 + 4, a1 = streetAt(b + 1) - ROAD_W / 2 - 4;
+        // along the north-south street i, and along the east-west street i
+        for (const ns of [true, false]) {
+          const at = (t, o) => (ns ? [s + o, t] : [t, s + o]);
+          if (r() < 0.8) {
+            const [x, z] = at(a0 + 4 + r() * (a1 - a0 - 8), (r() < 0.5 ? -1 : 1) * (r() < 0.5 ? LANE_W / 2 : LANE_W * 1.5));
+            if (ok(x, z) && (ns || Math.abs(z - RAIL_Z) > RAIL_HW + 4)) holes.push({ x, z, yaw: r() * Math.PI });
+          }
+          for (const t of [a0, a1]) {
+            for (const sg of [-1, 1]) {
+              const [x, z] = at(t, sg * (ROAD_W / 2 - 0.35));
+              if (ok(x, z)) drains.push({ x, z, yaw: ns ? 0 : Math.PI / 2 });
+            }
+          }
+        }
+      }
+    }
+    const put = (list, geo, tex) => {
+      const mat = new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const im = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length));
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), n = new THREE.Vector3();
+      list.forEach((it, k) => {
+        normalAt(it.x, it.z, n);
+        q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n).multiply(q2.setFromAxisAngle(new THREE.Vector3(0, 1, 0), it.yaw));
+        im.setMatrixAt(k, m.compose(p.set(it.x, heightAt(it.x, it.z) + 0.012, it.z), q, one));
+      });
+      im.count = list.length;
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      this.group.add(im);
+    };
+    put(holes, new THREE.CircleGeometry(0.42, 20).rotateX(-Math.PI / 2), manholeTexture());
+    put(drains, new THREE.PlaneGeometry(0.4, 0.9).rotateX(-Math.PI / 2), drainTexture());
   }
 
   // Lane lines: double yellow down the middle, dashed white between lanes, stop lines and zebra

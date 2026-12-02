@@ -9,13 +9,16 @@
 // main.js hides the harbor while you're in town and parks the traffic while you're down here.
 
 import * as THREE from 'three';
-import { Builder, HALF, LIMIT, ROAD_W, LANE_W, CURB, EDGE_DEPTH, TUNNEL_X, TUNNEL_HW, TUNNEL_H, heightAt } from './city.js';
+import { worldDetail } from './look.js';
+import { Builder, HALF, LIMIT, ROAD_W, LANE_W, CURB, EDGE_DEPTH, TUNNEL_X, TUNNEL_HW, TUNNEL_H, heightAt, groundAO } from './city.js';
 import { addLamp } from './nightlights.js';
 import { mulberry32 } from './rng.js';
 
 const T_LEN = 300; // from the edge of town (z = -LIMIT) to the harbor portal
 export const QUAY_Y = 2; // the harbor's ground, flat
-const WATER_Y = QUAY_Y - 2.6;
+export const WATER_Y = QUAY_Y - 2.6;
+// the water jump (stunts.js): an opening in the low wall along the water's edge, west of the west pier
+export const JUMP_GAP = [-141, -120];
 export const HX = 200; // half width of the harbor, cliff to cliff
 export const HEADLAND = 60; // how far the land either side of the bay reaches out past its cliffs
 // the highway comes in from the east through a cut in the headland, onto the quay between the
@@ -23,6 +26,10 @@ export const HEADLAND = 60; // how far the land either side of the bay reaches o
 export const HARBOR_ROAD_Z = -(LIMIT + T_LEN) - 86;
 const CUT_HW = 19; // half width of that cut
 export const WEST_CUT_HW = 12.5; // and of the one through the west headland, for Harbor Road out to the suburb
+// the metro (rail.js) runs along the back of the quay, between the cliff and the warehouses, into
+// both side cliffs: the openings left in them for its tunnel mouths
+export const HARBOR_RAIL_Z = -(LIMIT + T_LEN) - 12;
+const MOUTH_HW = 4.6, MOUTH_Y0 = QUAY_Y - 0.8, MOUTH_Y1 = QUAY_Y + 6.1;
 const QD = 220; // from the cliff at the back to the water's edge
 const PIER_HW = 8;
 const PIERS = [{ x: -110, len: 90 }, { x: 0, len: 150, light: true }, { x: 110, len: 90 }];
@@ -67,6 +74,7 @@ export class Harbor {
     const TB = new Builder(), TS = new Builder(), TM = new Builder(); // the tunnel
     const B = new Builder(), S = new Builder(), M = new Builder(); // the harbor
     const G = new Builder(); // the tunnel's lights (unlit, always on)
+    B.ao = (x, y) => groundAO(y - QUAY_Y); // (baked shading on the sheds, cliffs and yard, darker toward the quay)
     // something solid: a building (all the way up) or, given a kind, only between y0 and y1
     const wall = (x0, z0, x1, z1, y0 = 0, y1 = 40, kind = 'building') => {
       const s = city.addSolid(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), kind, y1 - y0);
@@ -146,8 +154,15 @@ export class Harbor {
       const split = (a, b) => [[a, c0], [c1, b]];
       for (const [za, zb] of split(qz0 - 260, zH)) {
         S.flat(x0, za, x1, zb, PY, GRASS);
-        // the bay's side cliff, facing in, and the headland behind it, solid
-        B.face(P(x, zb, WATER_Y - 2), P(x, za, WATER_Y - 2), P(x, za, PY), P(x, zb, PY), [-sx, 0, 0], ROCK);
+        // the bay's side cliff, facing in (round the metro's mouth), and the headland behind it, solid
+        const face = (z0, z1, y0, y1) => B.face(P(x, z1, y0), P(x, z0, y0), P(x, z0, y1), P(x, z1, y1), [-sx, 0, 0], ROCK);
+        const m0 = HARBOR_RAIL_Z - MOUTH_HW, m1 = HARBOR_RAIL_Z + MOUTH_HW;
+        if (m0 > za && m1 < zb) {
+          face(za, m0, WATER_Y - 2, PY);
+          face(m1, zb, WATER_Y - 2, PY);
+          face(m0, m1, WATER_Y - 2, MOUTH_Y0);
+          face(m0, m1, MOUTH_Y1, PY);
+        } else face(za, zb, WATER_Y - 2, PY);
         wall(x0, za, x1, zb === zH ? zH + 2 : zb);
       }
       // and the outside faces of the land, down to the plain
@@ -181,7 +196,7 @@ export class Harbor {
       B.flat(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), QUAY_Y + RAIL + 0.01, TOPC);
       wall(x0, z0, x1, z1, QUAY_Y - 2, QUAY_Y + RAIL, 'wall');
     };
-    const gaps = PIERS.map((p) => [tx + p.x - PIER_HW, tx + p.x + PIER_HW]).sort((a, b) => a[0] - b[0]);
+    const gaps = [...PIERS.map((p) => [tx + p.x - PIER_HW, tx + p.x + PIER_HW]), JUMP_GAP].sort((a, b) => a[0] - b[0]);
     let from = tx - HX;
     for (const [g0, g1] of gaps) {
       rail(from, qz0, g0, qz0 + 0.5);
@@ -364,11 +379,12 @@ export class Harbor {
 
     // ---------- meshes ----------
     const solidMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const paintMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const groundMat = worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.34);
+    const paintMat = worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.6);
     const meshes = (group, solidB, groundB, paintB) => {
       const solid = new THREE.Mesh(solidB.geometry(), solidMat);
       solid.castShadow = solid.receiveShadow = true;
-      const ground = new THREE.Mesh(groundB.geometry(), solidMat);
+      const ground = new THREE.Mesh(groundB.geometry(), groundMat);
       ground.receiveShadow = true;
       const paint = new THREE.Mesh(paintB.geometry(), paintMat);
       paint.receiveShadow = true;

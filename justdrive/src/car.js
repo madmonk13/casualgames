@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { DEFAULT_COLORS, DEFAULT_STYLE } from './save.js';
 import { tailMat, headMat, glassMat } from './vehicles.js';
 import { glowGeometry, glowMesh } from './nightlights.js';
+import { TILE, tileUV, shadeByHeight, noiseTexture } from './look.js';
 
 export const CAR_L = 4.4;
 export const CAR_W = 1.9;
@@ -119,6 +120,7 @@ export const STYLES = {
 // GLASS_LIFT off the body, clear of the racing stripes (STRIPE_LIFT) that run under them; along
 // the roof the glass tucks under the painted roof, where the stripes ride on top.
 const STRIPE_LIFT = 0.025, GLASS_LIFT = 0.05;
+const CABIN_IN = 0.09; // how far the cabin's sides step in from the body's
 function glassProfile(body, [ci, fi, bi, di]) {
   const out = inflate(body, GLASS_LIFT);
   const [cowl, rf, rb, deck] = [out[ci], out[fi], out[bi], out[di]];
@@ -196,7 +198,25 @@ export function buildCar(styleName = DEFAULT_STYLE) {
   group.add(spin);
   spin.add(tilt);
 
-  const paint = new THREE.MeshPhongMaterial({ color: DEFAULT_COLORS.body, shininess: 60, specular: 0x444444, flatShading: true });
+  const paint = new THREE.MeshPhongMaterial({ color: DEFAULT_COLORS.body, shininess: 60, specular: 0x444444, flatShading: true, vertexColors: true });
+  // mud: thrown up low on the sides and splashed about, more of it the more damage you've taken
+  const dirt = { value: 0 };
+  paint.onBeforeCompile = (sh) => {
+    sh.uniforms.uDirt = dirt;
+    sh.uniforms.dirtMap = { value: noiseTexture() };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCarPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarPos = position;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCarPos;\nuniform float uDirt;\nuniform sampler2D dirtMap;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          float low = 1.0 - smoothstep(0.3, 1.1, vCarPos.y);
+          float n = texture2D(dirtMap, vCarPos.zx * 0.45 + vCarPos.y * 0.21).r * 0.6 + texture2D(dirtMap, vCarPos.zy * 0.9 + 0.5).r * 0.4;
+          float a = clamp(uDirt * (low * 1.5 + 0.3) * (n * 1.8 - 0.25), 0.0, 0.85);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.29, 0.24, 0.18), a);
+        }`);
+  };
   const stripe = new THREE.MeshPhongMaterial({ color: DEFAULT_COLORS.stripe, shininess: 60, specular: 0x444444, flatShading: true });
   const rims = new THREE.MeshLambertMaterial({ color: DEFAULT_COLORS.rims });
   const dark = new THREE.MeshLambertMaterial({ color: 0x1b1c20, flatShading: true });
@@ -205,7 +225,7 @@ export function buildCar(styleName = DEFAULT_STYLE) {
   const flameCoreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
 
   // the parts of the current body style, rebuilt whenever the style changes
-  let style, bumper, wing, flames, wheels, wheelR, cockpit;
+  let style, bumper, wing, flames, wheels, wheelR, cockpit, steering, steeringSpin;
   const geos = [];
 
   function build(name) {
@@ -215,15 +235,31 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     style = STYLES[name] || STYLES[DEFAULT_STYLE];
     const S = style;
     const add = (geo, mat, shadow = true, parent = tilt) => {
+      // (the lamps take the lens from the cars' atlas; the paint its baked shading, darker low down)
+      if ((mat === headMat || mat === tailMat) && !geo.userData.tiled) tileUV(geo, TILE.lens);
+      if (mat === paint && !geo.getAttribute('color')) shadeByHeight(geo, 0.25, 1.1, 0.62, 1.0);
       const m = new THREE.Mesh(geo, mat);
       m.castShadow = shadow;
       parent.add(m);
       geos.push(geo);
       return m;
     };
-    add(profileGeo(S.body, CAR_W), paint);
+    // the body up to the waistline, and the cabin on it a little narrower, so the sides step in
+    // above the doors (an open car is all one piece)
+    const cowl = S.body[S.cabin ? S.cabin[0] : 4];
+    if (S.cabin) {
+      const [ci, , , di] = S.cabin;
+      add(profileGeo(S.body.filter((_, k) => !(k > ci && k < di)), CAR_W), paint);
+      add(profileGeo(S.cabin.map((k) => S.body[k]), CAR_W - 2 * CABIN_IN), paint);
+    } else add(profileGeo(S.body, CAR_W), paint);
     // (every layer on the body stands a few centimetres clear of it, so they never flicker)
-    if (S.cabin) add(profileGeo(glassProfile(S.body, S.cabin), CAR_W + 0.06), glassMat, false);
+    if (S.cabin) add(profileGeo(glassProfile(S.body, S.cabin), CAR_W - 2 * CABIN_IN + 0.06), glassMat, false);
+    // wheel arches (dark, behind the tyres) and wing mirrors
+    for (const sx of [-1, 1]) {
+      for (const z of [S.wheel.front, S.wheel.rear]) add(new THREE.CylinderGeometry(S.wheel.r + 0.09, S.wheel.r + 0.09, 0.03, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(sx * (CAR_W / 2 + 0.005), S.wheel.r, z), dark, false);
+      add(box(0.16, 0.04, 0.05, sx * (CAR_W / 2 - CABIN_IN + 0.06), cowl[1] + 0.06, cowl[0] - 0.12), dark, false);
+      add(box(0.1, 0.13, 0.17, sx * (CAR_W / 2 - CABIN_IN + 0.17), cowl[1] + 0.1, cowl[0] - 0.12), paint);
+    }
     for (const sx of [-0.18, 0.18]) add(profileGeo(inflate(S.body, STRIPE_LIFT), 0.2).translate(sx, 0, 0), stripe, false);
     // the bonnet and dashboard as seen from the driver's seat, shown only in the in-car view (see
     // setInside): from in there the body's own panels are seen from behind, so they don't draw
@@ -234,7 +270,23 @@ export function buildCar(styleName = DEFAULT_STYLE) {
       ...[-0.18, 0.18].map((sx) => add(hoodGeo(hoodPts, 0.1, sx, 0.02), stripe, false)),
       // the dashboard: flat from the foot of the windscreen back to just short of the driver
       add(hoodGeo([[cz, cy], [cz - 1.3, cy]], CAR_W / 2, 0, -0.01), dark, false),
+      // the instruments' hood in front of the driver, and the mirror at the top of the windscreen
+      add(box(0.46, 0.1, 0.14, 0.35, cy + 0.05, cz - 0.03), dark, false),
+      ...(S.cabin ? [add(box(0.26, 0.07, 0.04, 0, S.body[S.cabin[1]][1] - 0.13, S.body[S.cabin[1]][0] - 0.12), dark, false)] : []),
     ];
+    // the steering wheel, tilted toward the driver; it turns with the front wheels
+    steering = new THREE.Group();
+    steering.position.set(0.35, cy + 0.09, cz - 0.16); // (far enough from the driver's eye to stay clear of the camera's near plane)
+    steering.rotation.x = -0.35;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 6, 18), dark);
+    const spokes = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.02), dark);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 10).rotateX(Math.PI / 2), dark);
+    steeringSpin = new THREE.Group();
+    steeringSpin.add(rim, spokes, hub);
+    steering.add(steeringSpin);
+    tilt.add(steering);
+    geos.push(rim.geometry, spokes.geometry, hub.geometry);
+    cockpit.push(rim, spokes, hub);
     for (const m of cockpit) m.visible = false;
 
     // front bumper hangs from its left end, so it can droop at the right when it's damaged
@@ -324,7 +376,8 @@ export function buildCar(styleName = DEFAULT_STYLE) {
   function showDamage(d) {
     if (Math.abs(d - shownDamage) < 0.01) return;
     shownDamage = d;
-    paint.color.copy(basePaint).lerp(grime, d * 0.45);
+    paint.color.copy(basePaint).lerp(grime, d * 0.15);
+    dirt.value = d;
     stripe.color.copy(baseStripe).lerp(grime, d * 0.5);
     bumper.rotation.z = -Math.max(0, d - 0.3) * 0.35;
     if (wing) wing.rotation.z = -Math.max(0, d - 0.55) * 0.5;
@@ -386,6 +439,7 @@ export function buildCar(styleName = DEFAULT_STYLE) {
         w.spinner.rotation.x = wheelAngle;
         w.pivot.rotation.y = w.front ? -steerAngle : 0;
       }
+      steeringSpin.rotation.z = steerAngle * 2.4; // (the steering wheel turns a lot more than the road wheels)
       // lean out of turns, squat under boost, and droop the suspension in the air
       const rollTarget = s.airborne || s.crashed ? 0 : s.steer * 0.06 * Math.min(1, s.speed / 20);
       roll += (rollTarget - roll) * k;

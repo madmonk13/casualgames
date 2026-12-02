@@ -13,7 +13,9 @@
 // well inside town.
 
 import * as THREE from 'three';
-import { Builder, ChunkedBuilder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, streetAt, heightAt, SUBURB_STREETS, BANK_RUN, WEST } from './city.js';
+import { worldDetail } from './look.js';
+import { Builder, ChunkedBuilder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, streetAt, heightAt, SUBURB_STREETS, BANK_RUN, WEST, RAIL_Z, RAIL_HW, RAIL_ST_HW, groundAO } from './city.js';
+import { Blobs } from './shadows.js';
 import { addLamp } from './nightlights.js';
 import { vehicleParts, randomPaint } from './vehicles.js';
 import { signMesh } from './harbor.js';
@@ -135,15 +137,28 @@ export class Suburb {
 
     // ---------- builders ----------
     const B = new ChunkedBuilder(); // buildings: walls, roofs, doors (vertex colours, cast shadows)
+    B.ao = (x, y) => groundAO(y - PLAIN); // (baked shading, darker toward the ground)
     const Wn = new ChunkedBuilder(); // windows (they glow after dark)
     const G = new ChunkedBuilder(); // roads, sidewalks, driveways, lots, the field (take shadows)
     const P = new ChunkedBuilder(); // paint, over the roads
     const ROAD = C(0x55585f), CONCRETE = C(0xc9c6bd), PAINT_Y = C(0xf2c230), PAINT_W = C(0xf2f2ee), LAWN = C(0x6fb04f);
     const UP = [0, 1, 0];
 
-    // the lawns under it all
+    // the lawns under it all (but not under the metro's line, which has its own bed and goes down
+    // into a cutting at the west end: rail.js)
+    const lineX0 = -1030, lineZ0 = RAIL_Z - RAIL_HW, lineZ1 = RAIL_Z + RAIL_HW;
     for (let x = WEST.x0; x < FOOT - 0.01; x += 80) {
-      for (let z = WEST.z0; z < WEST.z1 - 0.01; z += 80) G.flat(x, z, Math.min(FOOT, x + 80), Math.min(WEST.z1, z + 80), PLAIN, LAWN);
+      for (let z = WEST.z0; z < WEST.z1 - 0.01; z += 80) {
+        const x1 = Math.min(FOOT, x + 80), z1 = Math.min(WEST.z1, z + 80);
+        if (x1 <= lineX0 || z1 <= lineZ0 || z >= lineZ1) {
+          G.flat(x, z, x1, z1, PLAIN, LAWN);
+          continue;
+        }
+        if (x < lineX0) G.flat(x, z, lineX0, z1, PLAIN, LAWN);
+        const xa = Math.max(x, lineX0);
+        if (z < lineZ0) G.flat(xa, z, x1, lineZ0, PLAIN, LAWN);
+        if (z1 > lineZ1) G.flat(xa, lineZ1, x1, z1, PLAIN, LAWN);
+      }
     }
 
     // a strip along a street from offset o0 to o1 (right of the centre line), at y(x, z)
@@ -242,6 +257,7 @@ export class Suburb {
         if (x < WEST.x0 + 5 || x > FOOT - 4 || z < WEST.z0 + 5 || z > WEST.z1 - 5) return null;
         if (clearance(x, z) < SIDEWALK - 0.3) return null;
         if (reserved.some((R) => inRect(R, x, z, 2))) return null;
+        if (Math.abs(z - RAIL_Z) < RAIL_ST_HW + 3) return null; // (the metro runs straight across, east-west)
         const e = ((x - POND.x) / POND.rx) ** 2 + ((z - POND.z) / POND.rz) ** 2;
         if (e < 2) return null;
       }
@@ -296,7 +312,7 @@ export class Suburb {
         next = d + 46;
         const ax = (q.x - p.x) / l, az = (q.z - p.z) / l, nx = az, nz = -ax; // right of the street
         const o = s.hw + SIDEWALK - 0.4, x = p.x + nx * o, z = p.z + nz * o;
-        if (nearJoin(p, q, 16) || clearance(x, z) < SIDEWALK - 0.6) continue;
+        if (nearJoin(p, q, 16) || clearance(x, z) < SIDEWALK - 0.6 || Math.abs(z - RAIL_Z) < RAIL_ST_HW + 3) continue;
         lamps.push({ x, z, rot: Math.atan2(nx, nz) }); // (its arm, along local -z, reaching over the street)
       }
     }
@@ -321,8 +337,8 @@ export class Suburb {
     const winMat = new THREE.MeshLambertMaterial({ vertexColors: true, color: 0x26384f, emissive: 0x000000 });
     addLamp(winMat, 0xffd98a);
     Wn.meshes(this.group, winMat, { shadow: false });
-    G.meshes(this.group, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), { shadow: false, receive: true });
-    P.meshes(this.group, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), { shadow: false, receive: true });
+    G.meshes(this.group, worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), 0.34), { shadow: false, receive: true });
+    P.meshes(this.group, worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 0.6), { shadow: false, receive: true });
     this.buildTrees(trees);
     this.buildKnockables(mailboxes, pickets, hedges, lamps);
     this.buildParked(parked);
@@ -661,12 +677,16 @@ export class Suburb {
 
   // ---------- trees (solid) ----------
   buildTrees(list) {
-    const kept = list.filter(([x, z]) => this.clearance(x, z) > 1.2 && x < FOOT - 2 && x > WEST.x0 + 2 && z > WEST.z0 + 2 && z < WEST.z1 - 2);
+    const kept = list.filter(([x, z]) => this.clearance(x, z) > 1.2 && x < FOOT - 2 && x > WEST.x0 + 2 && z > WEST.z0 + 2 && z < WEST.z1 - 2 && Math.abs(z - RAIL_Z) > RAIL_ST_HW + 2.5);
     const trunkGeo = new THREE.CylinderGeometry(0.15, 0.22, 2.4, 5).translate(0, 1.0, 0);
     const crownGeo = new THREE.IcosahedronGeometry(1.6, 0).translate(0, 3.4, 0);
     const trunk = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a32 }), kept.length);
     const crown = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), kept.length);
     const r = mulberry32(99), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
+    // contact shadows under them
+    const blobs = new Blobs(this.group, kept.length, 0.34);
+    for (const [x, z, sc] of kept) blobs.add(x, PLAIN, z, 3.8 * sc, 3.8 * sc);
+    blobs.end();
     kept.forEach(([x, z, sc], k) => {
       q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, r() * Math.PI * 2);
       m.compose(p.set(x, PLAIN - 0.1, z), q, s.set(sc, sc * (0.85 + r() * 0.4), sc));
@@ -731,7 +751,7 @@ export class Suburb {
       const spec = { sedan: [1.8, 4.5], suv: [1.95, 4.8], hatch: [1.75, 3.9], pickup: [2.0, 5.3], van: [2.0, 5.2] }[type];
       for (const [key, geo] of Object.entries(parts)) {
         if (key === 'glow' || key === 'blinkL' || key === 'blinkR' || !geo) continue;
-        const mat = key === 'paint' ? new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }) : mats[key];
+        const mat = key === 'paint' ? new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, vertexColors: true }) : mats[key];
         const im = new THREE.InstancedMesh(geo, mat, these.length);
         these.forEach((it, k) => {
           const y = this.ground(it.x, it.z) - LIFT + PAVE;

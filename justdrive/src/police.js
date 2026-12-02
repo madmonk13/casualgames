@@ -511,6 +511,16 @@ export class Police {
       }
     } else cop.stuck = 0;
 
+    // a level crossing ahead with its lights on: wait at the line like everyone else (it's how a
+    // train can shake them off)
+    const hold = cop.reverse > 0 ? Infinity : this.rail?.hold(p.x, p.z, p.y, Math.sin(b.facing), Math.cos(b.facing), b.speed, 8) ?? Infinity;
+    if (hold < 60) {
+      const ok = Math.sqrt(2 * 7 * Math.max(0, hold - 1.5));
+      if (b.speed > ok) throttle = -1;
+      else if (hold < 4) throttle = b.speed > 0.3 ? -1 : 0;
+      cop.stuck = 0;
+    }
+
     b.topScale = PACE_AT[level] ?? 1;
     // physics in the same fixed steps as the player's car
     cop.acc = (cop.acc || 0) + dt;
