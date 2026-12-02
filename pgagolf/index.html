@@ -402,7 +402,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.28 · Updated Dec 1, 2026</div>
+  <div id="ver">Version 0.9.29 · Updated Dec 2, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -1820,12 +1820,28 @@ function baseH(x,z){ const x0=x, z0=z, o=H&&H.ter; if(o){ x+=o[0]; z+=o[1]; }
   if(H&&H._dome){ const D=H._dome, d=domeD(x0,z0); if(d>D.R-30) h=mix(h,D.deck,smooth(clamp((d-(D.R-30))/22,0,1))); }   // Sci-Fi: the deck walkway levels off toward the rim
   if(H&&H._sea){ if(H._sea.beach){ const q=coastQ(x0,z0); if(q>0) h=beachH(h,q); } else { const k=seaK(x0,z0); if(k>0) h=mix(h,SEA_REL-5,k); } }   // Ocean Side: down the beach; Lake Side: down the cliff to the lake bed
   return h+((H&&H.base)||0); }
+// ── green shape: each green's own tilt (some nearly flat), a soft ripple, and one or two flat spots where neither reaches, the cup on one of them about 40% of the time.
+// Picked from the green's own numbers, so a hole always plays the same; every course gets it, built by hand or generated ──
+function greenShape(G,pin){
+  let a=1+Math.floor(Math.abs(Math.sin(G.c[0]*12.9898+G.c[1]*78.233+G.rx*3.71)*43758.5453)%1*2147483645); const rnd=()=>(a=a*16807%2147483647)/2147483647;
+  const ts=rnd()<0.25?0.3+rnd()*0.25:0.7+rnd()*0.35, ra=0.02+rnd()*0.015, ph=rnd()*6.28, m=Math.min(G.rx,G.rz), zones=[];
+  const zone=(x,z)=>{ const r=Math.max(3.2,m*(0.26+rnd()*0.1)); zones.push({x,z,r,rb:Math.max(3.5,r*1.7),lvl:ts*(G.tilt[0]*(x-G.c[0])+G.tilt[1]*(z-G.c[1]))}); };
+  const off=()=>{ const t=rnd()*6.28, d=m*(0.25+rnd()*0.35); return [G.c[0]+Math.sin(t)*d,G.c[1]+Math.cos(t)*d]; };
+  if(pin&&rnd()<0.4) zone(pin[0],pin[1]); else zone(...off());
+  if(rnd()<0.5) zone(...off());
+  return {k:[G.c[0],G.c[1],G.rx,G.tilt[0],G.tilt[1],pin&&pin[0],pin&&pin[1]],ts,ra,ph,zones};
+}
+function greenRel(G,x,z,pin){
+  let F=G._shape; const k=F&&F.k; if(!F||k[0]!==G.c[0]||k[1]!==G.c[1]||k[2]!==G.rx||k[3]!==G.tilt[0]||k[4]!==G.tilt[1]||k[5]!==(pin&&pin[0])||k[6]!==(pin&&pin[1])) F=G._shape=greenShape(G,pin);
+  let h=F.ts*(G.tilt[0]*(x-G.c[0])+G.tilt[1]*(z-G.c[1]))+F.ra*Math.sin(x*0.22+F.ph)*Math.cos(z*0.2+F.ph*1.3);
+  for(const Z of F.zones){ const d=Math.hypot(x-Z.x,z-Z.z); if(d<Z.r+Z.rb) h=mix(h,Z.lvl,1-smooth(clamp((d-Z.r)/Z.rb,0,1))); }
+  return h; }
 function hAt(x,z){
   let h=baseH(x,z);
   const F=fairInfo(x,z), fw=1-smooth(clamp((F.d-F.hw)/14,0,1)); h-=NZ.n2(x*0.025,z*0.025)*0.7*fw*0.8;              // fairways are mown smoother
   if(H.lumps) for(const L of H.lumps){ const q=((x-L.c[0])**2+(z-L.c[1])**2)/(L.r*L.r); if(q<1) h+=L.h*(1-q)*(1-q); }   // hills and hollows placed by hand (hole editor)
   const gr=ellR(H.green,x,z), gw=1-smooth(clamp((gr-0.95)/0.6,0,1));
-  if(gw>0){ const [cx,cz]=H.green.c, gh=G0+(H.green.lift||0)+H.green.tilt[0]*(x-cx)+H.green.tilt[1]*(z-cz)+0.05*Math.sin(x*0.22)*Math.cos(z*0.2); h=mix(h,gh,gw); }   // gentle undulation (<~2% with the tilt)
+  if(gw>0){ const [cx,cz]=H.green.c, gh=G0+(H.green.lift||0)+greenRel(H.green,x,z,H.pin); h=mix(h,gh,gw); }
   const T=H.teeBox, tq=Math.max(Math.abs(x-T.c[0])/(T.w/2),Math.abs(z-T.c[1])/(T.d/2)), tw=1-smooth(clamp((tq-1)/0.8,0,1));
   if(tw>0) h=mix(h,baseH(T.c[0],T.c[1])+0.7,tw);
   for(const B of H.bunkers){ const r=ellR(B,x,z); if(r<1.15) h-=0.6*smooth(clamp((1.08-r)/0.25,0,1))+0.25*Math.max(0,1-r*r); }
@@ -1864,7 +1880,7 @@ function surfPixel(x,z,out){                      // sRGB surface colour for the
   if(s==='tee'){ k=((Math.floor(x/1.5)+Math.floor(z/1.5))&1)?1.03:0.97; }
   else if(s==='fairway'){ const F=fairInfo(x,z); k=(Math.floor(F.s/9)&1)?1.09:0.92; }
   else if(s==='green'){ k=1+((Math.floor((x*0.8+z*0.6)/2.2)&1)?0.035:-0.035)+((Math.floor((z*0.8-x*0.6)/2.2)&1)?0.035:-0.035);
-    const G=H.green; k*=1+clamp((G.tilt[0]*(x-G.c[0])+G.tilt[1]*(z-G.c[1]))*0.9,-0.2,0.2); }   // high side lighter, low side darker, so the fall of the green reads from out on the course
+    const G=H.green; k*=1+clamp(greenRel(G,x,z,H.pin)*0.9,-0.2,0.2); }   // high side lighter, low side darker, so the fall of the green reads from out on the course
   else if(s==='fringe') k=1.0;
   else if(s==='rough'){ const F=fairInfo(x,z), e=F.d-F.hw; k=(e<2.6&&e>-1)?1.12:0.9+NZ.n2(x*0.15,z*0.15)*0.2; }
   else if(s==='deep'||s==='ob') k=0.88+NZ.n2(x*0.15,z*0.15)*0.2;
@@ -2760,7 +2776,8 @@ function rollStep(dt){
   if(d<CUP_R&&!H.range){ const pull=40*(1-d/CUP_R); V.x+=dx/d*pull*dt; V.z+=dz/d*pull*dt; }
   if(ball.t>40) ballStopped();
 }
-function trailFade(){ tween(1.6,u=>{ trail.material.opacity=0.95*(1-u); },()=>{ trail.geometry.setDrawRange(0,0); trail.material.opacity=0.95; flightPts=0; }); }
+let trailGen=0; function trailFade(){ if(!flightPts) return; const g=trailGen; tween(1.6,u=>{ if(g===trailGen) trail.material.opacity=0.95*(1-u); },()=>{ if(g===trailGen) trailClear(); }); }   /* a fade left over from the last shot never touches the next one's line */
+function trailClear(){ trailGen++; if(!trail) return; flightPts=0; trail.geometry.setDrawRange(0,0); trail.material.opacity=0.95; }
 function physStep(dt){ if(ball.mode==='fly') flightStep(dt); else if(ball.mode==='roll'){ ball.t+=dt; rollStep(dt); } }
 
 // expected carry for a club (centred strike), flown in this shot's wind and down to the height of where it lands —
@@ -2854,7 +2871,7 @@ function resumeGame(g){ tourPending=false;
   updateUI(); buildHUD(); drawMap(true); saveGame();
 }
 function startHole(){
-  H=PLAY[holeIdx]; strokes=0; replayRec=null; pendingReplay=false; resetMeter(); buildHole(); envPrewarm(renderer,scene,camera); AT.hold=2500; AT.t=AT.n=AT.sum=0; PF.hitch=0; PF.skip=2;
+  H=PLAY[holeIdx]; strokes=0; trailClear(); replayRec=null; pendingReplay=false; resetMeter(); buildHole(); envPrewarm(renderer,scene,camera); AT.hold=2500; AT.t=AT.n=AT.sum=0; PF.hitch=0; PF.skip=2;
   const [tx,tz]=H.tee; ball.p.set(tx,meshH(tx,tz)+BALL_R+0.03,tz); ball.v.set(0,0,0); ball.mode='rest'; ball.lie='tee'; ball.visible=true; ball.sink=0; ball.last=[tx,tz];
   const a=Math.random()*Math.PI*2, mph=Math.round(Math.random()*14*(H.wind||1)); wind={x:Math.sin(a)*mph*0.447,z:Math.cos(a)*mph*0.447,mph,a};   // exposed holes blow harder
   buildTufts(); if(H.range){ clubIdx=0; aim=0; rangeShot={bonus:0,hit:null}; } else { suggestClub(); aimDefault(); } phase='intro'; camMode='intro'; introT=0;
@@ -2864,7 +2881,7 @@ function startHole(){
 }
 function nextShot(){ resetMeter();
   if(capHit()){ showMsg('Max strokes<small>SCORE '+capScore()+'</small>',1.6); endHole(capScore()); return; }      // also catches penalty strokes
-  buildTufts(); ball.mode='rest'; phase='aim'; camMode='aim'; suggestClub(); aimDefault(); avoidWater(); updateUI(); buildHUD(); saveGame();
+  buildTufts(); ball.mode='rest'; phase='aim'; camMode='aim'; trailFade(); suggestClub(); aimDefault(); avoidWater(); updateUI(); buildHUD(); saveGame();
 }
 const PURE=0.2;                                     // |acc| inside this (the white zone on the meter) is a pure strike: nearly straight
 const strikeShape=a=>Math.abs(a)<=PURE?'pure':a<0?(a<-0.45?'hook':'draw'):(a>0.45?'slice':'fade');
@@ -2881,7 +2898,7 @@ function strike(power,acc){ swooshEnd(); const shape=strikeShape(acc); acc=bendA
   ball.spinAxis.crossVectors(ball.v,UPV).normalize();                                       // pure backspin axis
   ball.spinAxis.applyAxisAngle(V3(Math.sin(dir),0,Math.cos(dir)),acc*0.55);                 // tilted axis → curve (right for a slice, left for a hook)
   replayRec=ball.lie==='green'||H.range?null:{pts:[],t:0,from:toPin(),full:true};   /* a shot from off the green: replayed if it goes in */
-  ball.mode='fly'; ball.t=0; ball.inTree=false; ball.marked=false; strokes++; phase='flight'; camMode='flight'; flightPts=0; trail.geometry.setDrawRange(0,0);
+  ball.mode='fly'; ball.t=0; ball.inTree=false; ball.marked=false; strokes++; phase='flight'; camMode='flight'; trailClear();
   shotMarks(dir,power); sfxStrike(clubIdx,power);
   { const cy=carryInfo(clubIdx,lm*power,dir,true)[0], roll=cy*rollFrac(clubIdx)*1.4, bx=ball.p.x, bz=ball.p.z;              // grass ready before the ball gets there
     ensureTufts(bx+Math.sin(dir)*cy,bz+Math.cos(dir)*cy); ensureTufts(bx+Math.sin(dir)*(cy+roll),bz+Math.cos(dir)*(cy+roll)); } buildHUD(); updateUI();
@@ -3383,7 +3400,7 @@ function loop(t){
     if(H){
       const n=Math.max(1,Math.ceil(dt*480)); for(let k=0;k<n;k++) physStep(dt/n);
       if(replayRec&&(camMode==='putt'||replayRec.full)&&replayRec.pts.length<6000&&(ball.mode==='roll'||ball.mode==='fly'||phase==='sunk')&&(replayRec.pts.length===0||replayRec.pts[replayRec.pts.length-1][5])){ replayRec.t+=dt; replayRec.pts.push([replayRec.t,ball.p.x,ball.p.y,ball.p.z,ball.sink,ball.visible]); }   /* the putt or holeable shot, for an instant replay */
-      updateMeter(dt); stepAnims(dt); if(H.range) rangeStep(dt);
+      updateMeter(Math.min(dt,1/30));   /* the meter keeps its pre-0.9.25 pace on a slow device: a frame never jumps it more than 1/30 s */ stepAnims(dt); if(H.range) rangeStep(dt);
       if(phase==='intro'){ introT+=dt; if(introT>3.4){ phase='aim'; camMode='aim'; updateUI(); maybeTour(); } }
       if(flagCloth){ const p=flagCloth.geometry.attributes.position, b=flagCloth.userData.base, ws=0.6+wind.mph/14; const st=H.pixel?0.034:0; for(let i=0;i<p.count;i++){ const x=st?Math.floor(b[i*3]/0.1)*0.1:b[i*3]; let v=Math.sin(clock*4*ws+x*9)*0.04*(x/0.5)*ws; if(st) v=Math.round(v/st)*st; p.setZ(i,v); } p.needsUpdate=true;   // 8 Bit: it flaps in steps
         pinMesh.rotation.y=Math.atan2(wind.x,wind.z)-Math.PI/2; pinMesh.visible=phase!=='replay'&&!(ball.lie==='green'&&toPin()<1.2&&ball.mode!=='rest'); }
