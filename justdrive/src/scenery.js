@@ -236,9 +236,10 @@ export class Smoke {
     const fx = Math.sin(body.facing), fz = Math.cos(body.facing);
     while (this.carry >= 1) {
       this.carry -= 1;
-      const side = Math.random() < 0.5 ? -1 : 1;
+      // (from a rear wheel: either one of a car's, a bike's only one)
+      const side = Math.random() < 0.5 ? -1 : 1, rear = body.handling?.rear ?? 1.4, track = body.handling?.track ?? 0.8;
       this.puff(
-        body.pos.x - fx * 1.4 - fz * side * 0.8, body.pos.y + 0.2, body.pos.z - fz * 1.4 + fx * side * 0.8,
+        body.pos.x - fx * rear - fz * side * track, body.pos.y + 0.2, body.pos.z - fz * rear + fx * side * track,
         body.vel.x * 0.3 + (Math.random() - 0.5) * 1.5, 0.6 + Math.random(), body.vel.z * 0.3 + (Math.random() - 0.5) * 1.5,
         0.7 + Math.random() * 0.5, body.onOil ? 0x55555c : 0xd8d8d8,
       );

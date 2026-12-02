@@ -34,8 +34,10 @@ export const CAR_HW = 0.92; // half width and half length of the car's footprint
 export const CAR_HL = 2.15;
 // How a car handles, and the motorcycle: half its width, a shorter wheelbase, so it turns tighter
 // and slips through gaps; quicker off the line, a little less grip
-const CAR = { hw: CAR_HW, hl: CAR_HL, accel: ACCEL, top: TOP, wheelbase: WHEELBASE, steer: STEER_MAX, grip: GRIP, slideGrip: SLIDE_GRIP };
-export const BIKE_HANDLING = { hw: 0.42, hl: 1.08, accel: 10.5, top: 30, wheelbase: 1.45, steer: 0.5, grip: 9, slideGrip: 2.6 };
+// (rear, track, tyre: where the rear wheels are, behind the middle and either side of it, and how
+// wide they are, for the skid marks and tyre smoke: a bike has one, down the middle)
+const CAR = { hw: CAR_HW, hl: CAR_HL, accel: ACCEL, top: TOP, wheelbase: WHEELBASE, steer: STEER_MAX, grip: GRIP, slideGrip: SLIDE_GRIP, rear: 1.35, track: 0.82, tyre: 0.24 };
+export const BIKE_HANDLING = { hw: 0.42, hl: 1.08, accel: 10.5, top: 30, wheelbase: 1.45, steer: 0.5, grip: 9, slideGrip: 2.6, rear: 0.7, track: 0, tyre: 0.14 };
 const HIT_FREE = 2.5; // closing slower than this is a nudge, not a hit
 const CAR_TALL = 1.5; // for walls that only stand at some heights (a garage's)
 const KNOCK_SPEED = 7; // hit a lamp post or traffic light faster than this (m/s) and it goes over...

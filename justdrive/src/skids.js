@@ -5,10 +5,9 @@
 import * as THREE from 'three';
 
 const COUNT = 500; // strips in the pool
-const WIDTH = 0.24; // a tyre's width
 const STEP = 0.35; // a new strip every this many metres of travel
 const LIFT = 0.07; // above the road (and clear of the paint at 0.04)
-const REAR = 1.35, TRACK = 0.82; // where the rear wheels are: behind the middle, and either side
+// (where the rear wheels are, and how wide: the car's handling says, car.handling)
 
 export class Skids {
   constructor(scene) {
@@ -40,10 +39,11 @@ export class Skids {
       return;
     }
     const fx = Math.sin(car.facing), fz = Math.cos(car.facing), rx = -fz, rz = fx;
+    const { rear, track, tyre } = car.handling;
     let changed = false;
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < (track > 0 ? 2 : 1); k++) {
       const side = k ? 1 : -1;
-      const x = car.pos.x - fx * REAR + rx * side * TRACK, z = car.pos.z - fz * REAR + rz * side * TRACK;
+      const x = car.pos.x - fx * rear + rx * side * track, z = car.pos.z - fz * rear + rz * side * track;
       const prev = this.last[k];
       if (!prev) {
         this.last[k] = [x, z];
@@ -52,7 +52,7 @@ export class Skids {
       const dx = x - prev[0], dz = z - prev[1], d = Math.hypot(dx, dz);
       if (d < STEP) continue;
       // a strip from where the mark got to, to here
-      const nx = (-dz / d) * (WIDTH / 2), nz = (dx / d) * (WIDTH / 2);
+      const nx = (-dz / d) * (tyre / 2), nz = (dx / d) * (tyre / 2);
       const y0 = city.surfaceAt(prev[0], prev[1], car.pos.y) + LIFT, y1 = city.surfaceAt(x, z, car.pos.y) + LIFT;
       this.pos.set([prev[0] - nx, y0, prev[1] - nz, prev[0] + nx, y0, prev[1] + nz, x + nx, y1, z + nz, x - nx, y1, z - nz], this.next * 12);
       this.next = (this.next + 1) % COUNT;
