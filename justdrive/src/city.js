@@ -876,10 +876,15 @@ export class City {
   }
 
   // is (x, z) inside a building (for keeping the camera out of walls)?
-  insideBuilding(x, z, pad = 0.5) {
+  // (y: at this height; a building with a roof you can land on, its solid capped at y1, is only
+  // in the way below that)
+  insideBuilding(x, z, pad = 0.5, y = null) {
     const list = this.grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
     if (!list) return false;
-    for (const s of list) if (s.kind === 'building' && x > s.x0 - pad && x < s.x1 + pad && z > s.z0 - pad && z < s.z1 + pad) return true;
+    for (const s of list) {
+      if (s.kind !== 'building' || (y !== null && s.y1 !== undefined && y > s.y1 + 0.5)) continue;
+      if (x > s.x0 - pad && x < s.x1 + pad && z > s.z0 - pad && z < s.z1 + pad) return true;
+    }
     return false;
   }
 
@@ -924,7 +929,8 @@ export class City {
         const dx = x - d.cx, dz = z - d.cz, u = dx * d.ux + dz * d.uz, v = dx * d.vx + dz * d.vz;
         if (u < d.u0 || u > d.u1 || v < d.v0 || v > d.v1) continue;
         const hs = d.h0 + ((d.h1 - d.h0) * (u - d.u0)) / (d.u1 - d.u0);
-        if (hs <= y + STEP_UP && hs > h) [h, best, bestG] = [hs, d, d];
+        // (a deck can reach further: a pitched roof lifts you onto it from anywhere inside it)
+        if (hs <= y + (d.reach ?? STEP_UP) && hs > h) [h, best, bestG] = [hs, d, d];
       }
     }
     for (const g of this.garages) {

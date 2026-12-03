@@ -413,10 +413,13 @@ export class Suburb {
     const gu0 = g > 0 ? ub1 : ub0 - 6.2, gu1 = gu0 + 6.2;
     // the house
     lbox(B, ub0, ub1, vb, vf, Y, Y + h, wall, false);
-    roof(ub0, ub1, vb, vf, Y + h, 2.4 + r() * 0.8, roofC, wall, r() < 0.7);
+    const rise = 2.4 + r() * 0.8, alongU = r() < 0.7;
+    roof(ub0, ub1, vb, vf, Y + h, rise, roofC, wall, alongU);
+    let chimney = null;
     if (r() < 0.4) {
       const u = lerp(ub0 + 1, ub1 - 2, r());
       lbox(B, u, u + 1.1, vb + d * 0.3, vb + d * 0.3 + 1.1, Y + h, Y + h + 3.6, C2(0x8a5a44));
+      chimney = [u, u + 1.1, vb + d * 0.3, vb + d * 0.3 + 1.1];
     }
     // the garage, a flat-roofed box, and its door
     lbox(B, gu0, gu1, vf - 7, vf, Y, Y + 3.0, wall);
@@ -439,12 +442,36 @@ export class Suburb {
     G.face(W(du - 0.6, vf, Y + WALK), W(du + 0.6, vf, Y + WALK), W(du + 0.6, LOT_D / 2, Y + WALK), W(du - 0.6, LOT_D / 2, Y + WALK), [0, 1, 0], pal.CONCRETE);
     // solid: the house and the garage
     const rot = Math.atan2(fx, fz);
-    const solid = (u0, u1, v0, v1, hh) => {
+    const solid = (u0, u1, v0, v1, top) => {
       const [x, , z] = W((u0 + u1) / 2, (v0 + v1) / 2, 0);
-      this.city.addSolidRotated(x, z, (u1 - u0) / 2, (v1 - v0) / 2, rot, 'building', hh);
+      const s = this.city.addSolidRotated(x, z, (u1 - u0) / 2, (v1 - v0) / 2, rot, 'building', top - Y);
+      s.y0 = Y - 1;
+      s.y1 = top;
+      return s;
     };
-    solid(ub0, ub1, vb, vf, h + 3);
-    solid(gu0, gu1, vf - 7, vf, 3.2);
+    // (each only up to where its roof starts: you can land on the roofs. The house's roof is two
+    // slopes, up from the eaves to the ridge, that lift you onto them from anywhere inside them;
+    // the garage's is flat)
+    solid(ub0, ub1, vb, vf, Y + h);
+    solid(gu0, gu1, vf - 7, vf, Y + 3.0);
+    if (chimney) solid(...chimney, Y + h + 3.6).y0 = Y + h - 0.5;
+    const o = 0.45;
+    const slope = (along, u0, u1, h0, h1, v0, v1) => {
+      // along u (the lot's width) or along v (its depth)
+      const [ux, uz, vx, vz] = along === 'u' ? [ax, az, fx, fz] : [fx, fz, ax, az];
+      this.city.addDeck({ cx, cz, ux, uz, vx, vz, u0, u1, v0, v1, h0, h1, thick: 1, reach: rise + 0.6 });
+    };
+    if (alongU) {
+      // (the ridge runs along u: the slopes go across v, front and back)
+      const vm = (vb + vf) / 2;
+      slope('v', vb - o, vm, Y + h, Y + h + rise, ub0 - 0.3, ub1 + 0.3);
+      slope('v', vm, vf + o, Y + h + rise, Y + h, ub0 - 0.3, ub1 + 0.3);
+    } else {
+      const um = (ub0 + ub1) / 2;
+      slope('u', ub0 - o, um, Y + h, Y + h + rise, vb - 0.3, vf + 0.3);
+      slope('u', um, ub1 + o, Y + h + rise, Y + h, vb - 0.3, vf + 0.3);
+    }
+    this.city.addDeck({ cx, cz, ux: ax, uz: az, vx: fx, vz: fz, u0: gu0, u1: gu1, v0: vf - 7, v1: vf, h0: Y + 3.0, h1: Y + 3.0, thick: 1 });
     // a car on the driveway, sometimes two
     if (r() < 0.6) {
       const [x, , z] = W((gu0 + gu1) / 2, vf + 3.4, 0);
@@ -526,7 +553,11 @@ export class Suburb {
     for (const [x0, z0, x1, z1] of blocks) {
       B.box(x0, Y, z0, x1, Y + 8.4, z1, { color: BRICK });
       B.box(x0 - 0.2, Y + 8.4, z0 - 0.2, x1 + 0.2, Y + 9.2, z1 + 0.2, { color: STONE });
-      this.city.addSolid(x0, z0, x1, z1, 'building', 10);
+      // (solid up to the top of its cornice, and a flat roof up there to land on)
+      const sol = this.city.addSolid(x0, z0, x1, z1, 'building', 10);
+      sol.y0 = Y - 1;
+      sol.y1 = Y + 9.2;
+      this.city.addDeck({ cx: x0 - 0.2, cz: z0 - 0.2, ux: 1, uz: 0, vx: 0, vz: 1, u0: 0, u1: x1 - x0 + 0.4, v0: 0, v1: z1 - z0 + 0.4, h0: Y + 9.2, h1: Y + 9.2, thick: 1 });
       // two rows of windows on each long side
       for (const [zf, nz] of [[z1 + 0.05, 1], [z0 - 0.05, -1]]) {
         for (let x = x0 + 2; x < x1 - 2; x += 3.4) {

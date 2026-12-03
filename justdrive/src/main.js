@@ -1047,7 +1047,7 @@ function updateCamera(dt, snap = false) {
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     camTarget.set(p.x - fx * back, p.y + up, p.z - fz * back);
     // never inside a building: slide in toward the car until clear
-    for (let k = 0; k < 8 && city.insideBuilding(camTarget.x, camTarget.z, 0.8); k++) {
+    for (let k = 0; k < 8 && city.insideBuilding(camTarget.x, camTarget.z, 0.8, camTarget.y); k++) {
       camTarget.x += (p.x - camTarget.x) * 0.2;
       camTarget.z += (p.z - camTarget.z) * 0.2;
       camTarget.y += 0.6;
