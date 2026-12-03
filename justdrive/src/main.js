@@ -24,6 +24,7 @@ import { Relay, AREA_NAMES } from './relay.js';
 import { Countryside } from './countryside.js';
 import { Rail } from './rail.js';
 import { Stunts } from './stunts.js';
+import { Ball } from './ball.js';
 import { Blobs } from './shadows.js';
 import { Input } from './input.js';
 import { UI, money } from './ui.js';
@@ -145,6 +146,7 @@ await loadStep('Out into the country', 0.6);
 const countryside = new Countryside(scene, highway); // the farmland, beach and sea round it all
 await loadStep('Laying out Maple Grove', 0.7);
 const suburb = new Suburb(scene, city, countryside); // Maple Grove, out west
+const ball = new Ball(suburb.group, suburb.field); // (on the school's pitch: push it into a goal)
 const harborRoad = new HarborRoad(scene, city); // the fork from the harbor out to it
 // traffic on the loop out of town (tunnel, harbor road, highway), and both lots together for the
 // physics, the police, the minimap and the stunts
@@ -169,6 +171,7 @@ function updateBlobs() {
   for (const v of allTraffic.vehicles) if (v.path && v.group.visible) carBlobs.under(v.group, v.spec.W * 1.25, v.spec.L * 1.12);
   for (const c of police.cops) if (c.active) carBlobs.under(c.model.group, 2.2, 5.0);
   if (car.group.visible) carBlobs.under(car.group, body.box.hw * 2.6, body.box.hl * 2.3);
+  if (suburb.group.visible) carBlobs.add(ball.x, suburb.field.y, ball.z, 1.5, 1.5);
   carBlobs.end();
 }
 function gatherTraffic() {
@@ -295,6 +298,7 @@ function startRun(mode, resume = null) {
   if (!resume) clearRun();
   parkAtStart();
   skids.clear();
+  ball.reset();
   car.reset();
   traffic.reset(body.pos.x, body.pos.z);
   loopTraffic.reset(body.pos);
@@ -531,6 +535,7 @@ function updateRun(dt) {
   handleHits();
   handleWater();
   handleAir(dt);
+  handleBall(dt);
   if (body.crashed) return startEnding({ totaled: true });
 
   if (run.mode === 'delivery') updateDelivery(dt);
@@ -904,6 +909,20 @@ function handleRail(events) {
 
 // near misses: how close you came to each car you passed; scored once you're clear of it,
 // as long as you didn't touch it
+// the ball on Maple Grove's pitch: a thump when you hit it; 100 points in Joyride for a goal
+function handleBall(dt) {
+  if (!suburb.group.visible) return;
+  const e = ball.update(dt, body.box, body.pos.y, body.vel);
+  if (!e) return;
+  if (e.kicked && e.kicked > 1.5) sfx.ball(Math.min(1, e.kicked / 20));
+  if (e.goal) {
+    sfx.chime();
+    sfx.horn(false);
+    if (run.mode === 'joyride') stunt('GOAL! ⚽', 100);
+    else ui.toast('GOAL! ⚽');
+  }
+}
+
 function handleNearMisses() {
   const p = body.pos;
   for (const v of allTraffic.vehicles) {
@@ -1263,4 +1282,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, suburb, suburbTraffic, harborRoad, harborRoadTraffic, relay, rail, stunts };
+window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, suburb, suburbTraffic, harborRoad, harborRoadTraffic, relay, rail, stunts, ball };

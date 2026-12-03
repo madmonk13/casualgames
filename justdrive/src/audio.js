@@ -386,6 +386,13 @@ export class Sfx {
     this.burst({ type: 'lowpass', freq: 700 + 700 * k, q: 0.5, dur: 0.2 + 0.2 * k, vol: 0.12 + 0.25 * k });
   }
 
+  // The ball: a hollow thump, louder the harder you hit it (k 0..1).
+  ball(k) {
+    if (!this.ready) return;
+    this.tone(150, { type: 'triangle', dur: 0.16, vol: 0.12 + 0.25 * k, slideTo: 90 });
+    this.burst({ type: 'lowpass', freq: 900, q: 0.8, dur: 0.08, vol: 0.12 + 0.2 * k });
+  }
+
   // Bonus: two-note chime.
   chime() {
     if (!this.ready) return;

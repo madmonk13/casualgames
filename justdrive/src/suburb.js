@@ -568,6 +568,8 @@ export class Suburb {
     G.flat(fx1, fz0, fx1 + 7, fz1, Y + WALK, TRACK);
     G.flat(fx0, fz0, fx1, fz1, Y + PAVE, PITCH);
     const ly = Y + PAVE + 0.02, mz = (fz0 + fz1) / 2, mx = (fx0 + fx1) / 2;
+    // (for the ball, ball.js: the pitch, the track round it, and the goals' lines across x)
+    this.field = { x0: fx0, x1: fx1, z0: fz0, z1: fz1, mx, mz, y: Y + PAVE, edge: 7, goals: [fx0 + 2, fx1 - 2], mouth: 3.5, depth: 1.6 };
     P.flat(fx0 + 2, fz0 + 2, fx1 - 2, fz0 + 2.15, ly, LINE);
     P.flat(fx0 + 2, fz1 - 2.15, fx1 - 2, fz1 - 2, ly, LINE);
     P.flat(fx0 + 2, fz0 + 2, fx0 + 2.15, fz1 - 2, ly, LINE);
