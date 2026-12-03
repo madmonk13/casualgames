@@ -63,6 +63,7 @@ const DRIFT_SLIP = 3.5; // sliding this fast sideways (m/s) at speed, or braking
 const DRIFT_MIN = 0.4; // ...and one this long scores
 const NEAR_GAP = 1.0; // squeezing past traffic with less room than this (m) is a near miss
 const NEAR_SPEED = 8; // (at least this much faster than it)
+const NEAR_MOVING = 10; // (and going at least this fast yourself: sitting still while traffic squeezes past you doesn't count)
 
 // ---------- renderer & scene ----------
 // The loading screen (in index.html, so it's up before any of this loads): the world's built in
@@ -913,7 +914,7 @@ function handleNearMisses() {
       // the gap between your car and its box, roughly
       const gap = Math.max(Math.abs(dx * c - dz * s) - v.spec.W / 2, Math.abs(dx * s + dz * c) - v.spec.L / 2) - body.box.hw;
       const rel = Math.hypot(body.vel.x - v.vx, body.vel.z - v.vz);
-      if (rel > NEAR_SPEED) v.nearGap = Math.min(v.nearGap ?? Infinity, gap);
+      if (rel > NEAR_SPEED && body.speed > NEAR_MOVING) v.nearGap = Math.min(v.nearGap ?? Infinity, gap);
     } else if (d > 14 && v.nearGap !== undefined) {
       if (v.nearGap < NEAR_GAP && !v.touched) {
         stunt('Near miss', NEAR_MISS_POINTS);
