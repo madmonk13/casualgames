@@ -928,7 +928,19 @@ function handleNearMisses() {
   for (const v of allTraffic.vehicles) {
     if (!v.path) continue;
     const dx = p.x - v.x, dz = p.z - v.z, d = Math.hypot(dx, dz);
-    if (d < 10) {
+    // (only ones you can see, at about your level: not a metro train out of sight under the
+    // ground, nor the town's traffic parked out of sight while you're away)
+    const there = v.group.visible && Math.abs(v.group.position.y - p.y) < 3;
+    // one that vanished or jumped since last frame (put back somewhere out of sight, as the loop's
+    // cars are when they come off the end of their route at the foot of the highway's ramp) didn't
+    // drive away from you: no near miss for it
+    if (v.nearGap !== undefined && (!there || Math.hypot(v.x - v.nearX, v.z - v.nearZ) > 15)) {
+      v.nearGap = undefined;
+      v.touched = false;
+    }
+    v.nearX = v.x;
+    v.nearZ = v.z;
+    if (d < 10 && there) {
       const c = Math.cos(v.yaw), s = Math.sin(v.yaw);
       // the gap between your car and its box, roughly
       const gap = Math.max(Math.abs(dx * c - dz * s) - v.spec.W / 2, Math.abs(dx * s + dz * c) - v.spec.L / 2) - body.box.hw;

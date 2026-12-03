@@ -32,6 +32,16 @@ const ARC_AHEAD = 0.8;
 const ARC_SWELL = 0.4; // swings a little further ahead at its height
 const ARC_RISE = 0.344; // highest point about 16° above the horizon, just over the mountains
 const SKY_DIST = 1400;
+// Distant hills: two ridges in a ring round the camera, out past the fog, just inside the far
+// plane (HILLS_AT of it). Heights are in units of that distance, so they keep their size whatever
+// it is: the far ridge stands up to about 6° over the horizon, the near one about 3.5°. Each fades
+// into the horizon colour at its foot, the far one hazier.
+const HILLS_AT = 0.86;
+const HILL = new THREE.Color(0x5f7d63); // their colour, before the haze
+const RIDGES = [
+  { r: 1, lo: 0.018, hi: 0.1, haze: 0.4, seed: 1.7, n: 200 },
+  { r: 0.93, lo: 0.006, hi: 0.06, haze: 0.2, seed: 5.3, n: 160 },
+];
 // The light follows the same sweep from left to right so shadows swing through the day,
 // but it stays behind the player, high enough to keep the course front-lit and shadows short.
 const LIGHT_ELEV_MIN = THREE.MathUtils.degToRad(32);
@@ -223,6 +233,7 @@ export class Environment {
     this.tmpA = new THREE.Vector3();
     this.tmpB = new THREE.Vector3();
     scene.add(this.sky);
+    this.buildHills();
 
     // rain
     const count = matchMedia('(pointer: coarse)').matches ? SNOW_MOBILE : SNOW_DESKTOP;
@@ -317,6 +328,52 @@ export class Environment {
     if (Math.abs(target - this.snowLevel) < 0.002) this.snowLevel = target;
   }
 
+  // the ring of hills (see RIDGES): a band of quads round each ridge, its foot a little under the
+  // horizon so there's never a gap, coloured per vertex (top: hill, foot: horizon) by tintHills
+  buildHills() {
+    const pos = [], idx = [];
+    this.hillVerts = []; // per vertex: { layer, top }
+    for (const [li, L] of RIDGES.entries()) {
+      const base = pos.length / 3;
+      // rolling ridges with a few sharper peaks: a sum of sines at unrelated frequencies
+      const h = (a) => {
+        const t = a + L.seed;
+        const v = 0.5 + 0.22 * Math.sin(t * 3) + 0.16 * Math.sin(t * 7.3 + 1.1) + 0.09 * Math.sin(t * 17.1 + 2.3) + 0.04 * Math.sin(t * 41 + 0.7);
+        const peak = Math.max(0, Math.sin(t * 2 + 0.4)) ** 6 * 0.35;
+        return L.lo + (L.hi - L.lo) * Math.min(1, Math.max(0, v + peak));
+      };
+      for (let i = 0; i <= L.n; i++) {
+        const a = (i / L.n) * Math.PI * 2, x = Math.cos(a) * L.r, z = Math.sin(a) * L.r;
+        pos.push(x, h(a), z, x, -0.05, z);
+        this.hillVerts.push({ layer: li, top: true }, { layer: li, top: false });
+        if (i < L.n) {
+          const k = base + i * 2;
+          idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+        }
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3));
+    g.setIndex(idx);
+    // (not tone mapped, like the sky behind them, so their feet melt into it)
+    this.hills = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.hills.frustumCulled = false;
+    this.sky.add(this.hills);
+  }
+
+  // p: this frame's palette; snow: how hard it's raining (more haze)
+  tintHills(p, snow) {
+    const col = this.hills.geometry.getAttribute('color');
+    const dim = 1 - 0.5 * p.night; // (darker at night, a dark silhouette on the night sky)
+    const tops = RIDGES.map((L) => HILL.clone().multiplyScalar(dim).lerp(p.horizon, Math.min(0.92, L.haze + snow * 0.3)));
+    this.hillVerts.forEach((v, i) => {
+      const c = v.top ? tops[v.layer] : p.horizon;
+      col.setXYZ(i, c.r, c.g, c.b);
+    });
+    col.needsUpdate = true;
+  }
+
   update(dt, camera, renderer) {
     this.clock += dt;
     this.updateWeather(dt);
@@ -347,6 +404,7 @@ export class Environment {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 2, 256);
       this.skyTex.needsUpdate = true;
+      this.tintHills(p, snow);
     }
 
     const clear = 1 - snow * 0.85; // sun, moon and stars hide behind the rain clouds
@@ -355,6 +413,7 @@ export class Environment {
     this.starMat.opacity = night;
     this.stars.visible = night > 0.01;
     this.sky.position.copy(camera.position);
+    this.hills.scale.setScalar(camera.far * HILLS_AT);
 
     // sun and moon on their arcs, fading as they reach the horizon
     const phase = this.phase;

@@ -589,10 +589,51 @@ export class Suburb {
       for (const z of [mz - 3.6, mz + 3.6]) this.city.addSolid(gx - 0.15, z - 0.15, gx + 0.15, z + 0.15, 'barrier', 2.4);
       B.box(Math.min(gx, gx + sg * 1.6), Y, mz - 3.6, Math.max(gx, gx + sg * 1.6), Y + 0.05, mz + 3.6, { color: C(0xdddddd) });
     }
-    // bleachers along one side
-    for (let k = 0; k < 4; k++) B.box(mx - 20, Y, fz1 + 8 + k * 1.1, mx + 20, Y + 0.6 + k * 0.6, fz1 + 9.1 + k * 1.1, { color: C(0xa7adb6) });
-    this.city.addSolid(mx - 20, fz1 + 8, mx + 20, fz1 + 12.4, 'barrier', 3);
-    for (let x = R.x0 + 4; x < R.x1; x += 12) trees.push([x, R.z0 + 3, 1.3 + r() * 0.5]);
+    // bleachers: two sets along each side and one at the west end (the east end's too close to the
+    // street), each four stepped rows facing the pitch. They're ramps too: you can drive up them
+    // from the pitch side (the deck runs edge to edge of the steps) and fly off the back
+    const STEP_D = 1.1, STEP_H = 0.6, ROWS = 4, SEATS = C(0xa7adb6);
+    const DEEP = ROWS * STEP_D, TOP = ROWS * STEP_H, SLOPE = STEP_H / STEP_D;
+    const stands = [];
+    // (cx, cz): the middle of its front edge; it rises along (ux, uz); len wide
+    const bleachers = (cx, cz, ux, uz, len) => {
+      const vx = -uz, vz = ux, rot = Math.atan2(ux, uz);
+      const at = (u, v) => [cx + ux * u + vx * v, cz + uz * u + vz * v];
+      for (let k = 0; k < ROWS; k++) {
+        const [ax, az] = at(k * STEP_D, -len / 2), [bx, bz] = at((k + 1) * STEP_D, len / 2);
+        B.box(Math.min(ax, bx), Y, Math.min(az, bz), Math.max(ax, bx), Y + STEP_H * (k + 1), Math.max(az, bz), { color: SEATS });
+      }
+      // the deck: up through the front edges of the steps (from half a metre out, so you can drive
+      // onto it off the grass), then level along the top row
+      const UP = (ROWS - 1) * STEP_D, h = (u) => STEP_H + SLOPE * u;
+      this.city.addDeck({ cx, cz, ux, uz, vx, vz, u0: -0.5, u1: UP, v0: -len / 2, v1: len / 2, h0: Y + h(-0.5), h1: Y + h(UP), thick: 1 });
+      this.city.addDeck({ cx, cz, ux, uz, vx, vz, u0: UP, u1: DEEP, v0: -len / 2, v1: len / 2, h0: Y + TOP, h1: Y + TOP, thick: 1 });
+      // walls along its ends, each standing to just under the deck, so you can't drive into it from
+      // the side; and along the back, low enough that you clear it going off the top
+      for (let u = 0; u < DEEP - 1e-6; u += STEP_D) {
+        const low = Math.min(TOP, h(u));
+        if (low < 0.5) continue;
+        for (const sv of [-1, 1]) {
+          const [wx, wz] = at(u + STEP_D / 2, sv * (len / 2 - 0.05));
+          const w = this.city.addSolidRotated(wx, wz, 0.06, STEP_D / 2 + 0.02, rot, 'wall', 4);
+          w.y0 = Y - 1;
+          w.y1 = Y + low - 0.1;
+        }
+      }
+      const [bx, bz] = at(DEEP - 0.06, 0);
+      const back = this.city.addSolidRotated(bx, bz, len / 2, 0.06, rot, 'wall', 4);
+      back.y0 = Y - 1;
+      back.y1 = Y + TOP - 1.2;
+      stands.push({ x0: Math.min(cx - vx * len / 2, cx + vx * len / 2) - 2, x1: Math.max(cx - vx * len / 2, cx + vx * len / 2) + 2 });
+    };
+    // (the north pair shifted east, clear of the school's back wing)
+    for (const dx of [-28, 28]) bleachers(mx + dx, fz0 - 8, 0, -1, 36);
+    for (const dx of [0, 40]) bleachers(mx + dx, fz1 + 8, 0, 1, 36);
+    bleachers(fx0 - 8, mz, -1, 0, 36);
+    // trees along the south edge, but not behind the bleachers there
+    for (let x = R.x0 + 4; x < R.x1; x += 12) {
+      if (!stands.some((st) => x > st.x0 && x < st.x1)) trees.push([x, R.z0 + 3, 1.3 + r() * 0.5]);
+    }
   }
 
   // ---------- the park: a pond, paths, a playground and lots of trees ----------
