@@ -14,6 +14,7 @@ import { signMesh, QUAY_Y, WATER_Y, JUMP_GAP } from './harbor.js';
 
 const WOOD = 0xc8a36a, WOOD_SIDE = 0x9c7a48, STEEL = 0x8a9098, STEEL_SIDE = 0x6b7078, YEL = 0xf0c21e, BLK = 0x26282c;
 const UNDER = 0.6; // pieces are solid this high from the ground (you drive over the top of that)
+const SIDE_FROM = 0.5; // and walled along their sides wherever they're higher than this (you can step up onto lower)
 
 export class Stunts {
   constructor(scene, { city, harbor }) {
@@ -175,6 +176,27 @@ export class Stunts {
       const g = gAt((ua + ub) / 2);
       s.y0 = g - 2;
       s.y1 = g + UNDER;
+    }
+    // and its sides, wherever it's too high to step up onto from beside it: thin walls along both
+    // edges, a metre at a time, each standing to just under the ramp at its low end. From the side
+    // you hit the ramp rather than driving into it (and getting stuck inside); driving up it, between
+    // them, you never touch them
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k], b = pts[k + 1];
+      const n = Math.max(1, Math.ceil(b.u - a.u));
+      for (let i = 0; i < n; i++) {
+        const u0 = a.u + ((b.u - a.u) * i) / n, u1 = a.u + ((b.u - a.u) * (i + 1)) / n;
+        const hAt = (u) => a.h + ((b.h - a.h) * (u - a.u)) / (b.u - a.u);
+        const low = Math.min(hAt(u0), hAt(u1));
+        if (low < SIDE_FROM) continue;
+        for (const sv of [-1, 1]) {
+          const [cx, cz] = at((u0 + u1) / 2, sv * (w / 2 - 0.05));
+          const s = city.addSolidRotated(cx, cz, 0.06, (u1 - u0) / 2 + 0.02, Math.atan2(fx, fz), 'wall', 4);
+          const g = gAt((u0 + u1) / 2);
+          s.y0 = g - 2;
+          s.y1 = g + low - 0.1;
+        }
+      }
     }
   }
 }
