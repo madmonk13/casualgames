@@ -6,12 +6,19 @@
 
 const BLOCKED = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']);
 const STEER_PX = 70; // slide this far for full lock (at sensitivity 1)
+// The keys: at sensitivity 1 and up, a steering key is full lock straight away. Below 1 it's
+// gentler: it only goes so far, and leans on over a moment rather than snapping, so a tap is a
+// nudge (at the lowest setting, about half lock, reached in about a fifth of a second)
+const KEY_LOCK_MIN = 0.55; // how far a key turns the wheel at the lowest sensitivity
+const KEY_RAMP = 0.3; // seconds to that turn at sensitivity 0, none at 1
 const PEDAL_PX = 70; // and this far for full throttle or brake
 
 export class Input {
   constructor(canvas) {
     this.keys = new Set();
     this.steerPx = STEER_PX;
+    this.sens = 1;
+    this.keySteer = 0; // where the keys have the wheel, easing toward where they want it
     this.pedal = null; // { id, x0, y0, x, y } the left-half finger
     this.wheel = null; // { id, x0, y0, x, y } the right-half finger
     this.onKeyDown = null;
@@ -60,6 +67,7 @@ export class Input {
 
   release() {
     this.keys.clear();
+    this.keySteer = 0;
     this.pedal = this.wheel = null;
     this.showStick('pedal');
     this.showStick('wheel');
@@ -79,8 +87,10 @@ export class Input {
     else knob.style.transform = `translate(-50%, -50%) translateX(${this.steerTouch() * this.steerPx}px)`;
   }
 
-  // 1 is the original feel; lower needs a longer slide for the same turn, higher a shorter one
+  // 1 is the original feel; lower needs a longer slide for the same turn (and from the keys, a
+  // smaller, slower turn), higher a shorter slide
   setSensitivity(k) {
+    this.sens = k;
     this.steerPx = STEER_PX / k;
   }
 
@@ -96,12 +106,16 @@ export class Input {
     return this.pedal ? Math.max(-1, Math.min(1, (this.pedal.y0 - this.pedal.y) / PEDAL_PX)) : 0;
   }
 
-  // -1..1, positive = right
-  steer() {
-    let s = this.steerTouch();
-    if (this.down('ArrowLeft', 'KeyA')) s -= 1;
-    if (this.down('ArrowRight', 'KeyD')) s += 1;
-    return Math.max(-1, Math.min(1, s));
+  // -1..1, positive = right (dt: since the last call, once a frame)
+  steer(dt = 0) {
+    let want = 0;
+    if (this.down('ArrowLeft', 'KeyA')) want -= 1;
+    if (this.down('ArrowRight', 'KeyD')) want += 1;
+    const gentle = Math.max(0, Math.min(1, (1 - this.sens) / 0.7)); // 0 at sensitivity 1 and up, 1 at the lowest
+    want *= 1 - gentle * (1 - KEY_LOCK_MIN);
+    const step = gentle > 0 ? dt / (KEY_RAMP * gentle) : Infinity;
+    this.keySteer += Math.max(-step, Math.min(step, want - this.keySteer));
+    return Math.max(-1, Math.min(1, this.steerTouch() + this.keySteer));
   }
 
   // -1..1: positive accelerates, negative brakes (and reverses once stopped)

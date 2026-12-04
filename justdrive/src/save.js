@@ -3,7 +3,7 @@
 
 const KEY = 'justdrive.save.v1';
 
-export const DEFAULT_SENSITIVITY = 1; // touch steering: 1 = a 70 px slide is full lock, lower asks for a longer slide
+export const DEFAULT_SENSITIVITY = 1; // steering: 1 = a 70 px slide (or a steering key) is full lock; lower is gentler (see input.js)
 export const SENS_MIN = 0.3;
 export const SENS_MAX = 1.5;
 export const DEFAULT_COLORS = { body: '#e84a3a', stripe: '#f7f7f2', rims: '#c0c6cc' };
@@ -26,7 +26,7 @@ export function defaultSave() {
     intros: { delivery: true, getaway: true, joyride: true, relay: true }, // show each mode's intro tips when it starts
     style: DEFAULT_STYLE, // preference: the car's body style
     colors: { ...DEFAULT_COLORS }, // preferences: body, stripe and rim colours
-    touchSensitivity: DEFAULT_SENSITIVITY, // preference: how touch steering responds to a slide
+    steerSensitivity: DEFAULT_SENSITIVITY, // preference: how sharply the steering answers a slide or a key
     view: 'chase', // preference: the camera while driving, 'chase' (behind the car) or 'car' (the driver's seat)
     graphics: 'auto', // preference: 'auto' (sharp, easing off if it's slow), 'high' or 'low' (for older phones and tablets)
     autoLow: false, // on 'auto', it was too slow here last time: start light
@@ -51,8 +51,9 @@ export function loadSave() {
     if (!['auto', 'high', 'low'].includes(save.graphics)) save.graphics = 'auto';
     save.autoLow = save.autoLow === true;
     save.intros = { ...defaultSave().intros, ...(typeof save.intros === 'object' ? save.intros : {}) };
-    const sens = Number(save.touchSensitivity);
-    save.touchSensitivity = Number.isFinite(sens) ? Math.min(SENS_MAX, Math.max(SENS_MIN, sens)) : DEFAULT_SENSITIVITY;
+    const sens = Number(save.steerSensitivity ?? save.touchSensitivity); // (it was touch-only, and called that, before)
+    delete save.touchSensitivity;
+    save.steerSensitivity = Number.isFinite(sens) ? Math.min(SENS_MAX, Math.max(SENS_MIN, sens)) : DEFAULT_SENSITIVITY;
     return save;
   } catch {
     return defaultSave();

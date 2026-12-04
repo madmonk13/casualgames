@@ -175,7 +175,7 @@ export class UI {
       this.h.style(DEFAULT_STYLE);
       this.save.colors = { ...DEFAULT_COLORS };
       this.h.colors(this.save.colors);
-      this.save.touchSensitivity = DEFAULT_SENSITIVITY;
+      this.save.steerSensitivity = DEFAULT_SENSITIVITY;
       this.h.sensitivity(DEFAULT_SENSITIVITY);
       for (const k of Object.keys(this.save.intros)) this.save.intros[k] = true;
       this.h.intros();
@@ -188,8 +188,8 @@ export class UI {
     sens.max = SENS_MAX;
     sens.step = 0.05;
     sens.oninput = () => {
-      this.save.touchSensitivity = Number(sens.value);
-      this.h.sensitivity(this.save.touchSensitivity);
+      this.save.steerSensitivity = Number(sens.value);
+      this.h.sensitivity(this.save.steerSensitivity);
       this.showSensitivity();
     };
   }
@@ -212,8 +212,8 @@ export class UI {
   }
 
   showSensitivity() {
-    $('sens').value = this.save.touchSensitivity;
-    $('sens-value').textContent = `${Math.round(this.save.touchSensitivity * 100)}%`;
+    $('sens').value = this.save.steerSensitivity;
+    $('sens-value').textContent = `${Math.round(this.save.steerSensitivity * 100)}%`;
   }
 
   // mark the swatch matching each current colour; a colour outside the palette lights up the custom one

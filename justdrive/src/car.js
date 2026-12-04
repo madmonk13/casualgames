@@ -80,7 +80,7 @@ export const STYLES = {
   },
   supercar: {
     name: 'Supercar',
-    body: [[-2.25, 0.25], [2.25, 0.25], [2.32, 0.38], [2.0, 0.55], [0.55, 0.8], [-0.15, 1.06], [-0.95, 1.07], [-2.0, 0.88], [-2.3, 0.85], [-2.3, 0.5]],
+    body: [[-2.25, 0.25], [2.25, 0.25], [2.32, 0.38], [2.0, 0.55], [0.68, 0.72], [-0.15, 1.11], [-0.95, 1.12], [-2.0, 0.88], [-2.3, 0.85], [-2.3, 0.5]], // (the windscreen starts low and the roof's a touch taller than it looks, so there's a view out from inside)
     cabin: [4, 5, 6, 7],
     wheel: { r: 0.36, front: 1.42, rear: -1.42 },
     bumper: [0.3, 2.28, 0.32, -2.33],
@@ -467,9 +467,12 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     }
     const dashZ = wheelAt[2] + 0.15; // the dashboard's face, clear of the rim
     const DW = CAR_W / 2 - 0.07; // (the dashboard's and the door panels' half width)
-    // the dashboard: from the foot of the windscreen back to over the driver's knees, then down
-    // (not far in the open car, where the driver's legs go under it)
-    inner(hoodGeo([[cz - 0.02, cy - 0.005], [dashZ + 0.07, dashY], [dashZ, dashY - 0.03], [dashZ, dashY - (S.driver ? 0.2 : 0.5)]], DW, 0, 0), dashMat, shown);
+    // the dashboard: from a way forward under the bonnet, just beneath it (the body's hidden from
+    // in here, so looking across the bonnet's back edge at a shallow angle would otherwise see the
+    // road through the gap) back to over the driver's knees, then down (not far in the open car,
+    // where the driver's legs go under it)
+    const [[hz0, hy0], [hz1, hy1]] = hoodPts.slice(1), under = cz + 0.35;
+    inner(hoodGeo([[under, hy1 + ((under - hz1) / (hz0 - hz1)) * (hy0 - hy1) - 0.01], [cz - 0.02, cy - 0.005], [dashZ + 0.07, dashY], [dashZ, dashY - 0.03], [dashZ, dashY - (S.driver ? 0.2 : 0.5)]], DW, 0, 0), dashMat, shown);
     // vents across its face; under a roof, a screen in the middle and a brow over the gauges
     for (const x of [DW - 0.12, 0.1, -0.1, 0.12 - DW]) inner(box(0.14, 0.045, 0.02, x, dashY - 0.075, dashZ - 0.008), dark, shown);
     if (S.cabin) {

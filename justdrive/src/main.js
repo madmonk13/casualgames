@@ -226,7 +226,7 @@ car.setColors(save.colors);
 scene.add(car.group);
 
 const input = new Input(canvas);
-input.setSensitivity(save.touchSensitivity);
+input.setSensitivity(save.steerSensitivity);
 let state = 'menu'; // menu | intro (the mode's tips) | ready | run | ending (totaled or busted, playing out) | results
 let run = null; // the current run; run.mode is 'delivery', 'getaway', 'joyride' or 'relay'
 let accumulator = 0;
@@ -273,10 +273,10 @@ const ui = new UI({
     location.reload();
   },
   reset: () => {
-    const { style, colors, touchSensitivity, view } = save; // resetting scores keeps the car and your controls
+    const { style, colors, steerSensitivity, view } = save; // resetting scores keeps the car and your controls
     clearSave();
     save = defaultSave();
-    Object.assign(save, { style, colors, touchSensitivity, view });
+    Object.assign(save, { style, colors, steerSensitivity, view });
     writeSave(save);
     ui.showMenu(save);
   },
@@ -527,7 +527,8 @@ function stepCar(dt, ctl) {
 }
 
 function updateRun(dt) {
-  steerSmooth += (input.steer() - steerSmooth) * Math.min(1, dt * 12);
+  // (a sharper setting also has the wheel settle on where you're steering sooner)
+  steerSmooth += (input.steer(dt) - steerSmooth) * Math.min(1, dt * 12 * Math.max(1, save.steerSensitivity));
   stepCar(dt, { throttle: input.throttle(), steer: steerSmooth, brake: input.brake() });
   snapClock += dt;
   if (snapClock >= 3) {
