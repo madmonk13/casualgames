@@ -36,6 +36,9 @@ function whiten(g) {
   return g;
 }
 
+// the eyes, in the head's own frame (at the goggles' height, a little behind the lenses)
+const EYES = new THREE.Vector3(0, 0.23, 0.12);
+
 export class Rider {
   // mats: { helmet, jacket, trousers, dark, glass, scarf }, the material for each part.
   // make(geo, mat, key): optional, makes (and keeps track of) a mesh; by default a plain Mesh.
@@ -74,6 +77,12 @@ export class Rider {
     inHead(new THREE.BoxGeometry(0.29, 0.06, 0.33).translate(0, 0.23, 0.01), 'dark');
     for (const sx of [-1, 1]) inHead(new THREE.BoxGeometry(0.095, 0.07, 0.03).translate(sx * 0.065, 0.23, 0.185), 'glass');
     inHead(new THREE.BoxGeometry(0.22, 0.1, 0.05).translate(0, 0.12, 0.155), 'scarf');
+  }
+
+  // where its eyes are (between the goggles' lenses, just behind them), as posed, in the
+  // vehicle's frame
+  eye(out) {
+    return out.copy(this.head.position).add(EYES.clone().multiplyScalar(this.size));
   }
 
   // p: { hip, neck, hands: [l, r], knees: [l, r], feet: [l, r] }, each [x, y, z] in the

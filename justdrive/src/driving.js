@@ -36,8 +36,8 @@ export const CAR_HL = 2.15;
 // and slips through gaps; quicker off the line, a little less grip
 // (rear, track, tyre: where the rear wheels are, behind the middle and either side of it, and how
 // wide they are, for the skid marks and tyre smoke: a bike has one, down the middle)
-const CAR = { hw: CAR_HW, hl: CAR_HL, accel: ACCEL, top: TOP, wheelbase: WHEELBASE, steer: STEER_MAX, grip: GRIP, slideGrip: SLIDE_GRIP, rear: 1.35, track: 0.82, tyre: 0.24 };
-export const BIKE_HANDLING = { hw: 0.42, hl: 1.08, accel: 10.5, top: 30, wheelbase: 1.45, steer: 0.5, grip: 9, slideGrip: 2.6, rear: 0.7, track: 0, tyre: 0.14 };
+const CAR = { hw: CAR_HW, hl: CAR_HL, accel: ACCEL, top: TOP, wheelbase: WHEELBASE, steer: STEER_MAX, grip: GRIP, slideGrip: SLIDE_GRIP, rear: 1.35, track: 0.82, tyre: 0.24, mass: 1 };
+export const BIKE_HANDLING = { hw: 0.42, hl: 1.08, accel: 10.5, top: 30, wheelbase: 1.45, steer: 0.5, grip: 9, slideGrip: 2.6, rear: 0.7, track: 0, tyre: 0.14, mass: 0.35 };
 const HIT_FREE = 2.5; // closing slower than this is a nudge, not a hit
 const CAR_TALL = 1.5; // for walls that only stand at some heights (a garage's)
 const KNOCK_SPEED = 7; // hit a lamp post or traffic light faster than this (m/s) and it goes over...
@@ -51,9 +51,12 @@ const HARDNESS = { building: 1.3, wall: 1.3, lamp: 0.9, tree: 0.7, cop: 1.1, bar
 const LAND_HURT = 10; // landing harder than this (m/s into the ground) dents the suspension...
 const LAND_DAMAGE = 2.5; // ...this much per m/s over
 const CONK_DECEL = 7; // engine dead, rolling to a stop
-// how heavy traffic is to shove, by type
+// how heavy traffic is to shove, by type (and you: handling.mass). In a hit the lighter one gives
+// more: shoved further and its speed changed more, and the damage goes with how much yours changed
 const VEHICLE_MASS = { motorbike: 0.35, sedan: 1, hatch: 0.9, suv: 1.15, pickup: 1.2, van: 1.3, boxtruck: 2.2, bus: 3, semi: 4, train: 40 };
 const TRAIN_HARD = 8; // (and a train hits that much harder: a moving one totals you)
+export const HIT_BOUNCE = 0.3; // how springy a hit between two vehicles is (0: they stay together)
+const PEER = (1 + HIT_BOUNCE) / 2; // the share of the closing speed you lose hitting your own weight
 
 const mtv = { nx: 0, nz: 0, depth: 0 };
 const DEAD = { throttle: 0, steer: 0, brake: false, dead: true };
@@ -260,6 +263,23 @@ export class Car {
     return -vn;
   }
 
+  // pushed out of a vehicle moving at (ovx, ovz), along m.nx/nz by m.depth; k (0..1): how much
+  // of the hit you take (mass / (mass + yours)). Your speed into it changes by (1 + bounce)·k of
+  // it, as in a hit between two masses. Returns the impact as the closing speed that'd change your
+  // speed as much in a hit with a car your own weight (so the damage is in the same terms).
+  hitVehicle(m, ovx, ovz, k) {
+    const p = this.pos, v = this.vel;
+    p.x += m.nx * m.depth;
+    p.z += m.nz * m.depth;
+    const rvx = v.x - ovx, rvz = v.z - ovz;
+    const vn = rvx * m.nx + rvz * m.nz;
+    if (vn >= 0) return 0;
+    const keep = 1 - 0.15 * k, after = 1 - (1 + HIT_BOUNCE) * k;
+    v.x = ovx + (rvx - vn * m.nx) * keep + vn * after * m.nx;
+    v.z = ovz + (rvz - vn * m.nz) * keep + vn * after * m.nz;
+    return (-vn * (1 + HIT_BOUNCE) * k) / PEER;
+  }
+
   collide(city, traffic) {
     const p = this.pos, v = this.vel;
     // the edge of town (except where the road carries on out of it: the tunnel, the harbor)
@@ -309,19 +329,22 @@ export class Car {
       if (!veh.group.visible || Math.abs(veh.group.position.y - p.y) > 2.5) continue;
       const vb = veh.box;
       if (!boxOverlap(car, vb, mtv)) continue;
-      const mass = VEHICLE_MASS[veh.type] ?? 1;
+      const mass = VEHICLE_MASS[veh.type] ?? 1, me = this.handling.mass;
       const before = v.clone();
-      // a heavier vehicle gives less: split the push between you by mass
-      const share = mass / (mass + 1);
-      const depth = mtv.depth;
-      mtv.depth = depth * share;
-      const impact = this.pushOut(mtv, veh.vx, veh.vz, 0.3);
+      // split the push between you by mass (the lighter one moves more); if it's up against
+      // something it can't go, you take the rest, and the hit's as if it were immovable
+      const depth = mtv.depth, theirs = depth * (me / (mass + me));
+      const moved = traffic.shove(veh, -mtv.nx * theirs, -mtv.nz * theirs, before, mass, me) ?? theirs;
+      const pinned = veh.train || moved < theirs * 0.5;
+      mtv.depth = depth - moved;
+      const impact = this.hitVehicle(mtv, veh.vx, veh.vz, pinned ? 1 : mass / (mass + me));
       car.x = p.x;
       car.z = p.z;
-      traffic.shove(veh, -mtv.nx * depth * (1 - share), -mtv.nz * depth * (1 - share), before, mass);
       if (impact > HIT_FREE) {
         this.hits.push({ kind: 'traffic', speed: impact, x: (p.x + veh.x) / 2, z: (p.z + veh.z) / 2, vehicle: veh });
-        this.damage(Car.hitDamage(impact, veh.train ? TRAIN_HARD : mass), 'traffic');
+        // (a train's as hard as ever: by the speed you hit it at)
+        if (veh.train) this.damage(Car.hitDamage((impact * PEER) / (1 + HIT_BOUNCE), TRAIN_HARD), 'traffic');
+        else this.damage(Car.hitDamage(impact, Math.sqrt(Math.max(mass, me))), 'traffic');
       }
     }
   }

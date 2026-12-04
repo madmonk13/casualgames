@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { buildVehicle, randomPaint } from './vehicles.js';
 import { BLOCKS, streetAt, ROAD_W, LANE_W, heightAt } from './city.js';
-import { bump, settle, clearBump } from './bump.js';
+import { bump, settle, rattle, clearBump } from './bump.js';
 
 const COUNT = 30; // vehicles in the pool
 const NEAR = 30; // never spawn closer to the player than this...
@@ -388,8 +388,10 @@ export class Traffic {
     sample(v.path, v.s, tmp);
     v.x = tmp.x + v.ox;
     v.z = tmp.z + v.oz;
-    const yaw = Math.atan2(tmp.fx, tmp.fz);
-    v.yaw = yaw;
+    // (turned off the lane's heading while it steers back into it after a knock)
+    v.fx = tmp.fx;
+    v.fz = tmp.fz;
+    v.yaw = Math.atan2(tmp.fx, tmp.fz) + (v.oyaw ?? 0);
     v.vx = tmp.fx * v.speed;
     v.vz = tmp.fz * v.speed;
     const y = heightAt(v.x, v.z);
@@ -403,14 +405,17 @@ export class Traffic {
   }
 
   // the player shoved v by (dx, dz) while moving at vel: it lurches and stops for a moment
-  shove(v, dx, dz, vel, mass) {
-    bump(v, dx, dz, vel, mass);
-    v.speed *= 0.6;
+  // (mass: v's; by: the mass of what hit it). Returns how far it actually moved.
+  shove(v, dx, dz, vel, mass, by = 1) {
+    const moved = bump(v, dx, dz, vel, mass, by);
+    const k = rattle(mass, by);
+    v.speed *= 1 - 0.4 * k;
     if (v.stun <= 0 && v.honked <= 0) {
       this.honks.push(v);
       v.honked = 3;
     }
-    v.stun = Math.max(v.stun, 1.4);
+    v.stun = Math.max(v.stun, 1.4 * k);
+    return moved;
   }
 
   // is there a vehicle within r of (x, z)?

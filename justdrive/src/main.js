@@ -10,6 +10,7 @@ import { buildCar, STYLES } from './car.js';
 import { setNight } from './nightlights.js';
 import { Car, CAR_HW, CAR_HL, MAX_HEALTH, boxOverlap } from './driving.js';
 import { Traffic } from './traffic.js';
+import { setBumpCity } from './bump.js';
 import { Signals } from './signals.js';
 import { Construction } from './construction.js';
 import { Skids } from './skids.js';
@@ -131,6 +132,7 @@ const smoke = new Smoke(scene);
 const skids = new Skids(scene);
 await loadStep('Building the city', 0.15);
 const city = new City(scene, CITY_SEED);
+setBumpCity(city); // (so shoved traffic stops at walls, posts and trees)
 const signals = new Signals(scene, city);
 const works = new Construction(scene, city, START);
 // no delivery address inside the roadworks
@@ -1008,7 +1010,7 @@ let carInside = false; // the car is drawn as seen from inside (its glass hidden
 function driverView() {
   car.group.updateMatrixWorld();
   car.group.localToWorld(camTarget.fromArray(car.eye()));
-  AHEAD.set(0, -0.06, 1).applyQuaternion(car.group.quaternion); // (eyes a touch down, on the road)
+  AHEAD.set(0, -car.eyeDip(), 1).applyQuaternion(car.group.quaternion);
   lookTarget.copy(camTarget).addScaledVector(AHEAD, 10);
 }
 function setView(v) {
@@ -1021,7 +1023,13 @@ function setView(v) {
 function updateCamera(dt, snap = false) {
   const p = view.pos;
   const inside = save.view === 'car' && (state === 'run' || state === 'ready');
-  if (inside !== carInside) car.setInside((carInside = inside));
+  if (inside !== carInside) {
+    car.setInside((carInside = inside));
+    // from the driver's seat the wheel and the roof lining are close: bring the near plane in
+    // (less far without the log depth buffer, which keeps the distance sharp)
+    camera.near = inside ? (LOW ? 0.12 : 0.05) : 0.3;
+    camera.updateProjectionMatrix();
+  }
   if (state === 'menu' && ui.prefsOpen) {
     // close-up, circling the car so the paint job can be seen
     const a = time * 0.5;
@@ -1073,7 +1081,8 @@ function updateCamera(dt, snap = false) {
   camKick *= Math.exp(-dt * 5);
   // lean a little into turns, more the faster you're going
   const lean = state === 'run' && !inside ? steerSmooth * 0.045 * Math.min(1, body.speed / 22) : 0;
-  camLean += (lean - camLean) * Math.min(1, dt * 4);
+  // (and from the bike's saddle, with the bike: the camera looks the opposite way to its frame's z)
+  camLean = inside ? -car.eyeRoll() : camLean + (lean - camLean) * Math.min(1, dt * 4);
   camera.rotateZ(camLean);
   if (shake > 0) {
     shake = Math.max(0, shake - dt * 1.4);

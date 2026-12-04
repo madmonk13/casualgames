@@ -106,8 +106,9 @@ export const STYLES = {
     tail: [0.74, -2.18, 0],
     exhaust: [0.3, -2.25],
     wing: null,
-    extras: (add, m) => {
-      // cockpit, two seats with headrests, roll hoops and the windscreen
+    extras: (add, m, both) => {
+      // cockpit, two seats with headrests, roll hoops and the windscreen in its frame (which shows
+      // from the driver's seat too)
       add(new THREE.BoxGeometry(CAR_W - 0.34, 0.06, 1.5).translate(0, 0.86, -0.25), m.dark, false);
       for (const sx of [-0.4, 0.4]) {
         add(new THREE.BoxGeometry(0.5, 0.42, 0.14).rotateX(-0.2).translate(sx, 1.02, -0.72), m.dark);
@@ -115,7 +116,8 @@ export const STYLES = {
         add(new THREE.TorusGeometry(0.24, 0.035, 5, 10, Math.PI).translate(sx, 1.06, -0.95), m.rims);
       }
       add(new THREE.BoxGeometry(CAR_W - 0.12, 0.42, 0.04).rotateX(-0.55).translate(0, 1.0, 0.66), glassMat, false);
-      add(new THREE.BoxGeometry(CAR_W - 0.06, 0.05, 0.12).rotateX(-0.55).translate(0, 1.18, 0.55), m.dark, false);
+      both(add(new THREE.BoxGeometry(CAR_W - 0.06, 0.05, 0.12).rotateX(-0.55).translate(0, 1.18, 0.55), m.dark, false));
+      for (const sx of [-1, 1]) both(add(bar(0.04, 0.05, sx * (CAR_W / 2 - 0.04), [0.79, 0.8], [0.56, 1.17]), m.dark, false));
     },
   },
   // a motorcycle (rider.js): narrower and quicker, see driving.js
@@ -126,7 +128,20 @@ export const STYLES = {
 // GLASS_LIFT off the body, clear of the racing stripes (STRIPE_LIFT) that run under them; along
 // the roof the glass tucks under the painted roof, where the stripes ride on top.
 const STRIPE_LIFT = 0.025, GLASS_LIFT = 0.05;
+const EYE_BACK = 0.2; // the in-car camera sits this far behind a drawn rider's eyes, to take in a bit more
 const CABIN_IN = 0.09; // how far the cabin's sides step in from the body's
+const WHEEL_R = 0.17, WHEEL_TILT = 0.4; // the steering wheel's radius, and its top leaning away from the driver
+const DIAL_R = 0.055; // the gauges' radius
+const SPEEDO_TOP = 44.7; // m/s at the speedometer's full sweep (100 mph)
+const GEAR = 14; // m/s per gear, for the rev counter (as for the engine note, in audio.js)
+
+// where the driver's eyes are in a car with a roof: just under the roof, and well forward toward
+// the windscreen, so it fills as much of the view as it can (these cabins are low: further back,
+// the roof's front edge comes down and the dashboard up, and the view out shrinks to a slot)
+function cabinEye(S) {
+  const [fz, fy] = S.body[S.cabin[1]];
+  return [0.38, fy - 0.15, fz - 0.21];
+}
 function glassProfile(body, [ci, fi, bi, di]) {
   const out = inflate(body, GLASS_LIFT);
   const [cowl, rf, rb, deck] = [out[ci], out[fi], out[bi], out[di]];
@@ -190,8 +205,59 @@ function hoodGeo(points, half, x, lift) {
   return g;
 }
 
+// an upright panel across the car at x, along a run of profile points (z, y) down to y0, facing
+// both ways (the doors' insides)
+function panelGeo(points, x, y0) {
+  const v = [];
+  for (let k = 0; k + 1 < points.length; k++) {
+    const [za, ya] = points[k], [zb, yb] = points[k + 1];
+    const a = [x, ya, za], b = [x, yb, zb], c = [x, y0, zb], d = [x, y0, za];
+    v.push(...a, ...b, ...c, ...a, ...c, ...d, ...a, ...c, ...b, ...a, ...d, ...c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 function box(w, h, d, x, y, z) {
   return new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+}
+
+// a bar w wide (across the car) and t thick, at x, from a to b (profile points (z, y))
+function bar(w, t, x, [za, ya], [zb, yb]) {
+  const l = Math.hypot(zb - za, yb - ya);
+  return new THREE.BoxGeometry(w, t, l).rotateX(Math.atan2(ya - yb, zb - za)).translate(x, (ya + yb) / 2, (za + zb) / 2);
+}
+
+// a gauge's face: ticks round three quarters of a turn (clockwise from the bottom left), the
+// last stretch red on the rev counter
+function dialTexture(red) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0c0e12';
+  g.beginPath();
+  g.arc(64, 64, 63, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#7d828c';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.arc(64, 64, 60, 0, Math.PI * 2);
+  g.stroke();
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20, a = ((-135 + 270 * t - 90) * Math.PI) / 180, major = i % 2 === 0;
+    g.strokeStyle = red && t > 0.79 ? '#ff4a3a' : '#e9edf3';
+    g.lineWidth = major ? 5 : 2.5;
+    const r0 = major ? 38 : 45;
+    g.beginPath();
+    g.moveTo(64 + Math.cos(a) * r0, 64 + Math.sin(a) * r0);
+    g.lineTo(64 + Math.cos(a) * 53, 64 + Math.sin(a) * 53);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 export function buildCar(styleName = DEFAULT_STYLE) {
@@ -226,7 +292,18 @@ export function buildCar(styleName = DEFAULT_STYLE) {
   const stripe = new THREE.MeshPhongMaterial({ color: DEFAULT_COLORS.stripe, shininess: 60, specular: 0x444444, flatShading: true });
   const rims = new THREE.MeshLambertMaterial({ color: DEFAULT_COLORS.rims });
   const dark = new THREE.MeshLambertMaterial({ color: 0x1b1c20, flatShading: true });
+  const grip = new THREE.MeshLambertMaterial({ color: 0x4a4d55, flatShading: true }); // the steering wheel's (to stand out against the dashboard)
   const mats = { paint, stripe, rims, dark };
+  // the inside: a dark dashboard, grey door trim with softer tops, a pale roof lining and pillars
+  const dashMat = new THREE.MeshLambertMaterial({ color: 0x25272d, flatShading: true });
+  const trim = new THREE.MeshLambertMaterial({ color: 0x34373f, flatShading: true });
+  const soft = new THREE.MeshLambertMaterial({ color: 0x4a4e57, flatShading: true });
+  const liner = new THREE.MeshLambertMaterial({ color: 0xa9a398, flatShading: true });
+  // (lit from behind, so they read at night too)
+  const speedMat = new THREE.MeshBasicMaterial({ map: dialTexture(false) });
+  const revMat = new THREE.MeshBasicMaterial({ map: dialTexture(true) });
+  const needleMat = new THREE.MeshBasicMaterial({ color: 0xff6a2a });
+  const screenMat = new THREE.MeshBasicMaterial({ color: 0x1c3a55 });
   const scarf = new THREE.MeshLambertMaterial({ color: 0xe9e4d8, flatShading: true });
   const chrome = new THREE.MeshLambertMaterial({ color: 0xc4c9cf, flatShading: true });
   const flameMat = new THREE.MeshBasicMaterial({ color: 0x66d9ff, transparent: true, opacity: 0.85, depthWrite: false });
@@ -234,8 +311,12 @@ export function buildCar(styleName = DEFAULT_STYLE) {
 
   // the parts of the current body style, rebuilt whenever the style changes
   let style, bumper, wing, flames, wheels, wheelR, cockpit, steering, steeringSpin;
+  let bothViews = []; // (shown from inside the car as well as out: an open car's dashboard and wheel)
+  let outsideOnly = []; // (the body's own shell, hidden from inside, where the cockpit stands in for it)
+  let needles = []; // the gauges' needles: { g, kind: 'speed' | 'rev' }
   // the person on board (roadster and bike), the bike's fork, and how its rider's sitting
   let rider = null, fork = null, pose = null, lean = 0, tuck = 0, footDown = 0;
+  const eyeAt = new THREE.Vector3();
   const riderMats = () => ({ helmet: paint, jacket: stripe, trousers: dark, dark, glass: glassMat, scarf });
   const geos = [];
 
@@ -308,6 +389,9 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     for (const g of geos) g.dispose();
     geos.length = 0;
     tilt.clear();
+    bothViews = [];
+    outsideOnly = [];
+    needles = [];
     style = STYLES[name] || STYLES[DEFAULT_STYLE];
     const S = style;
     const add = (geo, mat, shadow = true, parent = tilt) => {
@@ -334,51 +418,125 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     const cowl = S.body[S.cabin ? S.cabin[0] : 4];
     if (S.cabin) {
       const [ci, , , di] = S.cabin;
-      add(profileGeo(S.body.filter((_, k) => !(k > ci && k < di)), CAR_W), paint);
-      add(profileGeo(S.cabin.map((k) => S.body[k]), CAR_W - 2 * CABIN_IN), paint);
-    } else add(profileGeo(S.body, CAR_W), paint);
+      outsideOnly.push(
+        add(profileGeo(S.body.filter((_, k) => !(k > ci && k < di)), CAR_W), paint),
+        add(profileGeo(S.cabin.map((k) => S.body[k]), CAR_W - 2 * CABIN_IN), paint),
+      );
+    } else outsideOnly.push(add(profileGeo(S.body, CAR_W), paint));
     // (every layer on the body stands a few centimetres clear of it, so they never flicker)
     if (S.cabin) add(profileGeo(glassProfile(S.body, S.cabin), CAR_W - 2 * CABIN_IN + 0.06), glassMat, false);
-    // wheel arches (dark, behind the tyres) and wing mirrors
+    // wheel arches (dark, behind the tyres) and wing mirrors (none on the open car; and only seen
+    // from outside: from the driver's seat they'd show nothing)
     for (const sx of [-1, 1]) {
       for (const z of [S.wheel.front, S.wheel.rear]) add(new THREE.CylinderGeometry(S.wheel.r + 0.09, S.wheel.r + 0.09, 0.03, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(sx * (CAR_W / 2 + 0.005), S.wheel.r, z), dark, false);
+      if (!S.cabin) continue;
       add(box(0.16, 0.04, 0.05, sx * (CAR_W / 2 - CABIN_IN + 0.06), cowl[1] + 0.06, cowl[0] - 0.12), dark, false);
-      add(box(0.1, 0.13, 0.17, sx * (CAR_W / 2 - CABIN_IN + 0.17), cowl[1] + 0.1, cowl[0] - 0.12), paint);
+      outsideOnly.push(add(box(0.1, 0.13, 0.17, sx * (CAR_W / 2 - CABIN_IN + 0.17), cowl[1] + 0.1, cowl[0] - 0.12), paint));
+      add(box(0.08, 0.1, 0.01, sx * (CAR_W / 2 - CABIN_IN + 0.17), cowl[1] + 0.1, cowl[0] - 0.216), glassMat, false); // its glass, facing back
     }
     for (const sx of [-0.18, 0.18]) add(profileGeo(inflate(S.body, STRIPE_LIFT), 0.2).translate(sx, 0, 0), stripe, false);
-    // the bonnet and dashboard as seen from the driver's seat, shown only in the in-car view (see
-    // setInside): from in there the body's own panels are seen from behind, so they don't draw
+    // The inside, as seen from the driver's seat: shown only in the in-car view (see setInside),
+    // where the body's own shell is hidden. The bonnet out over the dashboard; the dashboard with
+    // its gauges and vents; the steering wheel; the doors' insides; and under a roof, the pillars
+    // up the windscreen's sides and the roof lining.
     const hoodPts = [2, 3, 4].map((k) => S.body[k]); // the nose's top edge back to the windscreen
-    const [cz, cy] = S.body[4];
+    const [cz, cy] = S.body[S.cabin ? S.cabin[0] : 4]; // the foot of the windscreen
     cockpit = [
       add(hoodGeo(hoodPts, CAR_W / 2 - 0.02, 0, 0.01), paint, false),
       ...[-0.18, 0.18].map((sx) => add(hoodGeo(hoodPts, 0.1, sx, 0.02), stripe, false)),
-      // the dashboard: flat from the foot of the windscreen back to just short of the driver
-      add(hoodGeo([[cz, cy], [cz - 1.3, cy]], CAR_W / 2, 0, -0.01), dark, false),
-      // the instruments' hood in front of the driver, and the mirror at the top of the windscreen
-      add(box(0.46, 0.1, 0.14, 0.35, cy + 0.05, cz - 0.03), dark, false),
-      ...(S.cabin ? [add(box(0.26, 0.07, 0.04, 0, S.body[S.cabin[1]][1] - 0.13, S.body[S.cabin[1]][0] - 0.12), dark, false)] : []),
     ];
-    // the steering wheel, tilted toward the driver; it turns with the front wheels
+    const shown = S.driver ? bothViews : cockpit; // (an open car's dashboard and wheel show from outside too)
+    const inner = (geo, mat, list = cockpit) => {
+      const m = add(geo, mat, false);
+      list.push(m);
+      return m;
+    };
+    // the wheel: a forearm's length in front of the driver and low, so its top half shows at the
+    // foot of the view, the rim standing a little proud of the dashboard
+    let wheelAt, dashY;
+    if (S.driver) {
+      wheelAt = S.driver.wheel;
+      dashY = wheelAt[1] - 0.06;
+    } else {
+      // (the dashboard rises toward the driver when they sit high over the windscreen's foot, and
+      // in a low car the wheel's kept down out of the way of the road)
+      const [ex, ey, ez] = cabinEye(S);
+      dashY = Math.max(cy, ey - 0.24);
+      const rimTop = Math.min(dashY + 0.07, ey - 0.17);
+      wheelAt = [ex, rimTop - WHEEL_R * Math.cos(WHEEL_TILT), ez + 0.48];
+    }
+    const dashZ = wheelAt[2] + 0.15; // the dashboard's face, clear of the rim
+    const DW = CAR_W / 2 - 0.07; // (the dashboard's and the door panels' half width)
+    // the dashboard: from the foot of the windscreen back to over the driver's knees, then down
+    // (not far in the open car, where the driver's legs go under it)
+    inner(hoodGeo([[cz - 0.02, cy - 0.005], [dashZ + 0.07, dashY], [dashZ, dashY - 0.03], [dashZ, dashY - (S.driver ? 0.2 : 0.5)]], DW, 0, 0), dashMat, shown);
+    // vents across its face; under a roof, a screen in the middle and a brow over the gauges
+    for (const x of [DW - 0.12, 0.1, -0.1, 0.12 - DW]) inner(box(0.14, 0.045, 0.02, x, dashY - 0.075, dashZ - 0.008), dark, shown);
+    if (S.cabin) {
+      inner(box(0.25, 0.15, 0.02, 0, dashY - 0.2, dashZ - 0.008), dark);
+      inner(new THREE.PlaneGeometry(0.22, 0.12).rotateY(Math.PI).translate(0, dashY - 0.2, dashZ - 0.02), screenMat);
+      inner(hoodGeo([[dashZ + 0.12, dashY], [dashZ + 0.04, dashY + 0.05], [dashZ - 0.045, dashY + 0.04]], 0.17, wheelAt[0], 0), dashMat);
+    }
+    // the gauges, rev counter and speedometer, each in a pod turned to face the driver's eyes
+    const gauges = (x, y, z, eye, list) => {
+      const up = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4();
+      for (const [dx, mat, kind] of [[0.075, revMat, 'rev'], [-0.075, speedMat, 'speed']]) {
+        const pod = new THREE.Group();
+        pod.position.set(x + dx, y, z);
+        pod.quaternion.setFromRotationMatrix(m4.lookAt(eye, pod.position, up));
+        tilt.add(pod);
+        list.push(
+          add(new THREE.CircleGeometry(DIAL_R, 24), mat, false, pod),
+          add(new THREE.CylinderGeometry(DIAL_R + 0.012, DIAL_R + 0.012, 0.05, 16).rotateX(Math.PI / 2).translate(0, 0, -0.027), dark, false, pod),
+        );
+        const n = new THREE.Group();
+        n.position.z = 0.004;
+        pod.add(n);
+        list.push(add(box(0.007, DIAL_R * 0.85, 0.003, 0, DIAL_R * 0.32, 0), needleMat, false, n));
+        needles.push({ g: n, kind });
+      }
+    };
+    // the doors' insides, up to the windowsills (padded under a roof, painted in the open car)
+    const [dz, dy] = S.body[S.cabin ? S.cabin[3] : 5];
+    const sillAt = (z) => [z, cy + ((z - cz) / (dz - cz)) * (dy - cy)];
+    const sill = [sillAt(cz), sillAt((S.driver ? S.driver.hip[2] : cabinEye(S)[2]) - 0.6)];
+    for (const sx of [-1, 1]) {
+      inner(panelGeo(sill, sx * DW, 0.4), trim);
+      inner(hoodGeo(sill, 0.05, sx * (DW + 0.03), 0.004), S.cabin ? soft : paint);
+    }
+    if (S.cabin) {
+      const [, fi, bi] = S.cabin;
+      const [fz, fy] = S.body[fi], [bz, by] = S.body[bi];
+      const CW = CAR_W / 2 - CABIN_IN;
+      // the roof lining, and a slim rail over the windscreen
+      inner(hoodGeo([[fz - 0.02, fy - 0.03], [bz + 0.04, by - 0.03]], CW - 0.01, 0, 0), liner);
+      inner(box(2 * CW - 0.02, 0.03, 0.06, 0, fy - 0.045, fz - 0.04), liner);
+      // the pillars up the windscreen's sides, just inside the glass, and the rails over the side windows
+      const l = Math.hypot(cz - fz, fy - cy), nz = -(fy - cy) / l, ny = -(cz - fz) / l; // (off the glass, into the car)
+      const off = ([z, y], d) => [z + nz * d, y + ny * d];
+      for (const sx of [-1, 1]) {
+        inner(bar(0.1, 0.05, sx * (CW - 0.04), off([cz, cy], 0.04), off([fz, fy], 0.04)), liner);
+        inner(box(0.05, 0.04, fz - bz, sx * (CW - 0.03), fy - 0.05, (fz + bz) / 2), liner);
+      }
+      gauges(wheelAt[0], dashY - 0.1, dashZ - 0.03, new THREE.Vector3(...cabinEye(S)), cockpit);
+    }
+    // the steering wheel, on its column into the dashboard; it turns with the front wheels
     steering = new THREE.Group();
-    // (far enough from the driver's eye to stay clear of the camera's near plane; in the roadster,
-    // where it shows from outside, where the driver can reach it)
-    if (S.driver) steering.position.fromArray(S.driver.wheel);
-    else steering.position.set(0.35, cy + 0.09, cz - 0.16);
-    steering.rotation.x = -0.35;
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 6, 18), dark);
-    const spokes = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.02), dark);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 10).rotateX(Math.PI / 2), dark);
+    steering.position.fromArray(wheelAt);
+    steering.rotation.x = WHEEL_TILT;
     steeringSpin = new THREE.Group();
-    steeringSpin.add(rim, spokes, hub);
     steering.add(steeringSpin);
     tilt.add(steering);
-    geos.push(rim.geometry, spokes.geometry, hub.geometry);
-    for (const m of [rim, spokes, hub]) m.castShadow = true;
+    shown.push(
+      add(new THREE.TorusGeometry(WHEEL_R, 0.022, 6, 20), grip, true, steeringSpin),
+      add(new THREE.BoxGeometry(2 * WHEEL_R - 0.02, 0.035, 0.02), dark, true, steeringSpin), // spokes at a quarter to three...
+      add(box(0.035, WHEEL_R - 0.03, 0.02, 0, -(WHEEL_R + 0.03) / 2, 0), dark, true, steeringSpin), // ...and down
+      add(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 12).rotateX(Math.PI / 2), dark, true, steeringSpin),
+      add(box(0.03, 0.045, 0.05, 0, WHEEL_R, 0), stripe, false, steeringSpin), // a mark at the top of the rim
+      add(box(0.06, 0.06, 0.22, 0, 0, 0.13), dark, false, steering),
+    );
     if (S.driver) {
-      // the driver, and the column the wheel's on
-      const [wx, wy, wz] = S.driver.wheel;
-      add(new THREE.BoxGeometry(0.05, 0.05, 1).rotateX(0.5).translate(wx, wy - 0.12, wz + 0.22), dark, false);
+      // the driver
       rider = new Rider(riderMats(), { make: (g, m) => add(g, m, true), tint: true, size: S.driver.size });
       tilt.add(rider.group);
       const D = S.driver;
@@ -388,7 +546,9 @@ export function buildCar(styleName = DEFAULT_STYLE) {
         feet: [1, -1].map((sx) => [D.feet[0] + sx * 0.1, D.feet[1], D.feet[2]]),
       };
       handsOnWheel(0);
-    } else cockpit.push(rim, spokes, hub);
+      // (no roof: the gauges stand on top of the dashboard, where they can be seen over the wheel)
+      gauges(wheelAt[0], dashY + 0.06, dashZ + 0.03, rider.eye(new THREE.Vector3()), bothViews);
+    }
     for (const m of cockpit) m.visible = false;
 
     // front bumper hangs from its left end, so it can droop at the right when it's damaged
@@ -419,7 +579,7 @@ export function buildCar(styleName = DEFAULT_STYLE) {
       add(new THREE.BoxGeometry(0.46, 0.12, 0.05).translate(0, 0, -0.03).rotateX(tt).translate(sx * 0.62, ty, tz), tailMat, false);
       add(box(0.1, 0.08, 0.3, sx * 0.4, Math.min(ey, byR - 0.13), ez), dark, false); // exhausts
     }
-    S.extras?.(add, mats);
+    S.extras?.(add, mats, (m) => bothViews.push(m));
 
     // after dark: tail-light halos
     const glowGeo = glowGeometry({ tails: [-1, 1].map((sx) => [sx * 0.62, ty, tz]) });
@@ -494,13 +654,28 @@ export function buildCar(styleName = DEFAULT_STYLE) {
       build(name);
       this.setInside(inside);
     },
-    // where the driver's eyes are, in the car's own frame (z forward, y up, +x the left side):
-    // on the left, a little back from the foot of the windscreen and high enough to see the bonnet
+    // where the driver's eyes are, in the car's own frame (z forward, y up, +x the left side).
+    // With someone drawn on board (the roadster, the bike), the drawn head's: so it follows the
+    // bike's lean and the rider's tuck (call with the group's matrices up to date). Otherwise on
+    // the left, under the roof's front edge (see cabinEye).
     eye() {
-      if (style.bike) return [0, 1.7, 0.12];
-      if (style.driver) return [style.driver.neck[0], style.driver.neck[1] + 0.24, style.driver.neck[2] + 0.2];
-      const [cz, cy] = style.body[4];
-      return [0.35, cy + 0.32, cz - 0.5];
+      if (rider) {
+        rider.group.localToWorld(rider.eye(eyeAt));
+        group.worldToLocal(eyeAt);
+        eyeAt.z -= EYE_BACK;
+        return eyeAt.toArray();
+      }
+      return cabinEye(style);
+    },
+    // how far the view from the driver's eyes rolls (about the way it's facing): on the bike, its
+    // lean, so the horizon tilts with you through a turn
+    // how far below level the view from the driver's eyes looks: under a roof, straight ahead, so
+    // the windscreen sits square in the view; with the sky overhead, a touch down onto the road
+    eyeDip() {
+      return style.cabin ? 0 : 0.06;
+    },
+    eyeRoll() {
+      return style.bike ? tilt.rotation.z : 0;
     },
     // from the driver's seat only the painted bodywork and the light halos are drawn: the glass, the stripes (slabs through the middle of the body) and the
     // rest would all be in the way, or seen from inside out
@@ -509,7 +684,9 @@ export function buildCar(styleName = DEFAULT_STYLE) {
       if (rider) rider.group.visible = !on;
       tilt.traverse((m) => {
         if (!m.isMesh) return;
-        m.visible = cockpit.includes(m) ? on : !on || m.material === paint || m.material.blending === THREE.AdditiveBlending;
+        if (cockpit.includes(m)) m.visible = on;
+        else if (outsideOnly.includes(m)) m.visible = !on;
+        else m.visible = !on || m.material === paint || m.material.blending === THREE.AdditiveBlending || bothViews.includes(m);
       });
     },
     setColors(c) {
@@ -545,6 +722,13 @@ export function buildCar(styleName = DEFAULT_STYLE) {
         w.pivot.rotation.y = w.front ? -steerAngle : 0;
       }
       steeringSpin.rotation.z = steerAngle * 2.4; // (the steering wheel turns a lot more than the road wheels)
+      // the gauges: speed, and revs climbing through each gear (as the engine note does); dead when the engine is
+      const v = Math.abs(s.speed), gear = Math.floor(v / GEAR);
+      for (const n of needles) {
+        let t = Math.min(1, v / SPEEDO_TOP);
+        if (n.kind === 'rev') t = s.conked ? 0 : v > 0.5 ? 0.3 + 0.7 * ((v % GEAR) / GEAR) * Math.max(0.5, 1 - gear * 0.04) : 0.12;
+        n.g.rotation.z = (0.75 - 1.5 * t) * Math.PI; // (clockwise as the driver sees it, from the bottom left)
+      }
       if (style.driver) handsOnWheel(steeringSpin.rotation.z);
       // lean out of turns, squat under boost, and droop the suspension in the air
       let rollTarget = s.airborne || s.crashed ? 0 : s.steer * 0.06 * Math.min(1, s.speed / 20);
