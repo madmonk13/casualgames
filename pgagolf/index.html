@@ -402,7 +402,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.29 · Updated Dec 2, 2026</div>
+  <div id="ver">Version 0.9.30 · Updated Dec 4, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -2794,24 +2794,25 @@ function flyCarry(ci,powMul,wa,wl,dh){
     vz+=(-Cd*q*rz/sp-Cl*q*vy/sp)*dt; vy+=(-Cd*q*vy/sp+Cl*q*rz/sp-G)*dt; vl+=(-Cd*q*rl/sp)*dt; pz+=vz*dt; py+=vy*dt; pl+=vl*dt; rpm*=Math.exp(-dt/22); t+=dt; if(py<-dh&&vy<0) break; }
   return carryCache[key]=[pz,pl];
 }
-// calm air unless real is set: the club pick, power mark, line, ring and map leave the wind for the player to judge
+// real=true: the wind in full. real='len': the wind's effect on distance only (head/tail, and what a crosswind costs), no drift to the side:
+// the club pick, power mark, line, ring and map plan the distance in the wind, and leave the aim off the wind to the player
 function carryInfo(ci,powMul,a,real){ if(CLUBS[ci].putter) return [0,0];
   if(a==null) a=aim; const dx=Math.sin(a), dz=Math.cos(a), lx=Math.cos(a), lz=-Math.sin(a), W=real&&wind||{x:0,z:0}, wa=W.x*dx+W.z*dz, wl=W.x*lx+W.z*lz, bx=ball.p.x, bz=ball.p.z, g0=hAt(bx,bz);
   let r=flyCarry(ci,powMul,wa,wl,0);
   for(let k=0;k<2;k++){ const x=bx+dx*r[0]+lx*r[1], z=bz+dz*r[0]+lz*r[1]; r=flyCarry(ci,powMul,wa,wl,clamp(g0-hAt(x,z),-40,60)); }
-  return r; }
-function carryOf(ci,powMul,a){ return carryInfo(ci,powMul,a)[0]; }
+  return real==='len'?[r[0],0]:r; }
+function carryOf(ci,powMul,a){ return carryInfo(ci,powMul,a,'len')[0]; }
 function carryDrift(ci,powMul,a){ return carryInfo(ci,powMul,a)[1]; }
 // where this shot lands at the suggested power (the yellow line): what the landing ring, aim dots, map and overhead view show.
 // Remembered until the ball, aim, club or wind changes (they're asked for every frame)
 function planCarry(){ if(clubIdx===PUTTER) return [0,0]; const k=[ball.p.x.toFixed(2),ball.p.z.toFixed(2),aim.toFixed(4),clubIdx,ball.lie,wind.x,wind.z,holeIdx].join('|');
-  if(planCarry.k!==k){ planCarry.k=k; const T=shotTarget(clubIdx); planCarry.v=carryInfo(clubIdx,lieMul()*powerFor(clubIdx,T.carry)); } return planCarry.v; }
+  if(planCarry.k!==k){ planCarry.k=k; const T=shotTarget(clubIdx); planCarry.v=carryInfo(clubIdx,lieMul()*powerFor(clubIdx,T.carry),null,'len'); } return planCarry.v; }
 function stockCarry(ci){ return flyCarry(ci,1,0,0,0)[0]; }
 
 // ═══════════════════════════════════════════════════════
 //  GAME FLOW
 // ═══════════════════════════════════════════════════════
-const rollFrac=ci=>clamp(0.15-CLUBS[ci].rpm/75000,0.02,0.13);            // how much of a shot is roll-out, by club
+const rollFrac=ci=>clamp(0.15-CLUBS[ci].rpm*(lieSpin(ci)||1)/75000,0.02,0.13);   // how much of a shot is roll-out: by club, and more from a lie that takes spin off (rough)
 const toPin=()=>Math.hypot(H.pin[0]-ball.p.x,H.pin[1]-ball.p.z);
 // out of sand: woods and long irons can't get under it (a chunk that goes 10–30 yards), a 6 iron comes out heavy, 7 iron to
 // wedge lose a little (so ~150 yards at most). C7: the longest club that's sensible from a bunker
@@ -2827,13 +2828,16 @@ function pondOnLine(a,from,to){ const P=ball.p, sx=Math.sin(a), sz=Math.cos(a), 
   let s1=s0; while(s0>1&&wet(s0-1)) s0--; while(s1<to+120&&wet(s1+1)) s1++; return [s0,s1]; }
 // the carry to aim for with club ci on the current line: the usual target (the pin, or a full shot down the route) — unless
 // that would land or roll out in water; then carry it if this club can, otherwise lay up short of it
+// the direction from the ball to where a full shot with club ci lands in this wind (the aim, turned by the crosswind's drift)
+function windLine(ci){ const r=carryInfo(ci,lieMul(ci),aim,true); if(!r[0]) return aim; const lx=Math.cos(aim), lz=-Math.sin(aim); return Math.atan2(Math.sin(aim)*r[0]+lx*r[1],Math.cos(aim)*r[0]+lz*r[1]); }
 function shotTarget(ci){
   const full=carryOf(ci,lieMul(ci)), roll=rollFrac(ci), toP=toPin(), pinA=Math.atan2(H.pin[0]-ball.p.x,H.pin[1]-ball.p.z);
-  const atPin=Math.abs(((aim-pinA)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI)<0.2;
+  const fa=windLine(ci);   /* the line the ball will really take: aimed off for a crosswind, it drifts back onto this */
+  const atPin=Math.abs(((fa-pinA)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI)<0.2;
   // at the pin: land short and let it roll up — but at least onto the front of the green, not into whatever guards it
-  let front=0; if(atPin){ const dx=Math.sin(aim), dz=Math.cos(aim); for(let d=Math.max(0,toP-45);d<toP;d+=1){ const sf=surfAt(ball.p.x+dx*d,ball.p.z+dz*d); if(sf==='green'||sf==='fringe'){ front=d; break; } } }
+  let front=0; if(atPin){ const dx=Math.sin(fa), dz=Math.cos(fa); for(let d=Math.max(0,toP-45);d<toP;d+=1){ const sf=surfAt(ball.p.x+dx*d,ball.p.z+dz*d); if(sf==='green'||sf==='fringe'){ front=d; break; } } }
   const carry=atPin?Math.min(full,Math.max(toP*(0.99-roll),Math.min(front+3,toP))):full, total=atPin?Math.max(carry,toP):carry*(1+roll);
-  const W=pondOnLine(aim,carry-4,total+3); if(!W) return {carry,kind:'normal'};
+  const W=pondOnLine(fa,carry-4,total+3); if(!W) return {carry,kind:'normal'};
   if(W[1]+5<=full) return {carry:W[1]+5,kind:'over'};
   const lay=(W[0]-6)*(1-roll); return lay>4?{carry:Math.min(lay,full),kind:'lay'}:{carry,kind:'normal'};
 }
