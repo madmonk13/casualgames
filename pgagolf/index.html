@@ -402,7 +402,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.30 · Updated Dec 4, 2026</div>
+  <div id="ver">Version 0.9.31 · Updated Dec 5, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -1148,7 +1148,7 @@ const CLUBS=[
 const PUTTER=CLUBS.length-1;
 // surfaces: roll deceleration (m/s²), bounce restitution, tangential grip on landing, and how the lie affects the strike
 const SURF={
-  tee:{roll:1.3,e:0.38,grip:0.35,pow:1,spin:1,label:'Tee'}, fairway:{roll:1.35,e:0.36,grip:0.35,pow:1,spin:1,label:'Fairway'},
+  tee:{roll:1.3,e:0.38,grip:0.35,pow:1,spin:1,label:'Tee'}, fairway:{roll:1.7,e:0.36,grip:0.45,pow:1,spin:1,label:'Fairway'},
   fringe:{roll:0.95,e:0.33,grip:0.4,pow:0.97,spin:0.9,label:'Fringe'}, green:{roll:0.55,e:0.3,grip:0.45,pow:1,spin:1,label:'Green'},
   rough:{roll:3.4,e:0.22,grip:0.6,pow:0.88,spin:0.55,label:'Rough'}, deep:{roll:5.2,e:0.15,grip:0.75,pow:0.74,spin:0.45,label:'Deep rough'},
   sand:{roll:9,e:0.04,grip:0.9,pow:0.62,spin:0.5,label:'Bunker'}, water:{label:'Water'}, ob:{roll:3,e:0.2,grip:0.6,pow:0.9,spin:0.6,label:'Out of bounds'},
@@ -2746,7 +2746,7 @@ function flightStep(dt){
     const [gx,gz]=grad(P.x,P.z); _n.set(-gx,1,-gz).normalize(); P.y=gy+BALL_R;
     const vn=V.dot(_n); if(vn>=0) return; const S2=SURF[s];
     _tmp.copy(V).addScaledVector(_n,-vn);                                                  // tangential part
-    const spinCheck=clamp(ball.rpm/8500,0,1)*(s==='green'||s==='fringe'?0.8:s==='fairway'?0.4:0.25);   // backspin bites (most on greens)
+    const spinCheck=clamp(ball.rpm/8500,0,1)*(s==='green'||s==='fringe'?0.8:s==='fairway'?0.7:0.25);   // backspin bites (most on greens)
     _tmp.multiplyScalar(Math.max(0,1-S2.grip*0.6-spinCheck));
     V.copy(_tmp).addScaledVector(_n,-vn*S2.e); ball.rpm*=0.45; sfxLand(-vn,s); landMarks(s,-vn,P);
     if(-vn*S2.e<1.1||s==='sand'){ V.y=0; ball.mode='roll'; ball.lie=s; trailFade(); }
@@ -2839,20 +2839,23 @@ function shotTarget(ci){
   const carry=atPin?Math.min(full,Math.max(toP*(0.99-roll),Math.min(front+3,toP))):full, total=atPin?Math.max(carry,toP):carry*(1+roll);
   const W=pondOnLine(fa,carry-4,total+3); if(!W) return {carry,kind:'normal'};
   if(W[1]+5<=full) return {carry:W[1]+5,kind:'over'};
-  const lay=(W[0]-6)*(1-roll); return lay>4?{carry:Math.min(lay,full),kind:'lay'}:{carry,kind:'normal'};
+  const lay=(W[0]-6)*(1-roll), d=((fa-aim)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI;   /* only the wind's drift finds this water: say which side */
+  const drift=Math.abs(d)>0.01&&!pondOnLine(aim,carry-4,total+3)?(d>0?'left':'right'):'';
+  return lay>4?{carry:Math.min(lay,full),kind:'lay',drift}:{carry,kind:'normal'};
 }
 // after picking the usual club: if it can only lay up short of water, see whether a longer one carries it
 function avoidWater(){ if(clubIdx===PUTTER||shotTarget(clubIdx).kind!=='lay') return; const keep=clubIdx;
   for(let i=clubIdx-1;i>=0;i--){ if(CLUBS[i].tee&&ball.lie!=='tee') continue; if(ball.lie==='sand'&&i<C7) break; clubIdx=i; aimDefault(); if(shotTarget(i).kind==='over') return; }
   clubIdx=keep; aimDefault(); }
+let windClubs={club:-1,n:0};
 function suggestClub(){
   if(ball.lie==='green'){ clubIdx=PUTTER; return; }
   // the shortest club that gets there (a touch under full power is easier than a club that comes up short); out of reach → the longest
   const d=toPin(), pa=Math.atan2(H.pin[0]-ball.p.x,H.pin[1]-ball.p.z); let best=-1, longest=-1;
   let front=0; for(let k=Math.max(0,d-45);k<d;k+=1){ const sf=surfAt(ball.p.x+Math.sin(pa)*k,ball.p.z+Math.cos(pa)*k); if(sf==='green'||sf==='fringe'){ front=k; break; } }   // (same target as shotTarget: onto the front of the green at least)
   if(greenside()){ clubIdx=SW; return; }
-  for(let i=PUTTER-1;i>=0;i--){ if(CLUBS[i].tee&&ball.lie!=='tee') continue; if(ball.lie==='sand'&&i<C7) continue; longest=i; if(best<0&&carryOf(i,lieMul(i),pa)>=Math.max(d*(0.99-rollFrac(i)),Math.min(front+3,d))) best=i; }
-  if(best<0) best=longest;
+  const pick=()=>{ let b=-1; for(let i=PUTTER-1;i>=0;i--){ if(CLUBS[i].tee&&ball.lie!=='tee') continue; if(ball.lie==='sand'&&i<C7) continue; longest=i; if(b<0&&carryOf(i,lieMul(i),pa)>=Math.max(d*(0.99-rollFrac(i)),Math.min(front+3,d))) b=i; } return b<0?longest:b; };
+  best=pick(); { const w=wind; wind={x:0,z:0,mph:0,a:0}; const calm=pick(); wind=w; windClubs={club:best,n:calm-best}; }   /* how many clubs the wind adds (+) or takes off (−), for the tip */
   if(d<12&&(ball.lie==='fringe'||ball.lie==='fairway')) best=PUTTER;                  // close on the fringe/fairway: putt it
   clubIdx=best;
 }
@@ -3031,9 +3034,11 @@ function updateUI(){
   let ht=''; const K=(stats.holes||0)>=3||stats.games>0;   /* once you know the controls, only the numbers that help (power, strength) stay */
   if(phase==='aim'){ if(mp) ht=K?`Strength about ${Math.round(puttPow*100)}%`:`Drag sideways to aim · tap SWING, then tap again to set the strength (about ${Math.round(puttPow*100)}%)`; else if(putting) ht=K?'':'Touch the ball, pull back and release to putt'; else { const p=powerFor(clubIdx,T.carry), pc=Math.round(p*100), tap=K?'':drawing()?' · tap SWING and draw':' · tap SWING';
     if(T.kind==='over') ht=`Carry the water: about ${pc}% power`+tap;
-    else if(T.kind==='lay') ht=`Lay up short of the water: about ${pc}% power`+tap;
+    else if(T.kind==='lay') ht=(T.drift?`The wind carries it toward water on the ${T.drift} · lay up: about ${pc}% power`:`Lay up short of the water: about ${pc}% power`)+tap;
     else if(H.range) ht=K?'':'Drag sideways to aim · hit it long, or hit a target for bonus points · tap SWING'+(drawing()?' and draw':'');
-    else ht=p<0.97?`Pin needs about ${pc}% power`+tap:K?'':drawing()?'Drag sideways to aim · tap SWING: back from ADDRESS, then through to FINISH':'Drag sideways to aim · tap SWING to start the meter'; } }
+    else ht=p<0.97?`Pin needs about ${pc}% power`+tap:K?'':drawing()?'Drag sideways to aim · tap SWING: back from ADDRESS, then through to FINISH':'Drag sideways to aim · tap SWING to start the meter';
+    const wn=windClubs.club===clubIdx&&!H.range?windClubs.n:0;   /* say the wind is already in the club, so nobody adds it again */
+    if(wn) ht=`${wn>0?'Into':'With'} the wind: ${Math.abs(wn)} club${Math.abs(wn)>1?'s':''} ${wn>0?'more':'less'} than usual`+(ht?' · '+ht:''); } }
   hint(ht);
 }
 function powerFor(ci,d){ let lo=0.2, hi=1; if(carryOf(ci,lieMul(ci))<d) return 1; for(let i=0;i<14;i++){ const m=(lo+hi)/2; if(carryOf(ci,lieMul(ci)*m)<d) lo=m; else hi=m; } return (lo+hi)/2; }
