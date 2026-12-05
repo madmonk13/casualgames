@@ -10,11 +10,10 @@
 // once you're through, the next is in the new area, not far in. Each one's time comes from how far
 // it is by road, and gets a little tighter as you go.
 
-import * as THREE from 'three';
 import { BLOCKS, BLOCK, streetAt, LIMIT, EDGE_DEPTH, ROAD_W, TUNNEL_X, TUNNEL_HW, HIGHWAY_HW, SUBURB_STREETS, highwayRampAt, RAIL_Z, RAIL_HW } from './city.js';
 import { HARBOR_ROAD_Z, HX, WEST_CUT_HW } from './harbor.js';
 import { along, HR_HW, HR_LEN } from './harborroad.js';
-import { makeMarker, placeMarker, drawLabel } from './deliveries.js';
+import { makeMarker, placeMarker, drawLabel, makeArrow, placeArrow } from './deliveries.js';
 
 export const RELAY_COLOR = 0x3fa9ff;
 const R_STREET = 7.5; // how close counts as through a checkpoint on a street
@@ -84,16 +83,7 @@ export class Relay {
 
     // ---------- the marker and the arrow ----------
     this.marker = makeMarker(scene, RELAY_COLOR);
-    const head = new THREE.ConeGeometry(0.62, 1.1, 16).rotateX(Math.PI / 2).translate(0, 0, 0.75);
-    const shaft = new THREE.CylinderGeometry(0.24, 0.24, 1.1, 12).rotateX(Math.PI / 2).translate(0, 0, -0.3);
-    const mat = new THREE.MeshLambertMaterial({ color: RELAY_COLOR, emissive: RELAY_COLOR, emissiveIntensity: 0.45 });
-    this.arrow = new THREE.Group();
-    this.arrow.add(new THREE.Mesh(head, mat), new THREE.Mesh(shaft, mat));
-    this.arrow.scale.setScalar(1.1);
-    this.arrow.rotation.order = 'YXZ';
-    this.arrow.rotation.x = 0.55;
-    this.arrow.visible = false;
-    scene.add(this.arrow);
+    this.arrow = makeArrow(scene, RELAY_COLOR);
     this.events = []; // { type: 'reached' | 'timeout' | 'tick', ... } since the game last read them
     this.cp = null;
   }
@@ -226,12 +216,7 @@ export class Relay {
     }
     // the arrow over the car points at it
     this.arrow.visible = true;
-    const fx = Math.sin(car.facing), fz = Math.cos(car.facing);
-    this.arrow.position.set(p.x + fx * 0.4, p.y + 2.7 + Math.sin(time * 3) * 0.08, p.z + fz * 0.4);
-    const want = Math.atan2(cp.x - p.x, cp.z - p.z);
-    let d = want - this.arrow.rotation.y;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.arrow.rotation.y += d * Math.min(1, dt * 10);
+    placeArrow(this.arrow, car, cp, time, dt, this.inside);
   }
 
   distance(car) {

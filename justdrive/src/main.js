@@ -1026,6 +1026,7 @@ function updateCamera(dt, snap = false) {
   const inside = save.view === 'car' && (state === 'run' || state === 'ready');
   if (inside !== carInside) {
     car.setInside((carInside = inside));
+    deliveries.inside = relay.inside = inside; // (their guide arrows go out in front of the windscreen)
     // from the driver's seat the wheel and the roof lining are close: bring the near plane in
     // (less far without the log depth buffer, which keeps the distance sharp)
     camera.near = inside ? (LOW ? 0.12 : 0.05) : 0.3;
