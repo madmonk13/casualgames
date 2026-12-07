@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { City, streetAt, LANE_W, HALF, ROAD_W, SUBURB_STREETS, LIMIT, EDGE_DEPTH, TUNNEL_STREET, TUNNEL_X, TUNNEL_HW, HIGHWAY_FROM, HIGHWAY_STREET, HIGHWAY_HW } from './city.js';
-import { buildCar, STYLES } from './car.js';
+import { buildCar } from './car.js';
 import { setNight } from './nightlights.js';
 import { Car, CAR_HW, CAR_HL, MAX_HEALTH, boxOverlap } from './driving.js';
 import { Traffic } from './traffic.js';
@@ -220,7 +220,7 @@ const sfx = new Sfx();
 // ---------- game state ----------
 let save = loadSave();
 const body = new Car();
-body.setBike(!!STYLES[save.style]?.bike);
+body.setStyle(save.style);
 const car = buildCar(save.style);
 car.setColors(save.colors);
 scene.add(car.group);
@@ -250,7 +250,7 @@ const ui = new UI({
   pause: (on) => setPaused(on),
   style: (id) => {
     car.setStyle(id);
-    body.setBike(!!STYLES[id]?.bike); // (a motorcycle handles like one)
+    body.setStyle(id); // (each style drives its own way)
     player.hw = body.box.hw;
     player.hl = body.box.hl;
     writeSave(save);

@@ -18,8 +18,8 @@ import { makeMarker, placeMarker, drawLabel, makeArrow, placeArrow } from './del
 export const RELAY_COLOR = 0x3fa9ff;
 const R_STREET = 7.5; // how close counts as through a checkpoint on a street
 const Y_TOL = 4; // and it has to be at the same level (the highway runs over the streets)
-const TIME_BASE = 5; // seconds for a checkpoint: this...
-const SPEED0 = 16, SPEED_UP = 0.4, SPEED_MAX = 24; // ...plus the way there at this speed (m/s), quicker every checkpoint
+const TIME_BASE = 4; // seconds for a checkpoint: this...
+const SPEED0 = 17.5, SPEED_UP = 0.4, SPEED_MAX = 23; // ...plus the way there at this speed (m/s), quicker every checkpoint
 const WARN = 5; // a tick each second under this
 
 export const AREA_NAMES = { town: 'Downtown', harbor: 'the harbor', highway: 'the highway', harborroad: 'Harbor Road', suburb: 'Maple Grove' };

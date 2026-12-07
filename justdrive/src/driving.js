@@ -36,9 +36,26 @@ export const CAR_HL = 2.15;
 // and slips through gaps; quicker off the line, a little less grip
 // (rear, track, tyre: where the rear wheels are, behind the middle and either side of it, and how
 // wide they are, for the skid marks and tyre smoke: a bike has one, down the middle)
-const CAR = { hw: CAR_HW, hl: CAR_HL, accel: ACCEL, top: TOP, wheelbase: WHEELBASE, steer: STEER_MAX, grip: GRIP, slideGrip: SLIDE_GRIP, rear: 1.35, track: 0.82, tyre: 0.24, mass: 1 };
-export const BIKE_HANDLING = { hw: 0.42, hl: 1.08, accel: 10.5, top: 30, wheelbase: 1.45, steer: 0.5, grip: 9, slideGrip: 2.6, rear: 0.7, track: 0, tyre: 0.14, mass: 0.35 };
+// (slideFrom: how fast you must be going for a hard brake into a turn to break the back loose;
+// fragile: how much a hit hurts it, against the coupe's 1)
+const CAR = { hw: CAR_HW, hl: CAR_HL, accel: ACCEL, top: TOP, wheelbase: WHEELBASE, steer: STEER_MAX, grip: GRIP, slideGrip: SLIDE_GRIP, slideFrom: 9, rear: 1.35, track: 0.82, tyre: 0.24, mass: 1, fragile: 1 };
+// Each body style drives its own way, round the coupe's all-rounder
+const STYLE_HANDLING = {
+  coupe: {},
+  // nimble and grippy: turns in tight, light, but not much at the top end
+  hatch: { accel: 9.5, top: 29, wheelbase: 2.45, steer: 0.68, grip: 12.5, slideGrip: 2.6, mass: 0.85, fragile: 1.05 },
+  // big launch and top speed, heavy, and a loose back end that steps out at the slightest excuse
+  muscle: { accel: 10.8, top: 33.5, wheelbase: 2.75, steer: 0.58, grip: 9.5, slideGrip: 1.5, slideFrom: 6, mass: 1.25 },
+  // heavy and slow to turn, but it shrugs off knocks and shoves traffic aside
+  pickup: { accel: 8, top: 29, wheelbase: 2.95, steer: 0.56, grip: 10, slideGrip: 2.4, mass: 1.6, fragile: 0.65 },
+  // the fastest and grippiest, and the most fragile
+  supercar: { accel: 11.5, top: 34.5, wheelbase: 2.55, steer: 0.62, grip: 13.5, slideGrip: 2.8, slideFrom: 11, mass: 0.95, fragile: 1.4 },
+  // light and eager to turn, a touch less top speed
+  roadster: { accel: 9.8, top: 30, wheelbase: 2.4, steer: 0.68, grip: 11.8, slideGrip: 2.3, mass: 0.8, fragile: 1.1 },
+};
+export const BIKE_HANDLING = { hw: 0.42, hl: 1.08, accel: 10.5, top: 30, wheelbase: 1.45, steer: 0.5, grip: 9, slideGrip: 2.6, slideFrom: 9, fragile: 1, rear: 0.7, track: 0, tyre: 0.14, mass: 0.35 };
 const HIT_FREE = 2.5; // closing slower than this is a nudge, not a hit
+const ON_RAMP = 0.35; // this close under a ramp's deck with your middle over it, you're on it (see collide)
 const CAR_TALL = 1.5; // for walls that only stand at some heights (a garage's)
 const KNOCK_SPEED = 7; // hit a lamp post or traffic light faster than this (m/s) and it goes over...
 const KNOCK_KEEP = 0.8; // ...and you keep this much of your speed
@@ -125,7 +142,7 @@ export class Car {
   // Take damage from a hit; at zero health the car is totaled. (The police don't take damage.)
   damage(amount, kind) {
     if (this.crashed || this.isCop || amount <= 0) return;
-    amount = Math.min(amount, this.health);
+    amount = Math.min(amount * (this.handling.fragile ?? 1), this.health);
     this.health -= amount;
     this.damageHits.push({ amount, kind });
     if (this.health <= 0.01) {
@@ -147,9 +164,9 @@ export class Car {
     return this.airTime > 0.12;
   }
 
-  // a car, or a motorcycle (bike: true)
-  setBike(bike) {
-    this.handling = bike ? BIKE_HANDLING : CAR;
+  // how the body style drives: the motorcycle ('bike') or one of the cars (anything else drives as the coupe)
+  setStyle(style) {
+    this.handling = style === 'bike' ? BIKE_HANDLING : { ...CAR, ...STYLE_HANDLING[style] };
     if (this._box) {
       this._box.hw = this.handling.hw;
       this._box.hl = this.handling.hl;
@@ -205,7 +222,7 @@ export class Car {
     rz = fx;
 
     // grip: a hard brake into a turn at speed breaks the back loose
-    const sliding = this.braking && Math.abs(ctl.steer) > 0.4 && Math.abs(vf) > 9;
+    const sliding = this.braking && Math.abs(ctl.steer) > 0.4 && Math.abs(vf) > this.handling.slideFrom;
     this.sliding = sliding; // (the game scores these as drifts)
     if (this.contact) vl *= Math.exp(-(sliding ? this.handling.slideGrip : this.handling.grip) * dt);
     // gravity along the slope: downhill speeds you up, uphill slows you down
@@ -301,6 +318,11 @@ export class Car {
     for (const s of city.solidsNear(p.x, p.z, 4, near)) {
       if (s.down) continue; // knocked over already
       if (s.y1 !== undefined && (p.y >= s.y1 || p.y + CAR_TALL <= s.y0)) continue; // above it or under it
+      if (s.over) {
+        // part of a ramp: on it (or just over it), you're driving it, not hitting it
+        const top = s.over(p.x, p.z);
+        if (top !== null && p.y >= top - ON_RAMP) continue;
+      }
       if (!boxOverlap(car, s.box, mtv)) continue;
       if (s.knock) {
         // a lamp post or traffic light, hit hard: it goes over and you carry on, a bit slower

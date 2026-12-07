@@ -60,7 +60,12 @@ export class Stunts {
       const CONT = [0xc0392b, 0x2f6fbf, 0x2e8b57, 0xe0a33a];
       [[-197, -760, 2], [-197, -800, 1], [-155, -760, 1], [-155, -812, 2]].forEach(([x, z, n], k) => {
         for (let h = 0; h < n; h++) this.B.box(x - 1.22, QUAY_Y + h * 2.6, z - 6.1, x + 1.22, QUAY_Y + (h + 1) * 2.6 - 0.04, z + 6.1, { color: new THREE.Color(CONT[(k + h) % CONT.length]) });
-        city.addSolid(x - 1.22, z - 6.1, x + 1.22, z + 6.1, 'building', n * 2.6);
+        // solid only to its top, which you can land on (fly over a stack and you clear it)
+        const top = QUAY_Y + n * 2.6 - 0.04;
+        const s = city.addSolid(x - 1.22, z - 6.1, x + 1.22, z + 6.1, 'building', n * 2.6);
+        s.y0 = QUAY_Y - 2;
+        s.y1 = top;
+        city.addDeck({ cx: x, cz: z, ux: 0, uz: 1, vx: -1, vz: 0, u0: -6.1, u1: 6.1, v0: -1.22, v1: 1.22, h0: top, h1: top, thick: 1 });
       });
     }
 
@@ -157,6 +162,17 @@ export class Stunts {
       }
     }
     if (back && start.h > 0.1) B.face(P(start.u, w / 2, start.g - 0.2), P(start.u, -w / 2, start.g - 0.2), P(start.u, -w / 2, start.y), P(start.u, w / 2, start.y), [-fx, 0, -fz], side);
+    // the deck's height at (px, pz), or null off it: a car whose middle is on (or over) the deck is on
+    // the ramp, and its own sides and core don't stop it (its corners reach past segments that stand
+    // higher, further up)
+    const over = (px, pz) => {
+      const dx = px - x, dz = pz - z, u = dx * fx + dz * fz, v = dx * vx + dz * vz;
+      if (Math.abs(v) > w / 2 || u < pts[0].u || u > end.u) return null;
+      let k = 0;
+      while (k < pts.length - 2 && u > pts[k + 1].u) k++;
+      const a = pts[k], b = pts[k + 1];
+      return gAt(u) + a.h + ((b.h - a.h) * (u - a.u)) / (b.u - a.u || 1);
+    };
     // solid up to UNDER (you're on top of that) where it's high enough that a car driving up it has
     // its middle (the bit that counts) over UNDER by the time its nose gets there
     let ua = Infinity, ub = -Infinity;
@@ -176,6 +192,7 @@ export class Stunts {
       const g = gAt((ua + ub) / 2);
       s.y0 = g - 2;
       s.y1 = g + UNDER;
+      s.over = over;
     }
     // and its sides, wherever it's too high to step up onto from beside it: thin walls along both
     // edges, a metre at a time, each standing to just under the ramp at its low end. From the side
@@ -195,6 +212,7 @@ export class Stunts {
           const g = gAt((u0 + u1) / 2);
           s.y0 = g - 2;
           s.y1 = g + low - 0.1;
+          s.over = over;
         }
       }
     }
