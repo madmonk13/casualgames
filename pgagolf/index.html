@@ -257,15 +257,6 @@ body.lefty #row{flex-direction:row-reverse;}
 #hud{padding-top:calc(4px + env(safe-area-inset-top));}
 @media (orientation:landscape){ #hud{padding-left:calc(6px + env(safe-area-inset-left));padding-right:calc(6px + env(safe-area-inset-right));} }
 #ctrl{padding-left:calc(12px + env(safe-area-inset-left));padding-right:calc(12px + env(safe-area-inset-right));}
-body.slim #windBox{display:none;}
-body.slim #info{flex-direction:row;align-items:center;gap:0;padding:5px 12px;border-radius:12px;background:rgba(10,8,20,.62);white-space:nowrap;}
-body.slim #info span{min-width:0;gap:0;font-size:0;align-items:center;} body.slim #info span:first-child b{margin-left:5px;}
-body.slim #info span b{font-size:.9rem;color:#fff;}
-body.slim #info span:nth-child(2){order:1;} body.slim #info span:nth-child(2) b{color:#ffd54a;}
-body.slim #info span:nth-child(3){order:2;}
-body.slim #info span:first-child{order:3;font-size:.9rem;}
-body.slim #info .wrow{display:flex;order:4;}
-body.slim #info span:not(:nth-child(2))::before{content:'·';font-size:.9rem;color:rgba(255,255,255,.45);margin:0 7px;}
 body.slim .iconbtn{font-size:2.5em;}
 /* landscape phones: the scorecard folds into a chip (tap for the full card), and clubs, meter and SWING share one low row */
 #chip{display:none;position:fixed;z-index:7;align-items:center;gap:6px;background:rgba(10,8,20,.62);border:none;border-radius:12px;padding:4px 11px;color:#fff;font:700 .85rem 'Segoe UI',Arial,sans-serif;cursor:pointer;white-space:nowrap;}
@@ -402,7 +393,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.31 · Updated Dec 5, 2026</div>
+  <div id="ver">Version 0.9.32 · Updated Dec 7, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -3615,14 +3606,15 @@ function setupSettings(){
   const placeCtrls=()=>{ const B=document.body, cog=document.getElementById('cog'), info=document.getElementById('info'), chip=document.getElementById('chip'), mp=document.getElementById('map');
     const touch=!matchMedia('(hover:hover) and (pointer:fine)').matches, sL=touch&&innerWidth>innerHeight&&innerHeight<560, sP=touch&&innerWidth<=innerHeight&&innerWidth<560;   /* phones get the slim layout */
     const was=B.className; B.classList.toggle('slim',sL||sP); B.classList.toggle('slimL',sL); B.classList.toggle('slimP',sP); if(!sL) B.classList.remove('cardOpen'); if(B.className!==was&&typeof resize==='function'){ lastW=lastH=0; resize(); }
-    for(const e of [cog,muteBtn,viewBtn,info,mp]){ e.style.left=e.style.right=''; }
-    if(sL||sP){ const ps=getComputedStyle(document.getElementById('safeProbe')), L=10+(parseFloat(ps.paddingLeft)||0), Rt=10+(parseFloat(ps.paddingRight)||0), ib=muteBtn.offsetHeight, gap=8;
-      const top=sL?8+(parseFloat(ps.paddingTop)||0):document.getElementById('hud').offsetHeight+8;
-      info.style.top=top+'px'; info.style.left=L+'px';
-      if(sL){ chip.style.top=(top+info.offsetHeight+6)+'px'; chip.style.left=L+'px';                       // pill, then the score chip, top left; the three buttons in a row top right
-        viewBtn.style.top=muteBtn.style.top=cog.style.top=top+'px'; viewBtn.style.right=Rt+'px'; muteBtn.style.right=(Rt+ib+gap)+'px'; cog.style.left='auto'; cog.style.right=(Rt+2*(ib+gap))+'px'; }
-      else { const t0=top+info.offsetHeight+gap; cog.style.left='auto'; for(const [i,e] of [cog,muteBtn,viewBtn].entries()){ e.style.top=(t0+i*(ib+gap))+'px'; e.style.right=Rt+'px'; } }   // under the pill, down the right side
-      const mt=sL?top+ib+gap+4:parseFloat(viewBtn.style.top)+ib+gap+4, lim=(sL?document.getElementById('swing'):document.getElementById('row')).getBoundingClientRect().top-10, want=sL?Math.min(innerHeight*0.2,72):Math.min(innerWidth*0.2,84);
+    for(const e of [cog,muteBtn,viewBtn,info,mp,document.getElementById('windBox')]){ e.style.left=e.style.right=''; }
+    if(sL||sP){ const ps=getComputedStyle(document.getElementById('safeProbe')), L=10+(parseFloat(ps.paddingLeft)||0), Rt=10+(parseFloat(ps.paddingRight)||0), ib=muteBtn.offsetHeight, gap=8, wb=document.getElementById('windBox');
+      const top=sL?8+(parseFloat(ps.paddingTop)||0):document.getElementById('hud').offsetHeight+8;   /* settings top left, sound top right, level with it, just under the scorecard */
+      cog.style.top=muteBtn.style.top=top+'px'; cog.style.left=L+'px'; cog.style.right='auto'; muteBtn.style.right=Rt+'px'; viewBtn.style.top=(top+ib+gap)+'px'; viewBtn.style.right=Rt+'px';
+      if(sL){ chip.style.top=(top+(ib-chip.offsetHeight)/2)+'px'; chip.style.left=(L+cog.offsetWidth+gap)+'px'; }   // landscape: the score chip beside the settings button
+      const iTop=top+ib+gap, below=iTop+info.offsetHeight+gap, lim=(sL?document.getElementById('swing'):document.getElementById('row')).getBoundingClientRect().top-10;
+      info.style.top=iTop+'px'; info.style.left=L+'px';
+      if(below+wb.offsetHeight>lim){ wb.style.top=iTop+'px'; wb.style.left=(L+info.offsetWidth+gap)+'px'; } else { wb.style.top=below+'px'; wb.style.left=L+'px'; }   // the wind compass under the box, or beside it if there's no room
+      const mt=top+2*(ib+gap)+4, want=sL?Math.min(innerHeight*0.2,72):Math.min(innerWidth*0.2,84);
       const w=Math.max(34,Math.min(want,(lim-mt)/2)); mp.style.top=mt+'px'; mp.style.right=Rt+'px'; mp.style.width=w+'px'; mp.style.height=(w*2)+'px'; return; }
     const hud=document.getElementById('hud'), top=(hud?hud.offsetHeight:0)+10; cog.style.top=top+'px'; muteBtn.style.top=top+'px'; viewBtn.style.top=(top+muteBtn.offsetHeight+14)+'px';
     const wb=document.getElementById('windBox'), iTop=top+cog.offsetHeight+16; info.style.top=iTop+'px';
