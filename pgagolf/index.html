@@ -331,6 +331,14 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
         <label><input type="radio" name="replayft" value="25"><span>25 ft</span></label>
       </div>
     </div>
+    <div class="sec"><div class="sec-label" id="slopeLbl">Green slope display</div>
+      <div class="seg" role="radiogroup" aria-labelledby="slopeLbl">
+        <label><input type="radio" name="slopeaid" value="0"><span>Dots</span></label>
+        <label><input type="radio" name="slopeaid" value="1"><span>Contours<small>with arrows</small></span></label>
+        <label><input type="radio" name="slopeaid" value="2"><span>Contours<small>with dots</small></span></label>
+        <label><input type="radio" name="slopeaid" value="3"><span>Elevation<small>map</small></span></label>
+      </div>
+    </div>
     <div class="sec"><div class="sec-label" id="todLbl">Time of day</div>
       <div class="seg" role="radiogroup" aria-labelledby="todLbl">
         <label><input type="radio" name="tod" value="0"><span>Morning</span></label>
@@ -393,7 +401,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.32 · Updated Dec 7, 2026</div>
+  <div id="ver">Version 0.9.33 · Updated Dec 7, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -1578,7 +1586,7 @@ const builtinLabel=c=>{ const k=courseOf(c)||courseOf('front'); return k.C.name+
 const courseNameOf=c=>(courseOf(c)||courseOf('front')).C.name;
 const courseLabel=g=>{ const k=courseKind(g); return (k==='Normal'?'':k+' · ')+(THEMES[g.theme]||THEMES.default).name+' · '+g.seed+(holesKey(g.holes)===18?'':' · '+holesKey(g.holes)+' holes'); };
 // live settings & stats
-const settings={ ball:'white', power:1.0, muted:false, optimized:false, gfx:'auto', gfxAuto:null, fps:false, meter:1, meterSpd:0.75, swing:null, lefty:false, tour:true, genTheme:'default', genDiff:'normal', genHoles:18, genOpt:'', tod:1, course:'front', maxOver:0, replayFt:25 };
+const settings={ ball:'white', power:1.0, muted:false, optimized:false, gfx:'auto', gfxAuto:null, fps:false, meter:1, meterSpd:0.75, swing:null, lefty:false, tour:true, genTheme:'default', genDiff:'normal', genHoles:18, genOpt:'', tod:1, course:'front', maxOver:0, replayFt:25, slopeAid:0 };
 // max over par (Settings): a hole ends once you've used par+limit−1 strokes without holing out, scoring par+limit (0 = no limit)
 const capScore=()=>settings.maxOver?H.par+settings.maxOver:0, capHit=()=>!!settings.maxOver&&strokes>=H.par+settings.maxOver-1;
 // ═══════════════════════════════════════════════════════
@@ -1991,7 +1999,7 @@ function blob(r,detail,jit,seed){                 // a lumpy low-poly canopy / s
 // ═══════════════════════════════════════════════════════
 //  SCENE
 // ═══════════════════════════════════════════════════════
-let cupMeshes=[], ballRing=null, cupRing=null; let puttArrow=null, greenGrid=null, flowDots=null, renderer,scene,camera,raycaster,ballMesh,ballMat,shadowDisc,holeGroup=null,flagCloth=null,trail=null,landMark=null,aimLine=null,pinMesh=null;
+let cupMeshes=[], ballRing=null, cupRing=null; let puttArrow=null, greenGrid=null, flowDots=null, greenLines=null, greenTicks=null, lineDots=null, greenHeat=null, renderer,scene,camera,raycaster,ballMesh,ballMat,shadowDisc,holeGroup=null,flagCloth=null,trail=null,landMark=null,aimLine=null,pinMesh=null;
 const M={}, L={};
 const stage=document.getElementById('stage');
 let lastW=0,lastH=0;
@@ -2595,7 +2603,77 @@ function buildGreenAids(){
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFade;').replace('#include <alphatest_fragment>','diffuseColor.a*=vFade;\n#include <alphatest_fragment>'); };
   flowDots=new THREE.Points(fg,fm); flowDots.visible=false; flowDots.frustumCulled=false; flowDots.userData={age,life,anc,dir,cell:new Map()}; holeGroup.add(flowDots);
   for(let i=0;i<N;i++){ const [x,z]=flowSpawn(G,flowDots.userData,fp,i,N); fp.set([x,hAt(x,z)+0.02,z],i*3); age[i]=Math.random()*3; life[i]=age[i]+flowRnd(0.5,5); anc.set([x,z,0],i*3); }   // (staggered, so they don't all fade together)
+  buildContourAids(G,on);
 }
+// slope colours for the contour aids: pale blue on the flat, then yellow, orange, red and magenta as it steepens
+const SLOPE_COLS=[[0,0x8fdcff],[0.006,0x8fdcff],[0.015,0xfff27a],[0.025,0xffa133],[0.037,0xff4a3a],[0.055,0xe040ff]], _sc=new THREE.Color(), _ldc=new THREE.Color();
+const ELEV_COLS=[[0,0x12c832],[0.3,0x8fdc22],[0.5,0xf2d81c],[0.72,0xf47414],[1,0xe81810]];
+function elevCol(t,c){ t=clamp(t,0,1); for(let i=1;i<ELEV_COLS.length;i++){ const [t0,a]=ELEV_COLS[i-1], [t1,b]=ELEV_COLS[i]; if(t<=t1) return c.setHex(a).lerp(_sc.setHex(b),(t-t0)/(t1-t0)); } return c.setHex(0xff2418); }
+function slopeCol(g,c){ for(let i=1;i<SLOPE_COLS.length;i++){ const [s0,a]=SLOPE_COLS[i-1], [s1,b]=SLOPE_COLS[i];
+    if(g<=s1||i===SLOPE_COLS.length-1) return c.setHex(a).lerp(_sc.setHex(b),clamp((g-s0)/(s1-s0),0,1)); } return c; }
+// contour lines (marching squares over a 30 cm grid of the green), coloured by how steep it is where each piece runs,
+// with short ticks pointing downhill, and dots that slide downhill from one line to the next
+function buildContourAids(G,on){
+  const R=Math.max(G.rx,G.rz)*1.3, [cx,cz]=G.c, s=0.3, n=Math.ceil(2*R/s)+1, x0=cx-R, z0=cz-R, Hh=new Float32Array(n*n), In=new Uint8Array(n*n);
+  let lo=1e9, hi=-1e9;
+  for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const x=x0+i*s, z=z0+j*s, k=j*n+i; if(!on(x,z)) continue; In[k]=1; const h=hAt(x,z); Hh[k]=h; if(h<lo) lo=h; if(h>hi) hi=h; }
+  /* line spacing from the green's typical slope (its middle, not the banks), so lines fall about a metre and a half apart there */
+  const gs=[]; for(let j=0;j<n;j+=2) for(let i=0;i<n;i+=2){ const x=x0+i*s, z=z0+j*s; if(ellR(G,x,z)<0.85){ const [gx,gz]=grad(x,z); gs.push(Math.hypot(gx,gz)); } }
+  gs.sort((a,b)=>a-b); const gMed=gs.length?gs[gs.length>>1]:0.01; let dh=0.06; for(const d of [0.01,0.0125,0.015,0.02,0.025,0.03,0.04,0.05,0.06]){ if(d>=gMed*1.5){ dh=d; break; } }
+  const pos=[], col=[], tpos=[], tcol=[], segs=[], c=new THREE.Color(), seen=new Set(), y=(x,z)=>hAt(x,z)+0.014;
+  /* marching squares over the sampled grid: fn(ax,az,bx,bz,level index,height) for each piece of each contour line */
+  const march=(dh,fn)=>{ for(let j=0;j<n-1;j++) for(let i=0;i<n-1;i++){ const a=j*n+i, b=a+1, d=a+n, e=d+1; if(!(In[a]&&In[b]&&In[d]&&In[e])) continue;
+    const ha=Hh[a], hb=Hh[b], hd=Hh[d], he=Hh[e], X=x0+i*s, Z=z0+j*s, mx=Math.max(ha,hb,hd,he);
+    for(let L=Math.ceil(Math.min(ha,hb,hd,he)/dh);L*dh<mx;L++){ const v=L*dh, p=[];
+      const ed=(h1,h2,x1,z1,x2,z2)=>{ if((h1-v)*(h2-v)<0){ const t=(v-h1)/(h2-h1); p.push(x1+(x2-x1)*t,z1+(z2-z1)*t); } };
+      ed(ha,hb,X,Z,X+s,Z); ed(hb,he,X+s,Z,X+s,Z+s); ed(he,hd,X+s,Z+s,X,Z+s); ed(hd,ha,X,Z+s,X,Z);
+      for(let q=0;q+3<p.length;q+=4) fn(p[q],p[q+1],p[q+2],p[q+3],L,v); } } };
+  march(dh,(ax,az,bx,bz,L,v)=>{ const mx2=(ax+bx)/2, mz=(az+bz)/2, [gx,gz]=grad(mx2,mz), g=Math.hypot(gx,gz);
+        slopeCol(g,c); pos.push(ax,y(ax,az),az,bx,y(bx,bz),bz); col.push(c.r,c.g,c.b,c.r,c.g,c.b); if(g>0.004) segs.push(mx2,mz,v);
+        const key=L+':'+Math.floor(mx2/1.3)+','+Math.floor(mz/1.3);
+        if(g>0.004&&!seen.has(key)){ seen.add(key); const l=Math.min(0.42,dh/g*0.45), ex=mx2-gx/g*l, ez=mz-gz/g*l;
+          tpos.push(mx2,y(mx2,mz),mz,ex,y(ex,ez),ez); tcol.push(c.r,c.g,c.b,c.r,c.g,c.b); } });
+  const mk=(P,C)=>{ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));
+    const o=new THREE.LineSegments(g,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:0.95,depthWrite:false,toneMapped:false,fog:false})); o.visible=false; o.frustumCulled=false; holeGroup.add(o); return o; };
+  /* each line and tick also gets a thin ribbon draped on the turf (5 cm wide), so it reads as a line up close, not a hairline */
+  const rib=(P,C,w)=>{ const V=[], K=[], I=[]; for(let q=0;q<P.length;q+=6){ const ax=P[q], az=P[q+2], bx=P[q+3], bz=P[q+5], L=Math.hypot(bx-ax,bz-az)||1, nx=-(bz-az)/L*w, nz=(bx-ax)/L*w, b=V.length/3;
+      V.push(ax+nx,P[q+1],az+nz, ax-nx,P[q+1],az-nz, bx+nx,P[q+4],bz+nz, bx-nx,P[q+4],bz-nz); for(let r=0;r<4;r++) K.push(C[q],C[q+1],C[q+2]); I.push(b,b+2,b+1,b+1,b+2,b+3); }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(V,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(K,3)); g.setIndex(I);
+    return new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:0.95,depthWrite:false,toneMapped:false,fog:false})); };
+  greenLines=mk(pos,col); greenTicks=mk(tpos,tcol); greenLines.add(rib(pos,col,0.025)); greenTicks.add(rib(tpos,tcol,0.02));
+  /* elevation map: the green tinted by height (green low, through yellow and orange, to red high), with thin dark contour lines.
+     The colour range runs over the middle 94% of the green's heights, so a steep bank at the edge doesn't wash the rest out */
+  { const hv=[]; for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const k=j*n+i; if(In[k]&&ellR(G,x0+i*s,z0+j*s)<0.95) hv.push(Hh[k]); } hv.sort((a,b)=>a-b);
+    const hLo=hv.length?hv[(hv.length*0.03)|0]:lo, hHi=hv.length?hv[(hv.length*0.97)|0]:hi, span=Math.max(0.02,hHi-hLo), V=[], C=[], I=[], id=new Int32Array(n*n).fill(-1), ins=(i,j)=>ellR(G,x0+i*s,z0+j*s)<1.0;
+    for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const k=j*n+i; if(!In[k]||!ins(i,j)) continue; id[k]=V.length/3; V.push(x0+i*s,Hh[k]+0.01,z0+j*s); elevCol((Hh[k]-hLo)/span,c); C.push(c.r,c.g,c.b); }
+    for(let j=0;j<n-1;j++) for(let i=0;i<n-1;i++){ const a=id[j*n+i], b=id[j*n+i+1], d=id[(j+1)*n+i], e=id[(j+1)*n+i+1]; if(a<0||b<0||d<0||e<0) continue; I.push(a,d,b,b,d,e); }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(V,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(C,3)); g.setIndex(I);
+    greenHeat=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0.85,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
+    greenHeat.visible=false; greenHeat.frustumCulled=false; holeGroup.add(greenHeat);
+    const dp=[], dc=[]; march(dh/2,(ax,az,bx,bz)=>{ if(ellR(G,(ax+bx)/2,(az+bz)/2)<1.0){ dp.push(ax,y(ax,az),az,bx,y(bx,bz),bz); dc.push(0.03,0.08,0.03,0.03,0.08,0.03); } });   /* twice as many lines as the other modes */
+    const dl=mk(dp,dc); dl.material.opacity=0.75; dl.visible=true; const dr=rib(dp,dc,0.009); dr.material.opacity=0.75; dl.add(dr); greenHeat.add(dl); }
+  const N=PERF?110:Math.round(clamp(G.rx*G.rz*0.9,130,260)), lp=new Float32Array(N*3), lc=new Float32Array(N*3).fill(1), lf=new Float32Array(N);
+  const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.BufferAttribute(lp,3)); lg.setAttribute('color',new THREE.BufferAttribute(lc,3)); lg.setAttribute('aFade',new THREE.BufferAttribute(lf,1));
+  const lm=new THREE.PointsMaterial({map:dotTex(),vertexColors:true,size:9,sizeAttenuation:false,transparent:true,alphaTest:0.02,depthWrite:false,toneMapped:false});
+  lm.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aFade; varying float vFade;').replace('#include <begin_vertex>','#include <begin_vertex>\nvFade=aFade;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFade;').replace('#include <alphatest_fragment>','diffuseColor.a*=vFade;\n#include <alphatest_fragment>'); };
+  lineDots=new THREE.Points(lg,lm); lineDots.visible=false; lineDots.frustumCulled=false;
+  lineDots.userData={segs,dh,age:new Float32Array(N),life:new Float32Array(N),stop:new Float32Array(N),done:new Uint8Array(N)}; holeGroup.add(lineDots);
+  for(let i=0;i<N;i++){ lineDotSpawn(i); lineDots.userData.age[i]=-Math.random()*2.5; }   /* (staggered starts) */
+}
+function lineDotSpawn(i){ const U=lineDots.userData, S=U.segs, p=lineDots.geometry.attributes.position;
+  if(!S.length){ U.life[i]=1e9; p.setXYZ(i,0,-999,0); return; }
+  const k=((Math.random()*S.length/3)|0)*3, x=S[k], z=S[k+1]; p.setXYZ(i,x,hAt(x,z)+0.02,z); U.stop[i]=S[k+2]-U.dh; U.age[i]=0; U.life[i]=4; U.done[i]=0; }
+// each dot starts on a line and slides straight downhill (faster where it's steeper) until it reaches the next line down, then fades
+function stepLineDots(dt){ const U=lineDots.userData, p=lineDots.geometry.attributes.position, f=lineDots.geometry.attributes.aFade, cl=lineDots.geometry.attributes.color, G=H.green;
+  for(let i=0;i<p.count;i++){ U.age[i]+=dt; if(U.age[i]<0){ f.setX(i,0); continue; }
+    let x=p.getX(i), z=p.getZ(i); const [gx,gz]=grad(x,z), g=Math.hypot(gx,gz);
+    if(g>0.002&&!U.done[i]){ const v=clamp(45*g,0.45,2.2)*dt; x-=gx/g*v; z-=gz/g*v; }
+    const h=hAt(x,z); if(!U.done[i]&&(h<=U.stop[i]||g<=0.002)){ U.done[i]=1; U.life[i]=Math.min(U.life[i],U.age[i]+0.35); }
+    if(U.age[i]>=U.life[i]||ellR(G,x,z)>1.04){ lineDotSpawn(i); f.setX(i,0); continue; }
+    slopeCol(g,_ldc); cl.setXYZ(i,_ldc.r,_ldc.g,_ldc.b);
+    f.setX(i,Math.min(1,U.age[i]/0.3,(U.life[i]-U.age[i])/0.35)); p.setXYZ(i,x,h+0.02,z); }
+  p.needsUpdate=true; f.needsUpdate=true; cl.needsUpdate=true; }
 // pace: faster on steeper slopes, never slower than a readable crawl
 const FLOW_V=60, FLOW_MIN=1.6, FLOW_MAX=4, FLOW_FLAT=0.002, FLOW_CELL=1.4;
 const flowRnd=(a,b)=>a+Math.random()*(b-a);
@@ -2608,7 +2686,9 @@ function flowSpawn(G,U,fp,self,n){ const cell=U.cell; cell.clear(); for(let k=0;
 function stepGreenAids(dt){
   const G0=H.green, near=phase==='aim'&&(toPin()-Math.max(G0.rx,G0.rz))*YD<=40;   /* chips and pitches: read the green from here too */
   const show=near||clubIdx===PUTTER&&(phase==='aim'||phase==='flight')&&(ball.lie==='green'||ball.lie==='fringe');
-  greenGrid.visible=show; flowDots.visible=show; if(!show) return;
+  const sm=settings.slopeAid|0; greenGrid.visible=show; flowDots.visible=show&&!sm; greenLines.visible=show&&(sm===1||sm===2); greenTicks.visible=show&&sm===1; lineDots.visible=show&&sm===2; greenHeat.visible=show&&sm===3; if(sm===3) greenGrid.visible=false; if(!show) return;
+  greenGrid.material.opacity=(settings.tod===3?0.8:0.7)*(sm?0.4:1);   /* the contours lead, the grid steps back */
+  if(sm){ if(sm===2) stepLineDots(dt); return; }
   const G=H.green, p=flowDots.geometry.attributes.position, f=flowDots.geometry.attributes.aFade, U=flowDots.userData, {age,life,anc,dir}=U, n=p.count, crowd=new Map();
   for(let i=0;i<n;i++){ const key=Math.floor(p.getX(i)/FLOW_CELL)+','+Math.floor(p.getZ(i)/FLOW_CELL); crowd.set(key,(crowd.get(key)||0)+1); }
   for(let i=0;i<n;i++){ let x=p.getX(i), z=p.getZ(i); const [gx,gz]=grad(x,z), g=Math.hypot(gx,gz);
@@ -2737,7 +2817,7 @@ function flightStep(dt){
     const [gx,gz]=grad(P.x,P.z); _n.set(-gx,1,-gz).normalize(); P.y=gy+BALL_R;
     const vn=V.dot(_n); if(vn>=0) return; const S2=SURF[s];
     _tmp.copy(V).addScaledVector(_n,-vn);                                                  // tangential part
-    const spinCheck=clamp(ball.rpm/8500,0,1)*(s==='green'||s==='fringe'?0.8:s==='fairway'?0.7:0.25);   // backspin bites (most on greens)
+    const spinCheck=clamp(ball.rpm/8500,0,1)*(s==='green'?1.0:s==='fringe'?0.8:s==='fairway'?0.7:0.25);   // backspin bites (most on greens)
     _tmp.multiplyScalar(Math.max(0,1-S2.grip*0.6-spinCheck));
     V.copy(_tmp).addScaledVector(_n,-vn*S2.e); ball.rpm*=0.45; sfxLand(-vn,s); landMarks(s,-vn,P);
     if(-vn*S2.e<1.1||s==='sand'){ V.y=0; ball.mode='roll'; ball.lie=s; trailFade(); }
@@ -3648,7 +3728,7 @@ function setupSettings(){
     gr.forEach(r=>{ r.checked=(r.value===settings.gfx); r.addEventListener('change',()=>{ if(!r.checked) return; settings.gfx=r.value; if(r.value==='auto') settings.gfxAuto=null; saveSettings(); saveGame(); try{ sessionStorage.setItem('lowgfxReload','1'); }catch(e){} location.reload(); }); }); }
   const pick=(name,key)=>{ const rs=[...document.querySelectorAll(`input[name="${name}"]`)], vals=rs.map(r=>+r.value); settings[key]=vals.reduce((a,b)=>Math.abs(b-settings[key])<Math.abs(a-settings[key])?b:a,vals[0]);
     rs.forEach(r=>{ r.checked=(+r.value===settings[key]); r.addEventListener('change',()=>{ if(r.checked){ settings[key]=+r.value; saveSettings(); } }); }); };
-  pick('tod','tod'); pick('maxover','maxOver'); pick('mspd','meterSpd'); pick('replayft','replayFt');
+  pick('tod','tod'); pick('maxover','maxOver'); pick('mspd','meterSpd'); pick('replayft','replayFt'); pick('slopeaid','slopeAid');
   document.querySelectorAll('input[name="tod"]').forEach(r=>r.addEventListener('change',()=>applyTOD()));
   document.getElementById('skinSel').addEventListener('change',e=>{ const v=e.target.value; busyThen(()=>setSkin(v)); });
   document.getElementById('newGameBtn').addEventListener('click',()=>{ getAC(); initSfx(); modal.classList.remove('open'); if(phase==='menu') showStart(resumeSave?'resume':'start'); else if(phase!=='over') showStart('newgame'); });
