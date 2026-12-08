@@ -89,12 +89,13 @@ export class Relay {
   }
 
   // a new relay, starting in town from (from)
-  reset(from) {
+  // from: where you start; area: the area that's in
+  reset(from, area = 'town') {
     this.n = 0; // checkpoints reached
-    this.area = 'town';
+    this.area = area;
     this.came = null; // the area you came from (it's less likely to send you straight back)
     this.queue = [];
-    this.last = { x: from.x, z: from.z, area: 'town' };
+    this.last = { x: from.x, z: from.z, area };
     this.cp = null;
     this.next();
   }

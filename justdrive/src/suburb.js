@@ -8,8 +8,8 @@
 //
 // The whole fenced-in patch west of town (WEST, bank included) is one area the city knows about
 // (city.addArea), so you can drive anywhere in it: on the streets, across the lawns and through the
-// park. Fences, hedges, mailboxes and street lamps go over when hit hard; houses, trees and parked
-// cars don't. It's drawn as a few chunked meshes and some instanced ones, and hidden while you're
+// park. Fences, hedges, mailboxes and street lamps go over when hit hard, parked cars get knocked
+// about (parked.js), and chimneys come off the roofs; houses and trees don't budge. It's drawn as a few chunked meshes and some instanced ones, and hidden while you're
 // well inside town.
 
 import * as THREE from 'three';
@@ -17,10 +17,12 @@ import { worldDetail } from './look.js';
 import { Builder, ChunkedBuilder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, streetAt, heightAt, SUBURB_STREETS, BANK_RUN, WEST, RAIL_Z, RAIL_HW, RAIL_ST_HW, groundAO } from './city.js';
 import { Blobs } from './shadows.js';
 import { addLamp } from './nightlights.js';
-import { vehicleParts, randomPaint } from './vehicles.js';
 import { signMesh } from './harbor.js';
+import { addWings } from './wings.js';
 import { HR_HW, HR_FENCE } from './harborroad.js';
 import { mulberry32 } from './rng.js';
+import { ParkedCars } from './parked.js';
+import { River, RIVER_BAND, SPAN0, riverX, channelY } from './river.js';
 
 const PLAIN = -0.4; // the plain's height
 const A = LIMIT + EDGE_DEPTH; // the back of the wall of buildings round town
@@ -87,6 +89,10 @@ export class Suburb {
       for (let t = 0; t <= 1.0001; t += 0.2) xs.push(-A - BANK_RUN * t); // (on the bank's own vertices)
       for (let x = FOOT - 4; x > end + 2; x -= 4) xs.push(x);
       xs.push(end);
+      // (with a point at each end of the bridge over Maple Brook: river.js draws the road on it)
+      const c = riverX(zs);
+      for (const x of [c + SPAN0 + 1, c - SPAN0 - 1]) if (!xs.some((v) => Math.abs(v - x) < 0.5)) xs.push(x);
+      xs.sort((a, b) => b - a);
       for (const x of xs) pts.push({ x, z: zs });
       return street(k ? 'Orchard Rd' : 'Mill Rd', pts, ENTRY_HW, { paint: true, walks: false, entry: true });
     });
@@ -149,15 +155,19 @@ export class Suburb {
     const lineX0 = -1030, lineZ0 = RAIL_Z - RAIL_HW, lineZ1 = RAIL_Z + RAIL_HW;
     for (let x = WEST.x0; x < FOOT - 0.01; x += 80) {
       for (let z = WEST.z0; z < WEST.z1 - 0.01; z += 80) {
-        const x1 = Math.min(FOOT, x + 80), z1 = Math.min(WEST.z1, z + 80);
-        if (x1 <= lineX0 || z1 <= lineZ0 || z >= lineZ1) {
-          G.flat(x, z, x1, z1, PLAIN, LAWN);
-          continue;
+        const z1 = Math.min(WEST.z1, z + 80);
+        // (and not over Maple Brook's band, which river.js fills in)
+        for (const [xl, x1] of [[x, Math.min(FOOT, x + 80, RIVER_BAND[0])], [Math.max(x, RIVER_BAND[1]), Math.min(FOOT, x + 80)]]) {
+          if (x1 - xl < 0.01) continue;
+          if (x1 <= lineX0 || z1 <= lineZ0 || z >= lineZ1) {
+            G.flat(xl, z, x1, z1, PLAIN, LAWN);
+            continue;
+          }
+          if (xl < lineX0) G.flat(xl, z, lineX0, z1, PLAIN, LAWN);
+          const xa = Math.max(xl, lineX0);
+          if (z < lineZ0) G.flat(xa, z, x1, lineZ0, PLAIN, LAWN);
+          if (z1 > lineZ1) G.flat(xa, lineZ1, x1, z1, PLAIN, LAWN);
         }
-        if (x < lineX0) G.flat(x, z, lineX0, z1, PLAIN, LAWN);
-        const xa = Math.max(x, lineX0);
-        if (z < lineZ0) G.flat(xa, z, x1, lineZ0, PLAIN, LAWN);
-        if (z1 > lineZ1) G.flat(xa, lineZ1, x1, z1, PLAIN, LAWN);
       }
     }
 
@@ -182,8 +192,9 @@ export class Suburb {
     };
     const roadY = (x, z, pt) => this.ground(pt.x, pt.z); // (level across the road)
     const nearJoin = (p, q, d) => joins.some((j) => Math.hypot(j.x - (p.x + q.x) / 2, j.z - (p.z + q.z) / 2) < d);
+    const onBridge = (p, q) => Math.abs((p.x + q.x) / 2 - riverX((p.z + q.z) / 2)) < SPAN0 + 1;
     for (const s of streets) {
-      strip(G, s, -s.hw, s.hw, roadY, ROAD);
+      strip(G, s, -s.hw, s.hw, roadY, ROAD, s.entry ? onBridge : null);
       if (s.walks) {
         const wy = () => PLAIN + WALK;
         strip(G, s, -s.hw - SIDEWALK, -s.hw, wy, CONCRETE);
@@ -193,10 +204,10 @@ export class Suburb {
         const py = (x, z, pt) => roadY(x, z, pt) + 0.02;
         if (s.entry) {
           // a double yellow line, and white edge lines
-          strip(P, s, -0.3, -0.12, py, PAINT_Y, (p, q) => nearJoin(p, q, 10));
-          strip(P, s, 0.12, 0.3, py, PAINT_Y, (p, q) => nearJoin(p, q, 10));
-          strip(P, s, -s.hw + 0.4, -s.hw + 0.55, py, PAINT_W, (p, q) => p.x > -EDGE - 1 || nearJoin(p, q, 10));
-          strip(P, s, s.hw - 0.55, s.hw - 0.4, py, PAINT_W, (p, q) => p.x > -EDGE - 1 || nearJoin(p, q, 10));
+          strip(P, s, -0.3, -0.12, py, PAINT_Y, (p, q) => nearJoin(p, q, 10) || onBridge(p, q));
+          strip(P, s, 0.12, 0.3, py, PAINT_Y, (p, q) => nearJoin(p, q, 10) || onBridge(p, q));
+          strip(P, s, -s.hw + 0.4, -s.hw + 0.55, py, PAINT_W, (p, q) => p.x > -EDGE - 1 || nearJoin(p, q, 10) || onBridge(p, q));
+          strip(P, s, s.hw - 0.55, s.hw - 0.4, py, PAINT_W, (p, q) => p.x > -EDGE - 1 || nearJoin(p, q, 10) || onBridge(p, q));
         } else {
           let d = 0;
           strip(P, s, -0.08, 0.08, py, PAINT_Y, (p, q) => {
@@ -228,6 +239,7 @@ export class Suburb {
     const trees = []; // [x, z, scale]
     const mailboxes = [], pickets = [], hedges = [], lamps = []; // { x, z, rot }
     const parked = []; // { x, z, rot, type }
+    this.chimneys = []; // their solids (each with smash: { k, x, y, z, rot })
 
     // ---------- houses ----------
     const SIDING = [0xf1ead8, 0xe8dcc0, 0xd7e3ea, 0xe9d3c9, 0xdfe8d2, 0xf4e6b8, 0xcfd6de, 0xe6e1f0].map(C);
@@ -254,7 +266,7 @@ export class Suburb {
       const a = side > 0 ? [ax, az] : [-ax, -az]; // (so u runs left to right seen from the street)
       for (const [u, v] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
         const x = cx + a[0] * u * (LOT_W / 2) + fx * v * (LOT_D / 2), z = cz + a[1] * u * (LOT_W / 2) + fz * v * (LOT_D / 2);
-        if (x < WEST.x0 + 5 || x > FOOT - 4 || z < WEST.z0 + 5 || z > WEST.z1 - 5) return null;
+        if (x < WEST.x0 + 5 || x > Math.min(FOOT - 4, RIVER_BAND[0] - 2) || z < WEST.z0 + 5 || z > WEST.z1 - 5) return null;
         if (clearance(x, z) < SIDEWALK - 0.3) return null;
         if (reserved.some((R) => inRect(R, x, z, 2))) return null;
         if (Math.abs(z - RAIL_Z) < RAIL_ST_HW + 3) return null; // (the metro runs straight across, east-west)
@@ -312,7 +324,7 @@ export class Suburb {
         next = d + 46;
         const ax = (q.x - p.x) / l, az = (q.z - p.z) / l, nx = az, nz = -ax; // right of the street
         const o = s.hw + SIDEWALK - 0.4, x = p.x + nx * o, z = p.z + nz * o;
-        if (nearJoin(p, q, 16) || clearance(x, z) < SIDEWALK - 0.6 || Math.abs(z - RAIL_Z) < RAIL_ST_HW + 3) continue;
+        if (nearJoin(p, q, 16) || clearance(x, z) < SIDEWALK - 0.6 || Math.abs(z - RAIL_Z) < RAIL_ST_HW + 3 || (x > RIVER_BAND[0] - 1 && x < RIVER_BAND[1] + 1)) continue;
         lamps.push({ x, z, rot: Math.atan2(nx, nz) }); // (its arm, along local -z, reaching over the street)
       }
     }
@@ -330,6 +342,9 @@ export class Suburb {
 
     // ---------- the fence round it all ----------
     this.buildFence();
+    // Maple Brook, down the east side: Mill Rd's bridge is out, Orchard Rd's isn't
+    this.river = new River(scene, city, this.entries.map((e, k) => ({ z: e.pts[0].z, hw: ENTRY_HW, out: k === 0 })));
+    this.river.finish(RAIL_Z, RAIL_HW);
 
     // ---------- meshes ----------
     const vc = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -342,6 +357,7 @@ export class Suburb {
     this.buildTrees(trees);
     this.buildKnockables(mailboxes, pickets, hedges, lamps);
     this.buildParked(parked);
+    this.buildChimneys();
 
     // ---------- for the traffic, the police and the minimap ----------
     this.trafficRoute = loop.pts.map((p) => ({ x: p.x, z: p.z, y: this.ground(p.x, p.z), w: 0, limit: LOOP_SPEED }));
@@ -366,7 +382,7 @@ export class Suburb {
     let h = (this.cs.bankAt(x, z) ?? PLAIN) + LIFT;
     const e = ((x - POND.x) / POND.rx) ** 2 + ((z - POND.z) / POND.rz) ** 2;
     if (e < 1) h -= 0.75 * (1 - e) ** 0.7;
-    return h;
+    return Math.min(h, channelY(x, z)); // (and Maple Brook's channel)
   }
 
   inside(p) {
@@ -418,8 +434,7 @@ export class Suburb {
     let chimney = null;
     if (r() < 0.4) {
       const u = lerp(ub0 + 1, ub1 - 2, r());
-      lbox(B, u, u + 1.1, vb + d * 0.3, vb + d * 0.3 + 1.1, Y + h, Y + h + 3.6, C2(0x8a5a44));
-      chimney = [u, u + 1.1, vb + d * 0.3, vb + d * 0.3 + 1.1];
+      chimney = [u, u + 1.1, vb + d * 0.3, vb + d * 0.3 + 1.1]; // (drawn with the rest, in buildChimneys)
     }
     // the garage, a flat-roofed box, and its door
     lbox(B, gu0, gu1, vf - 7, vf, Y, Y + 3.0, wall);
@@ -454,7 +469,15 @@ export class Suburb {
     // the garage's is flat)
     solid(ub0, ub1, vb, vf, Y + h);
     solid(gu0, gu1, vf - 7, vf, Y + 3.0);
-    if (chimney) solid(...chimney, Y + h + 3.6).y0 = Y + h - 0.5;
+    if (chimney) {
+      // (one you can smash: drive into it across the roof)
+      const c = solid(...chimney, Y + h + 3.6);
+      c.y0 = Y + h - 0.5;
+      c.kind = 'chimney';
+      const [x, , z] = W((chimney[0] + chimney[1]) / 2, (chimney[2] + chimney[3]) / 2, 0);
+      c.smash = { k: this.chimneys.length, x, y: Y + h + 1.8, z, rot, hit: () => this.smashChimney(c) };
+      this.chimneys.push(c);
+    }
     const o = 0.45;
     const slope = (along, u0, u1, h0, h1, v0, v1) => {
       // along u (the lot's width) or along v (its depth)
@@ -565,6 +588,7 @@ export class Suburb {
         }
       }
     }
+    this.buildRoofHatch(bx1, (bz0 + bz1) / 2, Y + 9.2, B, C);
     // the entrance: a canopy over double doors, and the sign
     const ex = (bx0 + bx1) / 2 + 10;
     B.box(ex - 5, Y + 3.2, bz1, ex + 5, Y + 3.6, bz1 + 4, { color: STONE });
@@ -593,10 +617,20 @@ export class Suburb {
     const TRACK = C(0xb5553f), PITCH = C(0x5fa646), LINE = C(0xf2f2ee);
     // (the track's a ring round the pitch, not a sheet under it: a centimetre apart, the two
     // flickered through each other)
-    G.flat(fx0 - 7, fz0 - 7, fx1 + 7, fz0, Y + WALK, TRACK);
-    G.flat(fx0 - 7, fz1, fx1 + 7, fz1 + 7, Y + WALK, TRACK);
-    G.flat(fx0 - 7, fz0, fx0, fz1, Y + WALK, TRACK);
-    G.flat(fx1, fz0, fx1 + 7, fz1, Y + WALK, TRACK);
+    // (and it stops short of the street and its sidewalk: Maple Loop cuts across its south-west
+    // corner, and the two, at the same height, flickered through each other there too)
+    const track = (x0, z0, x1, z1) => {
+      const xm = (x0 + x1) / 2, zm = (z0 + z1) / 2, d = Math.hypot(x1 - x0, z1 - z0) / 2;
+      const c = this.clearance(xm, zm);
+      if (c > SIDEWALK + d) return G.flat(x0, z0, x1, z1, Y + WALK, TRACK);
+      if (d < 0.2) return c >= SIDEWALK + 0.05 ? G.flat(x0, z0, x1, z1, Y + WALK, TRACK) : null;
+      if (c < SIDEWALK - d) return null;
+      for (const [ax, bx] of [[x0, xm], [xm, x1]]) for (const [az, bz] of [[z0, zm], [zm, z1]]) track(ax, az, bx, bz);
+    };
+    track(fx0 - 7, fz0 - 7, fx1 + 7, fz0);
+    track(fx0 - 7, fz1, fx1 + 7, fz1 + 7);
+    track(fx0 - 7, fz0, fx0, fz1);
+    track(fx1, fz0, fx1 + 7, fz1);
     G.flat(fx0, fz0, fx1, fz1, Y + PAVE, PITCH);
     const ly = Y + PAVE + 0.02, mz = (fz0 + fz1) / 2, mx = (fx0 + fx1) / 2;
     // (for the ball, ball.js: the pitch, the track round it, and the goals' lines across x)
@@ -639,23 +673,16 @@ export class Suburb {
       const UP = (ROWS - 1) * STEP_D, h = (u) => STEP_H + SLOPE * u;
       this.city.addDeck({ cx, cz, ux, uz, vx, vz, u0: -0.5, u1: UP, v0: -len / 2, v1: len / 2, h0: Y + h(-0.5), h1: Y + h(UP), thick: 1 });
       this.city.addDeck({ cx, cz, ux, uz, vx, vz, u0: UP, u1: DEEP, v0: -len / 2, v1: len / 2, h0: Y + TOP, h1: Y + TOP, thick: 1 });
-      // walls along its ends, each standing to just under the deck, so you can't drive into it from
-      // the side; and along the back, low enough that you clear it going off the top
-      for (let u = 0; u < DEEP - 1e-6; u += STEP_D) {
-        const low = Math.min(TOP, h(u));
-        if (low < 0.5) continue;
-        for (const sv of [-1, 1]) {
-          const [wx, wz] = at(u + STEP_D / 2, sv * (len / 2 - 0.05));
-          const w = this.city.addSolidRotated(wx, wz, 0.06, STEP_D / 2 + 0.02, rot, 'wall', 4);
-          w.y0 = Y - 1;
-          w.y1 = Y + low - 0.1;
-        }
-      }
+      // sloping ends, so you can drive up onto it from either end too (wings.js); and a wall along
+      // the back, low enough that you clear it going off the top
+      const [sx, sz] = at(-0.5, 0);
+      addWings(this.city, B, { x: sx, z: sz, fx: ux, fz: uz, w: len, ground: () => Y, color: SEATS,
+        pts: [{ u: 0, y: Y + h(-0.5) }, { u: UP + 0.5, y: Y + TOP }, { u: DEEP + 0.5, y: Y + TOP }] });
       const [bx, bz] = at(DEEP - 0.06, 0);
       const back = this.city.addSolidRotated(bx, bz, len / 2, 0.06, rot, 'wall', 4);
       back.y0 = Y - 1;
       back.y1 = Y + TOP - 1.2;
-      stands.push({ x0: Math.min(cx - vx * len / 2, cx + vx * len / 2) - 2, x1: Math.max(cx - vx * len / 2, cx + vx * len / 2) + 2 });
+      stands.push({ x0: Math.min(cx - vx * len / 2, cx + vx * len / 2) - 8, x1: Math.max(cx - vx * len / 2, cx + vx * len / 2) + 8 });
     };
     // (the north pair shifted east, clear of the school's back wing)
     for (const dx of [-28, 28]) bleachers(mx + dx, fz0 - 8, 0, -1, 36);
@@ -665,6 +692,37 @@ export class Suburb {
     for (let x = R.x0 + 4; x < R.x1; x += 12) {
       if (!stands.some((st) => x > st.x0 && x < st.x1)) trees.push([x, R.z0 + 3, 1.3 + r() * 0.5]);
     }
+  }
+
+  // The stairway out onto the school's roof, near its east end: a bulkhead with a sloping top, low
+  // at the west and up to door height at the east, where the door is. Its top is a ramp: take the
+  // length of the roof at it and you fly off the end, over the parking lot.
+  // (xe: the roof's east edge; zc: its middle across; RY: the roof's height)
+  buildRoofHatch(xe, zc, RY, B, C) {
+    const L = 7, H = 2.4, HW = 2, x0 = xe - 2.5 - L, x1 = xe - 2.5, z0 = zc - HW, z1 = zc + HW;
+    const WALL = C(0xb9b4aa), LID = C(0x6c7f73), DOOR = C(0x8a3b2e), YEL = C(0xf0c21e), INK = C(0x1d2230);
+    const top = (x) => RY + (H * (x - x0)) / L;
+    B.face([x0, RY, z0], [x0, RY, z1], [x1, RY + H, z1], [x1, RY + H, z0], [-H / L, 1, 0], LID);
+    B.face([x0, RY, z0], [x1, RY, z0], [x1, RY + H, z0], [x1, RY + H, z0], [0, 0, -1], WALL);
+    B.face([x0, RY, z1], [x1, RY, z1], [x1, RY + H, z1], [x1, RY + H, z1], [0, 0, 1], WALL);
+    B.face([x1, RY, z0], [x1, RY, z1], [x1, RY + H, z1], [x1, RY + H, z0], [1, 0, 0], WALL);
+    // the door, and hazard stripes along the lip you take off from
+    B.face([x1 + 0.03, RY, zc - 0.5], [x1 + 0.03, RY, zc + 0.5], [x1 + 0.03, RY + 2.05, zc + 0.5], [x1 + 0.03, RY + 2.05, zc - 0.5], [1, 0, 0], DOOR);
+    const lip = 0.5, n = 8;
+    for (let k = 0; k < n; k++) {
+      const za = z0 + ((z1 - z0) * k) / n, zb = z0 + ((z1 - z0) * (k + 1)) / n, xa = x1 - lip;
+      B.face([xa, top(xa) + 0.02, za], [xa, top(xa) + 0.02, zb], [x1, top(x1) + 0.02, zb], [x1, top(x1) + 0.02, za], [-H / L, 1, 0], k % 2 ? INK : YEL);
+    }
+    // the ramp to drive on
+    this.city.addDeck({ cx: x0, cz: zc, ux: 1, uz: 0, vx: 0, vz: 1, u0: 0, u1: L, v0: -HW, v1: HW, h0: RY, h1: RY + H, thick: 1 });
+    // sloping sides, so you can drive up onto it from beside it too (wings.js); the door end is low
+    // enough that you clear it going off the top
+    addWings(this.city, B, { x: x0, z: zc, fx: 1, fz: 0, w: 2 * HW, ground: () => RY, color: WALL,
+      pts: [{ u: 0, y: RY }, { u: L, y: RY + H }] });
+    const back = this.city.addSolid(x1 - 0.12, z0, x1, z1, 'wall', 4);
+    back.y0 = RY - 0.5;
+    back.y1 = RY + H - 1.2;
+    this.hatch = { x0, x1, z0, z1, RY, H };
   }
 
   // ---------- the park: a pond, paths, a playground and lots of trees ----------
@@ -782,7 +840,7 @@ export class Suburb {
 
   // ---------- trees (solid) ----------
   buildTrees(list) {
-    const kept = list.filter(([x, z]) => this.clearance(x, z) > 1.2 && x < FOOT - 2 && x > WEST.x0 + 2 && z > WEST.z0 + 2 && z < WEST.z1 - 2 && Math.abs(z - RAIL_Z) > RAIL_ST_HW + 2.5);
+    const kept = list.filter(([x, z]) => this.clearance(x, z) > 1.2 && x < FOOT - 2 && (x < RIVER_BAND[0] - 1.5 || x > RIVER_BAND[1] + 1.5) && x > WEST.x0 + 2 && z > WEST.z0 + 2 && z < WEST.z1 - 2 && Math.abs(z - RAIL_Z) > RAIL_ST_HW + 2.5);
     const trunkGeo = new THREE.CylinderGeometry(0.15, 0.22, 2.4, 5).translate(0, 1.0, 0);
     const crownGeo = new THREE.IcosahedronGeometry(1.6, 0).translate(0, 3.4, 0);
     const trunk = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a32 }), kept.length);
@@ -846,29 +904,39 @@ export class Suburb {
     ], lamps, (it) => this.city.addSolid(it.x - 0.2, it.z - 0.2, it.x + 0.2, it.z + 0.2, 'lamp', 6));
   }
 
-  // ---------- parked cars: drawn as instances of a few types (solid, they don't move) ----------
-  buildParked(list) {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), c = new THREE.Color();
-    const r = mulberry32(7);
-    for (const type of new Set(list.map((it) => it.type))) {
-      const these = list.filter((it) => it.type === type);
-      const { parts, mats } = vehicleParts(type);
-      const spec = { sedan: [1.8, 4.5], suv: [1.95, 4.8], hatch: [1.75, 3.9], pickup: [2.0, 5.3], van: [2.0, 5.2] }[type];
-      for (const [key, geo] of Object.entries(parts)) {
-        if (key === 'glow' || key === 'blinkL' || key === 'blinkR' || !geo) continue;
-        const mat = key === 'paint' ? new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, vertexColors: true }) : mats[key];
-        const im = new THREE.InstancedMesh(geo, mat, these.length);
-        these.forEach((it, k) => {
-          const y = this.ground(it.x, it.z) - LIFT + PAVE;
-          im.setMatrixAt(k, m.compose(p.set(it.x, y, it.z), q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, it.rot), one));
-          if (key === 'paint') im.setColorAt(k, c.setHex(randomPaint(r, type)));
-        });
-        im.castShadow = key === 'paint';
-        im.computeBoundingSphere();
-        this.group.add(im);
-      }
-      for (const it of these) this.city.addSolidRotated(it.x, it.z, spec[0] / 2, spec[1] / 2, it.rot, 'parked', 1.7);
+  // ---------- chimneys: one instanced mesh, so each can be knocked off the roof ----------
+  buildChimneys() {
+    const geo = new THREE.BoxGeometry(1.1, 3.6, 1.1);
+    this.brickMat = new THREE.MeshLambertMaterial({ color: 0x8a5a44, flatShading: true });
+    const im = (this.chimneyMesh = new THREE.InstancedMesh(geo, this.brickMat, Math.max(1, this.chimneys.length)));
+    im.count = this.chimneys.length;
+    im.castShadow = true;
+    this.resetChimneys();
+    im.computeBoundingSphere();
+    this.group.add(im);
+  }
+
+  // all the chimneys back up (a new run)
+  resetChimneys() {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    for (const c of this.chimneys) {
+      const sm = c.smash;
+      c.down = false;
+      this.chimneyMesh.setMatrixAt(sm.k, m.compose(p.set(sm.x, sm.y, sm.z), q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, sm.rot), one));
     }
+    this.chimneyMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // chimney c (its solid) is knocked off: gone from the roof (main.js throws the bricks)
+  smashChimney(c) {
+    c.down = true;
+    this.chimneyMesh.setMatrixAt(c.smash.k, new THREE.Matrix4().makeScale(0, 0, 0));
+    this.chimneyMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- parked cars: drawn as instances of a few types, each one knockable (parked.js) ----------
+  buildParked(list) {
+    this.parked = new ParkedCars(list, this.group, (x, z) => this.ground(x, z) - LIFT + PAVE);
   }
 
   // ---------- nav points for the police: along every street, joined where streets meet ----------
@@ -890,7 +958,13 @@ export class Suburb {
         mine.push({ x: pts[k].x, z: pts[k].z, nb: [] });
       }
       if (s.closed) mine.pop();
-      for (let k = 1; k < mine.length; k++) link(mine[k - 1], mine[k]);
+      // (nobody's sent over the gap where Mill Rd's bridge is out, nor started in it)
+      for (let k = mine.length - 1; k >= 0; k--) if (this.river?.overGap(mine[k].x, mine[k].z)) mine.splice(k, 1);
+      for (let k = 1; k < mine.length; k++) {
+        const a = mine[k - 1], b = mine[k];
+        if (this.river?.out && Math.abs(a.z - this.river.out.z) < 1 && (a.x - riverX(a.z)) * (b.x - riverX(b.z)) < 0) continue;
+        link(a, b);
+      }
       if (s.closed) link(mine[mine.length - 1], mine[0]);
       nodes.push(...mine.map((n) => Object.assign(n, { s })));
       if (!s.closed) ends.push(mine[0], mine[mine.length - 1]);
@@ -934,6 +1008,7 @@ export class Suburb {
     ctx.strokeStyle = '#5b5f68';
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
+    this.river.drawMap(ctx, tx, tz, k);
     for (const l of this.mapLines) {
       ctx.lineWidth = 2 * l.hw * k;
       ctx.beginPath();
@@ -946,6 +1021,7 @@ export class Suburb {
         ctx.fill();
       }
     }
+    this.river.drawGap(ctx, tx, tz, k);
     // the houses
     ctx.fillStyle = '#c9cbd1';
     for (const h of this.lots) {
@@ -967,8 +1043,6 @@ export class Suburb {
     ctx.fillText('🦆', tx(POND.x), tz(POND.z));
   }
 }
-
-const C2 = (hex) => new THREE.Color(hex);
 
 // several geometries as one (position and normal only)
 function mergeAll(geos) {

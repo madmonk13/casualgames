@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Just Drive — road-sign modal mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Overpass is a free typeface modelled on Highway Gothic, the lettering on US road signs -->
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@600;700;800;900&family=Fredoka:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --guide: #006b45; --service: #1f4fa3; --warn: #ffcc00; --stop: #c8102e; --work: #ff7a00;
+    --ink: #111; --white: #fff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Overpass", "Arial Narrow", Arial, sans-serif; color: var(--ink);
+    background: linear-gradient(#9fd3f2 0, #cfe9f7 38%, #7a8a6a 38.1%, #59604f 60%, #3b3f45 60.1%, #2f3338 100%);
+    min-height: 100vh;
+  }
+  header { padding: 28px 24px 8px; text-align: center; color: #10304a; font-family: "Fredoka", sans-serif; }
+  header h1 { margin: 0 0 4px; font-size: 26px; }
+  header p { margin: 0; font-size: 15px; opacity: .8; }
+  .grid { display: flex; flex-wrap: wrap; gap: 36px 28px; justify-content: center; padding: 24px 16px 60px; }
+  figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  figcaption { font-family: "Fredoka", sans-serif; color: #fff; background: rgba(16, 24, 36, .72); padding: 8px 12px; border-radius: 10px; font-size: 13.5px; max-width: 340px; line-height: 1.35; }
+  figcaption b { color: #ffd84a; }
+  .post { width: 14px; height: 40px; background: linear-gradient(90deg, #8c9197, #d9dde1 45%, #7b8086); margin-top: -12px; border-radius: 0 0 3px 3px; }
+  .two-posts { display: flex; justify-content: space-between; width: 62%; margin-top: -12px; }
+  .two-posts .post { margin-top: 0; }
+
+  /* ---------- 1. Main menu: a green highway guide sign, modes as exits ---------- */
+  .guide {
+    width: 340px; background: var(--guide); color: var(--white); border-radius: 16px; padding: 6px;
+    box-shadow: 0 16px 40px rgba(0,0,0,.35);
+  }
+  .guide-in { border: 3px solid var(--white); border-radius: 11px; padding: 16px 14px 14px; }
+  .shield-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 6px; }
+  .shield {
+    width: 46px; height: 50px; background: var(--white); color: var(--ink); font-weight: 900; font-size: 13px;
+    clip-path: path("M23 0 C30 6 40 6 46 4 L46 26 C46 40 34 47 23 50 C12 47 0 40 0 26 L0 4 C6 6 16 6 23 0 Z");
+    display: grid; place-items: center; padding-top: 6px; line-height: 1;
+  }
+  .guide h2 { margin: 0; font-size: 38px; font-weight: 800; letter-spacing: .5px; line-height: 1; }
+  .guide h2 small { display: block; font-size: 13px; font-weight: 700; letter-spacing: 3px; opacity: .9; margin-bottom: 4px; }
+  .exit { display: flex; align-items: center; gap: 10px; padding: 9px 6px; border-top: 2px solid rgba(255,255,255,.55); cursor: pointer; }
+  .exit:first-of-type { border-top: 3px solid var(--white); margin-top: 10px; }
+  .exit-tab { background: var(--white); color: var(--guide); font-weight: 900; font-size: 11px; padding: 3px 6px 1px; border-radius: 4px; letter-spacing: .5px; white-space: nowrap; }
+  .exit-name { flex: 1; text-align: left; font-size: 22px; font-weight: 800; line-height: 1.05; }
+  .exit-name small { display: block; font-size: 12.5px; font-weight: 600; opacity: .85; }
+  .arrow { font-size: 26px; font-weight: 900; }
+  .exit:hover { background: rgba(255,255,255,.1); border-radius: 6px; }
+  .guide-foot { display: flex; gap: 8px; margin-top: 10px; }
+  .guide-foot { margin-top: 14px; } .guide-foot span { flex: 1; text-align: center; font-size: 13px; padding: 7px 0 5px; }
+
+  /* ---------- 2. Pause: a STOP sign ---------- */
+  .stop-wrap { position: relative; width: 240px; height: 240px; }
+  .octagon {
+    position: absolute; inset: 0; background: var(--white);
+    clip-path: polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%);
+    filter: drop-shadow(0 12px 22px rgba(0,0,0,.35));
+  }
+  .octagon::after {
+    content: ""; position: absolute; inset: 7px; background: var(--stop);
+    clip-path: polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%);
+  }
+  .stop-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--white); z-index: 1; }
+  .stop-text b { font-size: 58px; font-weight: 900; letter-spacing: 2px; line-height: .9; }
+  .stop-text small { font-size: 14px; font-weight: 800; letter-spacing: 4px; margin-top: 4px; }
+  .plates { display: flex; flex-direction: column; gap: 14px; margin-top: 2px; margin-bottom: 8px; }
+  .plate { width: 190px; font-size: 17px; padding: 7px 0 4px; }
+
+  /* ---------- 3. Results: a yellow warning diamond over a white regulatory panel ---------- */
+  .results { display: flex; flex-direction: column; align-items: center; }
+  .diamond { width: 150px; height: 150px; position: relative; margin-bottom: -46px; z-index: 2; filter: drop-shadow(0 8px 14px rgba(0,0,0,.35)); }
+  .diamond::before { content: ""; position: absolute; inset: 0; background: var(--ink); transform: rotate(45deg) scale(.72); border-radius: 10px; }
+  .diamond::after { content: ""; position: absolute; inset: 0; background: var(--warn); transform: rotate(45deg) scale(.66); border-radius: 8px; }
+  .diamond span { position: absolute; inset: 0; display: grid; place-items: center; z-index: 1; font-weight: 900; font-size: 19px; text-align: center; line-height: 1; letter-spacing: .5px; }
+  .reg {
+    width: 300px; background: var(--white); border-radius: 12px; padding: 5px; box-shadow: 0 16px 40px rgba(0,0,0,.35);
+  }
+  .reg-in { border: 3px solid var(--ink); border-radius: 8px; padding: 56px 16px 14px; text-align: center; }
+  .reg h3 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 3px; }
+  .big { font-size: 64px; font-weight: 900; line-height: 1; margin: 2px 0 6px; }
+  .rows { text-align: left; font-weight: 700; font-size: 15px; }
+  .rows div { display: flex; justify-content: space-between; border-top: 2px solid #ddd; padding: 5px 0 3px; }
+  .rows div b { font-weight: 900; }
+  .badge-best { display: inline-block; background: var(--warn); border: 2px solid var(--ink); border-radius: 4px; font-weight: 900; font-size: 13px; padding: 3px 8px 1px; margin-bottom: 4px; }
+  .reg-btns { display: flex; gap: 8px; margin-top: 12px; }
+  .reg-btns { margin-top: 16px; margin-bottom: 6px; gap: 12px; }
+  .reg-btns span { flex: 1; font-size: 16px; padding: 8px 0 5px; }
+
+  /* ---------- 4. Settings: a blue motorist-services sign ---------- */
+  .service { width: 330px; background: var(--service); color: var(--white); border-radius: 14px; padding: 6px; box-shadow: 0 16px 40px rgba(0,0,0,.35); }
+  .service-in { border: 3px solid var(--white); border-radius: 9px; padding: 12px 14px 14px; }
+  .service h3 { margin: 0 0 8px; font-size: 26px; font-weight: 800; text-align: center; }
+  .svc-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 2px solid rgba(255,255,255,.5); }
+  .svc-icon { width: 40px; height: 40px; background: var(--white); color: var(--service); border-radius: 5px; display: grid; place-items: center; font-size: 22px; flex: none; }
+  .svc-row .lbl { flex: 1; font-weight: 800; font-size: 16px; }
+  .chips { display: flex; gap: 4px; }
+  .chip { font-weight: 800; font-size: 12.5px; padding: 4px 7px 2px; border: 2px solid var(--white); border-radius: 5px; }
+  .chip.on { background: var(--white); color: var(--service); }
+
+  /* ---------- 5. Tip (mode intro): yellow warning sign ---------- */
+  .work { width: 320px; background: var(--warn); border-radius: 12px; padding: 5px; box-shadow: 0 16px 40px rgba(0,0,0,.35); }
+  .work-in { border: 3px solid var(--ink); border-radius: 8px; padding: 12px 14px; }
+  .work .kicker { font-size: 12px; font-weight: 900; letter-spacing: 2.5px; }
+  .work h3 { margin: 2px 0 6px; font-size: 28px; font-weight: 900; line-height: 1; }
+  .work p { margin: 0 0 6px; font-weight: 700; font-size: 15px; line-height: 1.3; }
+  .work kbd { font-family: inherit; font-weight: 900; background: var(--ink); color: var(--warn); border-radius: 4px; padding: 1px 5px 0; font-size: 13px; }
+  .work-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+  .dots { display: flex; gap: 5px; }
+  .dots i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--ink); }
+  .dots i.on { background: var(--ink); }
+  .work-foot { margin-top: 12px; margin-bottom: 4px; }
+  .work-foot .btn { font-size: 15px; padding: 5px 12px 3px; }
+  .barrier { width: 260px; height: 26px; margin-top: 10px; border: 3px solid var(--ink); border-radius: 4px;
+    background: repeating-linear-gradient(-45deg, var(--warn) 0 16px, var(--ink) 16px 32px); }
+
+  /* ---------- 6. Toasts and HUD: speed-limit style plates ---------- */
+  .hud-demo { width: 330px; height: 300px; border-radius: 16px; position: relative; overflow: hidden;
+    background: linear-gradient(#a9daf4 0 45%, #6f7a5d 45.1% 55%, #44484e 55.1%); box-shadow: 0 16px 40px rgba(0,0,0,.35); }
+  .hud-demo::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 6px; height: 45%; background: repeating-linear-gradient(#f2d34a 0 18px, transparent 18px 36px); transform: translateX(-50%) perspective(80px) rotateX(40deg); }
+  .limit { position: absolute; background: var(--white); border: 3px solid var(--ink); border-radius: 8px; text-align: center; padding: 5px 9px 3px; box-shadow: 0 6px 12px rgba(0,0,0,.3); font-weight: 900; }
+  .limit small { display: block; font-size: 10px; letter-spacing: 1.5px; line-height: 1.1; }
+  .limit b { display: block; font-size: 30px; line-height: 1; }
+  .limit.speed { top: 12px; right: 12px; }
+  .limit.stunts { top: 12px; left: 12px; }
+  .limit.time { top: 12px; left: 50%; transform: translateX(-50%); }
+  .toast { position: absolute; top: 108px; left: 50%; transform: translateX(-50%) rotate(-2deg); background: var(--warn); border: 3px solid var(--ink); border-radius: 8px; padding: 7px 14px 4px; font-weight: 900; font-size: 19px; white-space: nowrap; box-shadow: 0 8px 16px rgba(0,0,0,.35); }
+  .toast.green { top: 160px; background: var(--guide); color: var(--white); border-color: var(--white); outline: 3px solid var(--guide); transform: translateX(-50%) rotate(1.5deg); font-size: 16px; }
+  .notes { max-width: 860px; margin: 0 auto 50px; background: rgba(255,255,255,.93); border-radius: 16px; padding: 18px 22px; font-family: "Fredoka", sans-serif; font-size: 15px; line-height: 1.45; color: #1d2230; }
+  .notes h2 { margin: 0 0 8px; font-size: 19px; }
+  .notes ul { margin: 0; padding-left: 20px; }
+
+  /* ---------- buttons: raised plates you can press ----------
+     Everything you can tap is a raised plate: a thick darker edge underneath (like a key cap),
+     a ▸ or › chevron, and it sinks when pressed. Nothing else on the signs has that edge. */
+  .btn { cursor: pointer; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    font-family: inherit; font-weight: 900; letter-spacing: .5px; border-radius: 8px; transition: transform .08s, box-shadow .08s;
+    user-select: none; }
+  .btn::after { content: "›"; font-size: 1.25em; line-height: .8; margin-top: -2px; }
+  .btn.no-chev::after { content: none; }
+  .btn:hover { filter: brightness(1.06); }
+  .btn:active { transform: translateY(4px); }
+  /* white plate (on any sign) */
+  .btn.w { background: var(--white); color: var(--ink); border: 3px solid var(--ink); box-shadow: 0 5px 0 #1a1a1a, 0 8px 14px rgba(0,0,0,.3); }
+  .btn.w:active { box-shadow: 0 1px 0 #1a1a1a, 0 2px 6px rgba(0,0,0,.3); }
+  /* the main action: green, like a guide sign */
+  .btn.g { background: var(--guide); color: var(--white); border: 3px solid var(--white); outline: 3px solid var(--guide); box-shadow: 0 6px 0 #003a25, 0 9px 16px rgba(0,0,0,.35); }
+  .btn.g:active { box-shadow: 0 2px 0 #003a25, 0 3px 6px rgba(0,0,0,.3); }
+  /* red (quit, end) */
+  .btn.r { background: var(--stop); color: var(--white); border: 3px solid var(--white); outline: 3px solid var(--stop); box-shadow: 0 6px 0 #6e0718, 0 9px 16px rgba(0,0,0,.35); }
+  .btn.r:active { box-shadow: 0 2px 0 #6e0718; }
+  /* black plate (on the yellow tip) */
+  .btn.k { background: var(--ink); color: var(--warn); border: 3px solid var(--ink); box-shadow: 0 5px 0 #000, 0 8px 12px rgba(0,0,0,.3); }
+  .btn.k:active { box-shadow: 0 1px 0 #000; }
+  /* on a coloured sign: a white-edged plate in the sign's own colour */
+  .btn.on-sign { background: rgba(255,255,255,.14); color: var(--white); border: 3px solid var(--white); box-shadow: 0 5px 0 rgba(0,0,0,.45), 0 8px 12px rgba(0,0,0,.25); }
+  .btn.on-sign:active { box-shadow: 0 1px 0 rgba(0,0,0,.45); }
+  /* the menu's exits: each a whole raised panel, with a big GO chevron */
+  .exit.btn { display: flex; width: 100%; margin-top: 8px; padding: 9px 10px 7px; background: #0a7d52; border: 2px solid rgba(255,255,255,.9);
+    box-shadow: 0 5px 0 #003a25, 0 8px 12px rgba(0,0,0,.25); border-radius: 9px; }
+  .exit.btn::after { content: none; }
+  .exit.btn:first-of-type { border-top: 2px solid rgba(255,255,255,.9); margin-top: 12px; }
+  .exit.btn:active { box-shadow: 0 1px 0 #003a25; }
+  .go { width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--white); color: var(--guide); display: grid; place-items: center; font-size: 24px; font-weight: 900; padding-top: 3px; }
+  /* settings choices: the chosen one filled in, the others raised and waiting */
+  .chip.btn { box-shadow: 0 3px 0 rgba(0,0,0,.45); background: rgba(255,255,255,.12); }
+  .chip.btn.on { background: var(--white); }
+  .chip.btn::after { content: none; }
+  .chip.btn.on { box-shadow: inset 0 2px 0 rgba(0,0,0,.25); transform: translateY(2px); }
+  .tap { position: absolute; right: -14px; bottom: -16px; font-size: 26px; transform: rotate(-12deg); filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Just Drive — modals as road signs</h1>
+  <p>Mockups only (static, not wired into the game). Each screen uses a different family of real US road signs.</p>
+</header>
+
+<div class="grid">
+
+  <!-- 1. menu -->
+  <figure>
+    <div class="guide"><div class="guide-in">
+      <div class="shield-row"><div class="shield">JD<br>1</div></div>
+      <h2><small>WELCOME TO</small>JUST DRIVE</h2>
+      <div class="exit btn"><span class="tap">👆</span><span class="exit-tab">EXIT 1</span><span class="exit-name">Getaway<small>Best 831 · longest 1:03</small></span><span class="go">›</span></div>
+      <div class="exit btn"><span class="exit-tab">EXIT 2</span><span class="exit-name">Delivery<small>Best shift $52.00 · 4 drops</small></span><span class="go">›</span></div>
+      <div class="exit btn"><span class="exit-tab">EXIT 3</span><span class="exit-name">Relay<small>Best 4 checkpoints</small></span><span class="go">›</span></div>
+      <div class="exit btn"><span class="exit-tab">EXIT 4</span><span class="exit-name">Joyride<small>Free driving, no clock</small></span><span class="go">›</span></div>
+      <div class="guide-foot"><span class="btn on-sign">⚙ SETTINGS</span><span class="btn on-sign">RESET SCORES</span></div>
+    </div></div>
+    <div class="two-posts"><div class="post"></div><div class="post"></div></div>
+    <figcaption><b>Main menu — green highway guide sign.</b> Each mode is an exit, numbered like the 1–4 keys. The hover state could be a light flash, like a lit sign.</figcaption>
+  </figure>
+
+  <!-- 2. pause -->
+  <figure>
+    <div class="stop-wrap"><div class="octagon"></div><div class="stop-text"><b>STOP</b><small>PAUSED</small></div></div>
+    <div class="plates">
+      <div class="plate btn g">RESUME</div>
+      <div class="plate btn r">END SHIFT</div>
+    </div>
+    <div class="post"></div>
+    <figcaption><b>Pause — stop sign.</b> The buttons hang under it as plates, the way "ALL WAY" plates do. Instantly readable and fun.</figcaption>
+  </figure>
+
+  <!-- 3. results -->
+  <figure>
+    <div class="results">
+      <div class="diamond"><span>SHIFT<br>OVER</span></div>
+      <div class="reg"><div class="reg-in">
+        <div class="badge-best">NEW BEST!</div>
+        <h3>EARNED</h3>
+        <div class="big">$52</div>
+        <div class="rows">
+          <div><span>Deliveries</span><b>4</b></div>
+          <div><span>Tips</span><b>$11.40</b></div>
+          <div><span>On time</span><b>3</b></div>
+          <div><span>Bumps</span><b>7</b></div>
+        </div>
+        <div class="reg-btns"><span class="btn g">GO AGAIN</span><span class="btn w">MENU</span></div>
+      </div></div>
+    </div>
+    <div class="post"></div>
+    <figcaption><b>Results — yellow warning diamond over a white regulatory panel</b>, laid out like a "SPEED LIMIT" sign. Totalled runs could use a red diamond instead.</figcaption>
+  </figure>
+
+  <!-- 4. settings -->
+  <figure>
+    <div class="service"><div class="service-in">
+      <h3>SETTINGS</h3>
+      <div class="svc-row"><div class="svc-icon">🚗</div><span class="lbl">Car</span><div class="chips"><span class="chip btn on">HATCH</span><span class="chip btn">COUPE</span></div></div>
+      <div class="svc-row"><div class="svc-icon">🎯</div><span class="lbl">Steering</span><div class="chips"><span class="chip btn">−</span><span class="chip btn on">1.0</span><span class="chip btn">+</span></div></div>
+      <div class="svc-row"><div class="svc-icon">👀</div><span class="lbl">View</span><div class="chips"><span class="chip btn on">BEHIND</span><span class="chip btn">IN CAR</span></div></div>
+      <div class="svc-row"><div class="svc-icon">📍</div><span class="lbl">Start</span><div class="chips"><span class="chip btn on">SAME</span><span class="chip btn">ANYWHERE</span></div></div>
+      <div class="svc-row"><div class="svc-icon">✨</div><span class="lbl">Graphics</span><div class="chips"><span class="chip btn on">AUTO</span><span class="chip btn">HIGH</span><span class="chip btn">LOW</span></div></div>
+      <div style="display:flex;justify-content:center;margin-top:12px"><span class="btn on-sign" style="padding:7px 22px 5px;font-size:15px">DONE</span></div>
+    </div></div>
+    <div class="post"></div>
+    <figcaption><b>Settings — blue motorist-services sign</b> (the GAS · FOOD · LODGING kind). Each setting gets a white symbol tile, like a services logo.</figcaption>
+  </figure>
+
+  <!-- 5. tip -->
+  <figure>
+    <div class="work"><div class="work-in">
+      <div class="kicker">TIP 1 OF 5</div>
+      <h3>DRIVING AHEAD</h3>
+      <p><kbd>↑</kbd> <kbd>↓</kbd> to go and brake; keep holding <kbd>↓</kbd> to reverse. <kbd>SPACE</kbd> is the brake alone.</p>
+      <p><kbd>←</kbd> <kbd>→</kbd> to steer. Brake hard into a turn and the back end slides round.</p>
+      <div class="work-foot"><div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div><div style="display:flex;gap:10px"><span class="btn w">SKIP</span><span class="btn k">NEXT</span></div></div>
+    </div></div>
+    <div class="barrier"></div>
+    <figcaption><b>Mode tips — yellow warning sign</b>, on a black-and-yellow striped barrier. It reads as "heads up", which suits a tutorial.</figcaption>
+  </figure>
+
+  <!-- 6. HUD and toasts -->
+  <figure>
+    <div class="hud-demo">
+      <div class="limit stunts"><small>STUNTS</small><b>401</b></div>
+      <div class="limit time"><small>TIME</small><b>0:31</b></div>
+      <div class="limit speed"><small>SPEED<br>MPH</small><b>48</b></div>
+      <div class="toast">CHIMNEY SWEEP! +150</div>
+      <div class="toast green">NEXT: #2 IN MAPLE GROVE →</div>
+    </div>
+    <figcaption><b>HUD and toasts (optional).</b> The readouts become small speed-limit plates. Stunt toasts pop in as tilted yellow signs, and directions as green guide signs.</figcaption>
+  </figure>
+
+</div>
+
+<div class="notes">
+  <h2>Notes</h2>
+  <ul>
+    <li><b>Lettering:</b> Overpass, a free Google font modelled on Highway Gothic, the US road-sign lettering. Using it only on the signs would keep Fredoka's friendly look for small print, or it could replace Fredoka everywhere.</li>
+    <li><b>Mixing families:</b> green for "where to go" (menu, directions), red for stop/pause, yellow for results and alerts, blue for settings, orange for tips. Each colour means the same thing it does on the road.</li>
+    <li><b>On phones:</b> the signs are about 320–340 px wide, the same as today's cards. The stop sign is square, so it fits any screen.</li>
+    <li><b>Buttons:</b> everything you can tap is a raised plate with a thick dark edge under it (like a key cap) and a › chevron, and it sinks when pressed (try clicking them). Nothing that's only for reading has that edge. The main action on each screen is green, quitting is red, and the rest are white (black on the yellow tip). Settings choices sit raised until you pick one, then the picked one looks pressed in.</li>
+    <li><b>Extras worth trying:</b> retroreflective sheen on hover (a light sweep across the sign), a slight wobble as a sign "pops up" on its post, and bolt dots in the corners.</li>
+  </ul>
+</div>
+</body>
+</html>

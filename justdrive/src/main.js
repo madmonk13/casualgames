@@ -5,12 +5,14 @@
 //   Relay:    one checkpoint after another, each against the clock.
 
 import * as THREE from 'three';
-import { City, streetAt, LANE_W, HALF, ROAD_W, SUBURB_STREETS, LIMIT, EDGE_DEPTH, TUNNEL_STREET, TUNNEL_X, TUNNEL_HW, HIGHWAY_FROM, HIGHWAY_STREET, HIGHWAY_HW } from './city.js';
+import { City, streetAt, LANE_W, BLOCKS, BLOCK, RAIL_Z, RAIL_HW, HALF, ROAD_W, SUBURB_STREETS, LIMIT, EDGE_DEPTH, TUNNEL_STREET, TUNNEL_X, TUNNEL_HW, HIGHWAY_FROM, HIGHWAY_STREET, HIGHWAY_HW } from './city.js';
 import { buildCar } from './car.js';
+import { damageLook, steamPoint } from './vehicles.js';
+import { Debris } from './debris.js';
 import { setNight } from './nightlights.js';
 import { Car, CAR_HW, CAR_HL, MAX_HEALTH, boxOverlap } from './driving.js';
 import { Traffic } from './traffic.js';
-import { setBumpCity } from './bump.js';
+import { setBumpCity, setBumpPeers, setScarLook, WRECK } from './bump.js';
 import { Signals } from './signals.js';
 import { Construction } from './construction.js';
 import { Skids } from './skids.js';
@@ -51,12 +53,14 @@ const HEAT_RATE = 1 / 35; // stars per second of chase
 const RAM_HEAT = 0.35; // and per cop you ram
 const RAM_SPEED = 6; // a hit this hard counts as ramming
 const POINTS = 10; // per second per star
+const SCORE_SPEED = 6.7; // m/s (15 mph): slower than this, the chase score stops (no parking somewhere they can't reach)
 const EVADE_BONUS = 250; // per star you had when you lost them
 const LIE_LOW = 10; // after shaking off a one-star chase, the next one starts this much later
 const BUSTED_TIME = 2.2; // seconds to watch them close in before the results
 const ROADBLOCK_BONUS = 150; // per star, for getting past a roadblock
 // Joyride stunts: points per second in the air, per second of drift, and per near miss
 const AIR_POINTS = 100, DRIFT_POINTS = 80, NEAR_MISS_POINTS = 50;
+const CHIMNEY_POINTS = 150; // knocking a chimney off a roof (Joyride's stunt points, Getaway's score)
 const OVER_TRAIN_POINTS = 300, OVER_LINE_POINTS = 120, PLATFORM_POINTS = 100;
 // stunts within COMBO_WINDOW seconds of each other chain into a combo: each one in it is worth
 // COMBO_STEP more of itself than the last, up to COMBO_MAX times
@@ -148,6 +152,7 @@ await loadStep('Out into the country', 0.6);
 const countryside = new Countryside(scene, highway); // the farmland, beach and sea round it all
 await loadStep('Laying out Maple Grove', 0.7);
 const suburb = new Suburb(scene, city, countryside); // Maple Grove, out west
+police.river = suburb.river; // (a cop that follows you into the river is out of the chase)
 const ball = new Ball(suburb.group, suburb.field); // (on the school's pitch: push it into a goal)
 const harborRoad = new HarborRoad(scene, city); // the fork from the harbor out to it
 // traffic on the loop out of town (tunnel, harbor road, highway), and both lots together for the
@@ -166,6 +171,10 @@ for (const t of [traffic, loopTraffic, suburbTraffic, harborRoadTraffic, police]
 await loadStep('Calling in the traffic', 0.93);
 const stunts = new Stunts(scene, { city, harbor });
 const allTraffic = { vehicles: [], honks: traffic.honks, shove: (v, ...a) => (v.owner || traffic).shove(v, ...a) };
+// (a knocked vehicle can be knocked into any other, parked ones too; and shows its dents)
+setBumpPeers(allTraffic.vehicles, traffic.honks);
+setScarLook((v) => damageLook(v, WRECK));
+suburb.parked.honks = traffic.honks; // (their alarms)
 // contact shadows under everything that moves: traffic, trains, the police and you
 const carBlobs = new Blobs(scene, 220, 0.5);
 function updateBlobs() {
@@ -183,6 +192,16 @@ function gatherTraffic() {
   for (const v of suburbTraffic.vehicles) allTraffic.vehicles.push(v);
   for (const v of harborRoadTraffic.vehicles) allTraffic.vehicles.push(v);
   for (const v of rail.pool) allTraffic.vehicles.push(v);
+  for (const v of suburb.parked.cars) allTraffic.vehicles.push(v);
+}
+// steam out of the wrecks near you
+function steamWrecks(dt) {
+  const p = body.pos;
+  for (const v of allTraffic.vehicles) {
+    if (!v.wrecked || v.spec?.bike || !v.group.visible || Math.abs(v.x - p.x) > 90 || Math.abs(v.z - p.z) > 90) continue;
+    const [h, z] = steamPoint(v.type), yaw = v.box.rot;
+    smoke.vent(v.x + Math.sin(yaw) * z, v.group.position.y + h, v.z + Math.cos(yaw) * z, dt);
+  }
 }
 // no delivery address on the block the highway's ramp takes up
 {
@@ -224,6 +243,12 @@ body.setStyle(save.style);
 const car = buildCar(save.style);
 car.setColors(save.colors);
 scene.add(car.group);
+// bits knocked off it tumble off down the road
+const debris = new Debris(scene);
+car.onShed((part) => {
+  debris.throw(part, body.vel);
+  sfx.knock();
+});
 
 const input = new Input(canvas);
 input.setSensitivity(save.steerSensitivity);
@@ -265,6 +290,7 @@ const ui = new UI({
   },
   intros: () => writeSave(save),
   view: () => writeSave(save),
+  start: () => writeSave(save),
   // a new graphics setting builds a new renderer: start again with it
   graphics: (mode) => {
     save.graphics = mode;
@@ -273,20 +299,20 @@ const ui = new UI({
     location.reload();
   },
   reset: () => {
-    const { style, colors, steerSensitivity, view } = save; // resetting scores keeps the car and your controls
+    const { style, colors, steerSensitivity, view, start } = save; // resetting scores keeps the car and your controls
     clearSave();
     save = defaultSave();
-    Object.assign(save, { style, colors, steerSensitivity, view });
+    Object.assign(save, { style, colors, steerSensitivity, view, start });
     writeSave(save);
     ui.showMenu(save);
   },
 });
 
-function parkAtStart() {
-  body.reset(START.x, START.z, START.facing);
-  body.pos.y = city.groundAt(START.x, START.z);
+function parkAtStart(at = START) {
+  body.reset(at.x, at.z, at.facing);
+  body.pos.y = city.groundAt(at.x, at.z);
   // (and tilted to the hill it's parked on: the physics, which would do it, isn't running yet)
-  city.groundNormal(START.x, START.z, body.normal);
+  city.groundNormal(at.x, at.z, body.normal);
   prevPos.copy(body.pos);
   prevFacing = body.facing;
   view.pos.copy(body.pos);
@@ -295,11 +321,45 @@ function parkAtStart() {
   steerSmooth = 0;
 }
 
+// Somewhere random to start (Settings: Start, Anywhere): in the kerb lane of a street in town, or
+// of one of Maple Grove's, facing along it. Not on the highway's ramp, at roadworks, or by the
+// railway; the same place as always if nowhere turns up.
+function randomStart() {
+  const pick = (n) => Math.floor(Math.random() * n);
+  for (let tries = 0; tries < 60; tries++) {
+    let x, z, facing, lane;
+    if (Math.random() < 0.75) {
+      // a block of street in town: along a north-south one or an east-west one, either way
+      const c = streetAt(pick(BLOCKS + 1)), along = streetAt(pick(BLOCKS)) + 15 + Math.random() * (BLOCK - 30);
+      const ns = Math.random() < 0.5;
+      [x, z] = ns ? [c, along] : [along, c];
+      facing = (ns ? 0 : Math.PI / 2) + (Math.random() < 0.5 ? 0 : Math.PI);
+      lane = LANE_W * 1.5;
+    } else {
+      // a point along one of Maple Grove's streets, facing the next
+      const n = suburb.navNodes[pick(suburb.navNodes.length)], to = n.nb[pick(n.nb.length)];
+      if (!to || n.s?.entry || n.x > -(LIMIT + EDGE_DEPTH) - 10) continue; // (not the roads in from town)
+      [x, z] = [n.x, n.z];
+      facing = Math.atan2(to.x - n.x, to.z - n.z);
+      lane = (n.s?.hw ?? 4) / 2;
+    }
+    // (into the lane on its right-hand side)
+    x -= Math.cos(facing) * lane;
+    z += Math.sin(facing) * lane;
+    if (highway.onRamp(x, z) || works.inside(x, z, 8) || Math.abs(z - RAIL_Z) < RAIL_HW + 12) continue;
+    return { x, z, facing };
+  }
+  return START;
+}
+const startArea = (p) => (p.x < -(LIMIT + EDGE_DEPTH) ? 'suburb' : 'town');
+
 // mode: which; resume: a saved run to carry on (see snapshotRun), or null for a new one
 function startRun(mode, resume = null) {
   if (!resume) clearRun();
-  parkAtStart();
+  works.reset(); // (first: a random start keeps clear of the roadworks)
+  parkAtStart(!resume && save.start === 'random' ? randomStart() : START);
   skids.clear();
+  debris.clear();
   ball.reset();
   car.reset();
   traffic.reset(body.pos.x, body.pos.z);
@@ -309,11 +369,12 @@ function startRun(mode, resume = null) {
   rail.reset();
   gatherTraffic();
   police.reset();
-  works.reset();
   city.resetKnocks();
+  suburb.resetChimneys();
+  suburb.parked.reset();
   if (mode === 'delivery') deliveries.reset(body.pos);
   else deliveries.hide();
-  if (mode === 'relay') relay.reset(body.pos);
+  if (mode === 'relay') relay.reset(body.pos, startArea(body.pos));
   else relay.hide();
   run = {
     mode, time: mode === 'delivery' ? SHIFT_TIME : 0, bestAir: 0, bumps: 0, warned: false, wreck: null, ending: 0,
@@ -536,6 +597,7 @@ function updateRun(dt) {
     snapshotRun();
   }
   handleHits();
+  handleSmashes();
   handleWater();
   handleAir(dt);
   handleBall(dt);
@@ -564,7 +626,7 @@ function updateRelay(dt) {
       sfx.coin();
       if (e.entered) sfx.chime();
       const c = relay.cp;
-      ui.toast(c.via ? `#${e.n}! Next: ${c.via}` : e.entered ? `#${e.n}! Into ${AREA_NAMES[e.area]}` : `#${e.n}! ${c.limit}s for the next`);
+      ui.toast(c.via ? `#${e.n}! Next: ${c.via}` : e.entered ? `#${e.n}! Into ${AREA_NAMES[e.area]}` : `#${e.n}! ${c.limit}s for the next`, c.via || e.entered ? 'guide' : '');
     } else if (e.type === 'tick') sfx.count(false);
     else if (e.type === 'timeout') {
       relay.events.length = 0;
@@ -630,8 +692,10 @@ function updateGetaway(dt) {
   run.seen = police.anySeeing();
 
   run.time += dt;
+  // (the score only runs while you're on the move; the heat keeps building either way)
+  run.scoring = run.chasers > 0 && Math.abs(body.speed) >= SCORE_SPEED;
+  if (run.scoring) run.score += dt * POINTS * run.level;
   if (run.chasers > 0) {
-    run.score += dt * POINTS * run.level;
     run.heat += dt * HEAT_RATE;
   }
   setLevel();
@@ -764,6 +828,30 @@ function updateEnding(dt) {
   endRun(run.how);
 }
 
+// chimneys knocked off the roofs: a shower of bricks, no harm done, and a bonus
+const BRICK = new THREE.BoxGeometry(0.24, 0.12, 0.42);
+function handleSmashes() {
+  for (const c of body.smashed) {
+    const sm = c.smash;
+    for (let k = 0; k < 7; k++) {
+      const b = new THREE.Mesh(BRICK, suburb.brickMat);
+      b.position.set(sm.x + (Math.random() - 0.5) * 0.9, sm.y + (Math.random() - 0.3) * 2.4, sm.z + (Math.random() - 0.5) * 0.9);
+      b.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      debris.throw(b, { x: body.vel.x * (0.4 + Math.random() * 0.5), z: body.vel.z * (0.4 + Math.random() * 0.5) });
+    }
+    smoke.sparks({ x: sm.x, y: sm.y, z: sm.z, side: 0 }, body.vel);
+    sfx.thud('crate');
+    sfx.crash(Math.min(10, body.speed));
+    shake = Math.max(shake, 0.25);
+    if (run.mode === 'joyride') stunt('Chimney sweep! 🧱', CHIMNEY_POINTS);
+    else if (run.mode === 'getaway') {
+      run.score += CHIMNEY_POINTS;
+      ui.toast(`Chimney sweep! 🧱 +${CHIMNEY_POINTS}`);
+    } else ui.toast('Chimney sweep! 🧱');
+  }
+  body.smashed.length = 0;
+}
+
 // Everything the car bumped into since last frame: sounds, sparks, shake, damage, and the food
 function handleHits() {
   for (const hit of body.hits) {
@@ -804,6 +892,7 @@ function handleHits() {
 // took off from a station platform)
 let airOver = null, airFrom = null, airWater = false;
 const WATER_JUMP_POINTS = 200;
+const RIVER_JUMP_POINTS = 300; // over the gap where the bridge is out (river.js)
 function handleAir(dt) {
   if (body.airborne) {
     if (airClock === 0) airFrom = lastGround && rail.onPlatform(lastGround.x, lastGround.z) ? 'platform' : null;
@@ -811,6 +900,7 @@ function handleAir(dt) {
     const o = rail.overLine(body.pos.x, body.pos.z, body.pos.y);
     if (o === 'train' || (o && !airOver)) airOver = o;
     if (stunts.overWater(body.pos.x, body.pos.z)) airWater = true;
+    if (suburb.river.overGap(body.pos.x, body.pos.z)) airOver = 'river';
   } else {
     if (airClock > 0) {
       // (Joyride scores even a short hop; elsewhere only a real jump gets a callout)
@@ -819,11 +909,12 @@ function handleAir(dt) {
         if (run.mode === 'joyride') {
           const list = [[`Air ${airClock.toFixed(1)}s`, Math.round(airClock * AIR_POINTS)]];
           if (airOver === 'train') list.push(['Over the train', OVER_TRAIN_POINTS]);
+          else if (airOver === 'river') list.push(['Bridge out', RIVER_JUMP_POINTS]);
           else if (airOver === 'line') list.push(['Over the line', OVER_LINE_POINTS]);
           if (airFrom === 'platform') list.push(['Platform leap', PLATFORM_POINTS]);
           if (airWater) list.push(['Water jump', WATER_JUMP_POINTS]);
           scoreStunts(list);
-        } else ui.toast(airOver === 'train' ? 'Over the train!' : `Airtime ${airClock.toFixed(1)}s!`);
+        } else ui.toast(airOver === 'train' ? 'Over the train!' : airOver === 'river' ? 'Over the river!' : `Airtime ${airClock.toFixed(1)}s!`);
         sfx.chime();
       }
       airClock = 0;
@@ -847,12 +938,14 @@ const comboMult = () => Math.min(COMBO_MAX, 1 + COMBO_STEP * (combo - 1));
 function stunt(what, points) {
   scoreStunts([[what, points]]);
 }
-// into the harbor off the water jump (or off the barge): a splash, and you're back on the quay
+// into the harbor off the water jump (or off the barge): a splash, and you're back on the quay;
+// into the river short of the far side of the bridge: back on the bank you came from
 function handleWater() {
-  if (!stunts.inWater(body.pos.x, body.pos.z, body.pos.y)) return;
+  const river = suburb.river.inWater(body.pos.x, body.pos.z, body.pos.y);
+  if (!river && !stunts.inWater(body.pos.x, body.pos.z, body.pos.y)) return;
   sfx.splash();
   ui.toast('Splash!');
-  const r = stunts.respawn;
+  const r = river ? suburb.river.respawn(body.vel.x, body.pos.x, body.pos.z) : stunts.respawn;
   body.reset(r.x, r.z, r.facing);
   body.pos.y = city.surfaceAt(r.x, r.z, 50);
   prevPos.copy(body.pos);
@@ -1238,6 +1331,7 @@ function frame(now) {
   loopTraffic.update(dt, body, camera);
   suburbTraffic.update(dt, body, camera);
   harborRoadTraffic.update(dt, body, camera);
+  if (suburb.group.visible) suburb.parked.update(dt);
   handleRail(rail.update(dt, { player: body, cops: police.cops, sfx }));
   gatherTraffic();
   signals.update(traffic.clock);
@@ -1245,7 +1339,9 @@ function frame(now) {
   city.updateKnocks(dt);
   works.update(time, dt, coneMovers());
   smoke.emit(body, dt);
+  steamWrecks(dt);
   smoke.update(dt);
+  debris.update(dt, (x, z, y) => city.surfaceAt(x, z, y));
   // tyre marks while sliding or braking hard
   const skidding = state !== 'menu' && body.contact && body.speed > 4 && (body.slip > 3 || (body.braking && body.forwardSpeed > 8));
   skids.update(body, city, skidding);

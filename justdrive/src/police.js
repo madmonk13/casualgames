@@ -440,8 +440,9 @@ export class Police {
       if (!cop.active) continue;
       n++;
       const d = Math.hypot(cop.body.pos.x - player.pos.x, cop.body.pos.z - player.pos.z);
-      // too far behind, or one too many: take it off the road (out of sight)
-      if (d > DESPAWN || (n > want && d > 60)) {
+      // too far behind, or one too many, or into the river after you: take it off the road (out of sight)
+      const p = cop.body.pos;
+      if (d > DESPAWN || (n > want && d > 60) || this.river?.inWater(p.x, p.z, p.y)) {
         cop.active = false;
         cop.model.group.visible = false;
         n--;
@@ -462,7 +463,7 @@ export class Police {
   drive(cop, dt, level, player, traffic) {
     const b = cop.body, p = b.pos;
     const dx = player.pos.x - p.x, dz = player.pos.z - p.z, dist = Math.hypot(dx, dz);
-    cop.seen = dist < 150 && this.city.lineOfSight(p.x, p.z + 0.01, player.pos.x, player.pos.z) && !this.hidden(player, p);
+    cop.seen = dist < 150 && this.city.lineOfSight(p.x, p.z + 0.01, player.pos.x, player.pos.z, player.pos.y) && !this.hidden(player, p);
     // where to go: straight at you when close and in sight, otherwise the next intersection
     let tx, tz;
     // (only on your own level: a cop in the street can't ram you on the highway over it)

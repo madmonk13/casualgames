@@ -13,6 +13,7 @@
 
 import * as THREE from 'three';
 import { LIMIT } from './city.js';
+import { contactOn, spinFor } from './bump.js';
 
 const ACCEL = 9; // m/s² of pull from a standstill...
 const TOP = 31; // ...fading to nothing at this speed (about 70 mph)
@@ -70,7 +71,9 @@ const LAND_DAMAGE = 2.5; // ...this much per m/s over
 const CONK_DECEL = 7; // engine dead, rolling to a stop
 // how heavy traffic is to shove, by type (and you: handling.mass). In a hit the lighter one gives
 // more: shoved further and its speed changed more, and the damage goes with how much yours changed
-const VEHICLE_MASS = { motorbike: 0.35, sedan: 1, hatch: 0.9, suv: 1.15, pickup: 1.2, van: 1.3, boxtruck: 2.2, bus: 3, semi: 4, train: 40 };
+export const VEHICLE_MASS = { motorbike: 0.25, sedan: 1, hatch: 0.9, suv: 1.15, pickup: 1.2, van: 1.3, boxtruck: 2.2, bus: 3, semi: 4, train: 40 };
+const SLEW_SHARE = 0.35, SLEW_MAX = 3, SLEW_GRIP = 3.5; // a hit off-centre turns you: this much of a free body's spin, at most this fast (rad/s), stopped this quickly by the tyres
+const VEHICLE_HURT = 1.15; // (per m/s your speed changes in a hit with a vehicle)
 const TRAIN_HARD = 8; // (and a train hits that much harder: a moving one totals you)
 export const HIT_BOUNCE = 0.3; // how springy a hit between two vehicles is (0: they stay together)
 const PEER = (1 + HIT_BOUNCE) / 2; // the share of the closing speed you lose hitting your own weight
@@ -122,6 +125,7 @@ export class Car {
     this.braking = false;
     this.reversing = false;
     this.vy = 0; // vertical speed
+    this.yawV = 0; // yaw rate from a hit (rad/s)
     this.topScale = this.topScale ?? 1; // top speed multiplier (the police drive faster as the heat goes up)
     this.airTime = 0;
     this.landing = 0; // how hard the last landing was, until the game reads it
@@ -130,6 +134,7 @@ export class Car {
     this.crashed = null;
     this.onOil = false;
     this.hits = []; // { kind, speed, x, z, vehicle? } since the game last read them
+    this.smashed = []; // chimneys (their solids) knocked off since the game last read them
     this.health = MAX_HEALTH;
     this.damageHits = []; // { amount, kind } since the game last read them
   }
@@ -216,6 +221,12 @@ export class Car {
     const angle = ctl.steer * this.handling.steer / (1 + Math.abs(vf) / STEER_FALLOFF);
     this.wheel += (angle - this.wheel) * Math.min(1, dt * 12);
     this.facing -= (vf / this.handling.wheelbase) * Math.tan(this.wheel) * dt * (this.contact ? 1 : AIR_STEER);
+    // slewed round by a hit off-centre: the tyres soon stop it
+    if (this.yawV) {
+      this.facing += this.yawV * dt;
+      this.yawV *= Math.exp(-dt * (this.contact ? SLEW_GRIP : 0.5));
+      if (Math.abs(this.yawV) < 0.01) this.yawV = 0;
+    }
     fx = Math.sin(this.facing);
     fz = Math.cos(this.facing);
     rx = -fz;
@@ -284,7 +295,8 @@ export class Car {
   // of the hit you take (mass / (mass + yours)). Your speed into it changes by (1 + bounce)·k of
   // it, as in a hit between two masses. Returns the impact as the closing speed that'd change your
   // speed as much in a hit with a car your own weight (so the damage is in the same terms).
-  hitVehicle(m, ovx, ovz, k) {
+  // A hit off your middle (other: the other's footprint, for where you touched) slews you round too.
+  hitVehicle(m, ovx, ovz, k, other = null) {
     const p = this.pos, v = this.vel;
     p.x += m.nx * m.depth;
     p.z += m.nz * m.depth;
@@ -292,8 +304,13 @@ export class Car {
     const vn = rvx * m.nx + rvz * m.nz;
     if (vn >= 0) return 0;
     const keep = 1 - 0.15 * k, after = 1 - (1 + HIT_BOUNCE) * k;
+    const x0 = v.x, z0 = v.z;
     v.x = ovx + (rvx - vn * m.nx) * keep + vn * after * m.nx;
     v.z = ovz + (rvz - vn * m.nz) * keep + vn * after * m.nz;
+    if (other) {
+      const c = contactOn(this.box, other.x, other.z);
+      this.yawV = Math.max(-SLEW_MAX, Math.min(SLEW_MAX, this.yawV + spinFor(this.box, c.x, c.z, v.x - x0, v.z - z0) * SLEW_SHARE));
+    }
     return (-vn * (1 + HIT_BOUNCE) * k) / PEER;
   }
 
@@ -324,6 +341,12 @@ export class Car {
         if (top !== null && p.y >= top - ON_RAMP) continue;
       }
       if (!boxOverlap(car, s.box, mtv)) continue;
+      if (s.smash) {
+        // a chimney, across a roof: bricks everywhere, and you drive on through it unhurt
+        s.smash.hit();
+        if (!this.isCop) this.smashed.push(s);
+        continue;
+      }
       if (s.knock) {
         // a lamp post or traffic light, hit hard: it goes over and you carry on, a bit slower
         const into = -(v.x * mtv.nx + v.z * mtv.nz);
@@ -353,20 +376,23 @@ export class Car {
       if (!boxOverlap(car, vb, mtv)) continue;
       const mass = VEHICLE_MASS[veh.type] ?? 1, me = this.handling.mass;
       const before = v.clone();
+      const ovx = (veh.vx ?? 0) + (veh.kx ?? 0), ovz = (veh.vz ?? 0) + (veh.kz ?? 0); // (how it was moving, knocks and all)
       // split the push between you by mass (the lighter one moves more); if it's up against
       // something it can't go, you take the rest, and the hit's as if it were immovable
       const depth = mtv.depth, theirs = depth * (me / (mass + me));
-      const moved = traffic.shove(veh, -mtv.nx * theirs, -mtv.nz * theirs, before, mass, me) ?? theirs;
+      const moved = traffic.shove(veh, -mtv.nx * theirs, -mtv.nz * theirs, before, mass, me, p) ?? theirs;
       const pinned = veh.train || moved < theirs * 0.5;
       mtv.depth = depth - moved;
-      const impact = this.hitVehicle(mtv, veh.vx, veh.vz, pinned ? 1 : mass / (mass + me));
+      const impact = this.hitVehicle(mtv, ovx, ovz, pinned ? 1 : mass / (mass + me), veh.box);
       car.x = p.x;
       car.z = p.z;
       if (impact > HIT_FREE) {
         this.hits.push({ kind: 'traffic', speed: impact, x: (p.x + veh.x) / 2, z: (p.z + veh.z) / 2, vehicle: veh });
         // (a train's as hard as ever: by the speed you hit it at)
         if (veh.train) this.damage(Car.hitDamage((impact * PEER) / (1 + HIT_BOUNCE), TRAIN_HARD), 'traffic');
-        else this.damage(Car.hitDamage(impact, Math.sqrt(Math.max(mass, me))), 'traffic');
+        // (the damage goes with how much your own speed changed: a motorbike barely, a car of your
+        // weight about as much as a tree, a bus like a wall)
+        else this.damage(Car.hitDamage(impact * PEER * VEHICLE_HURT), 'traffic');
       }
     }
   }

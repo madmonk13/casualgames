@@ -3,9 +3,10 @@
 // stripe; the wheels are separate so they can spin and the front pair can steer. Nesting:
 // group (placed and oriented on the road by main.js) > spin (crash tumbles, pivoting
 // at the car's middle) > tilt (body roll and squat) > body parts and wheels. As it takes
-// damage the paint dulls, the front bumper sags and the spoiler (if it has one) works loose.
-// Every style shares the same footprint, so the choice is only skin deep: the physics
-// hitbox is the same for all of them.
+// damage the paint dulls, the front bumper sags and the spoiler (if it has one) works loose, and
+// then bits fall off: the wing mirrors, the bumpers, the spoiler.
+// Every style shares the same footprint (the physics hitbox), though each drives its own way
+// (driving.js).
 
 import * as THREE from 'three';
 import { DEFAULT_COLORS, DEFAULT_STYLE } from './save.js';
@@ -311,6 +312,9 @@ export function buildCar(styleName = DEFAULT_STYLE) {
 
   // the parts of the current body style, rebuilt whenever the style changes
   let style, bumper, wing, flames, wheels, wheelR, cockpit, steering, steeringSpin;
+  // the parts that come off as it's damaged: { obj, at (the damage, 0..1, it goes at), gone }
+  let loose = [];
+  let shedHook = null; // (main.js: a copy of each one tumbles off down the road)
   let bothViews = []; // (shown from inside the car as well as out: an open car's dashboard and wheel)
   let outsideOnly = []; // (the body's own shell, hidden from inside, where the cockpit stands in for it)
   let needles = []; // the gauges' needles: { g, kind: 'speed' | 'rev' }
@@ -392,6 +396,7 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     bothViews = [];
     outsideOnly = [];
     needles = [];
+    loose = [];
     style = STYLES[name] || STYLES[DEFAULT_STYLE];
     const S = style;
     const add = (geo, mat, shadow = true, parent = tilt) => {
@@ -430,9 +435,12 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     for (const sx of [-1, 1]) {
       for (const z of [S.wheel.front, S.wheel.rear]) add(new THREE.CylinderGeometry(S.wheel.r + 0.09, S.wheel.r + 0.09, 0.03, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(sx * (CAR_W / 2 + 0.005), S.wheel.r, z), dark, false);
       if (!S.cabin) continue;
-      add(box(0.16, 0.04, 0.05, sx * (CAR_W / 2 - CABIN_IN + 0.06), cowl[1] + 0.06, cowl[0] - 0.12), dark, false);
-      outsideOnly.push(add(box(0.1, 0.13, 0.17, sx * (CAR_W / 2 - CABIN_IN + 0.17), cowl[1] + 0.1, cowl[0] - 0.12), paint));
-      add(box(0.08, 0.1, 0.01, sx * (CAR_W / 2 - CABIN_IN + 0.17), cowl[1] + 0.1, cowl[0] - 0.216), glassMat, false); // its glass, facing back
+      const mirror = new THREE.Group(); // (each one can be knocked off)
+      tilt.add(mirror);
+      add(box(0.16, 0.04, 0.05, sx * (CAR_W / 2 - CABIN_IN + 0.06), cowl[1] + 0.06, cowl[0] - 0.12), dark, false, mirror);
+      outsideOnly.push(add(box(0.1, 0.13, 0.17, sx * (CAR_W / 2 - CABIN_IN + 0.17), cowl[1] + 0.1, cowl[0] - 0.12), paint, true, mirror));
+      add(box(0.08, 0.1, 0.01, sx * (CAR_W / 2 - CABIN_IN + 0.17), cowl[1] + 0.1, cowl[0] - 0.216), glassMat, false, mirror); // its glass, facing back
+      loose.push({ obj: mirror, at: sx > 0 ? 0.35 : 0.5 });
     }
     for (const sx of [-0.18, 0.18]) add(profileGeo(inflate(S.body, STRIPE_LIFT), 0.2).translate(sx, 0, 0), stripe, false);
     // The inside, as seen from the driver's seat: shown only in the in-car view (see setInside),
@@ -561,7 +569,10 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     bumper.position.set(-BW / 2, byF, bzF);
     add(box(BW, 0.16, 0.12, BW / 2, 0, 0), dark, true, bumper);
     tilt.add(bumper);
-    add(box(BW, 0.16, 0.12, 0, byR, bzR), dark, false);
+    const rear = new THREE.Group();
+    tilt.add(rear);
+    add(box(BW, 0.16, 0.12, 0, byR, bzR), dark, false, rear);
+    loose.push({ obj: bumper, at: 0.62 }, { obj: rear, at: 0.85 });
 
     // spoiler, on a pivot at its left end so it can work loose
     wing = null;
@@ -571,6 +582,7 @@ export function buildCar(styleName = DEFAULT_STYLE) {
       wing.position.set(-0.6, y, z);
       add(box(w, 0.06, 0.38, 0.6, 0, 0), stripe, true, wing);
       tilt.add(wing);
+      loose.push({ obj: wing, at: 0.72 });
       if (strut) for (const sx of [-0.6, 0.6]) add(box(0.06, strut, 0.12, sx, y - strut / 2 - 0.02, z), dark, false);
     }
 
@@ -705,7 +717,15 @@ export function buildCar(styleName = DEFAULT_STYLE) {
       jolt = 1;
       joltSide = Math.random() < 0.5 ? -1 : 1;
     },
+    // fn(part): called as each part comes off, while it's still in place on the car (to throw a copy)
+    onShed(fn) {
+      shedHook = fn;
+    },
     reset() {
+      for (const l of loose) {
+        l.gone = false;
+        l.obj.visible = true;
+      }
       roll = squat = steerAngle = wheelAngle = jolt = 0;
       showDamage(0);
       crashYaw = crashYawV = crashRoll = crashRollV = 0;
@@ -716,6 +736,13 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     // s: { steer, airborne, boosting, crashed, conked, speed, damage: 0..1 }
     animate(dt, s) {
       showDamage(s.damage);
+      // battered enough, bits fall off: the mirrors, then the front bumper, the spoiler, the back bumper
+      for (const l of loose) {
+        if (l.gone || s.damage < l.at) continue;
+        l.gone = true;
+        shedHook?.(l.obj);
+        l.obj.visible = false;
+      }
       jolt = Math.max(0, jolt - dt * 4);
       const k = 1 - Math.exp(-dt * 10);
       wheelAngle += (s.speed / wheelR) * dt;

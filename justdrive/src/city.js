@@ -866,11 +866,13 @@ export class City {
   }
 
   // can you see from (ax, az) to (bx, bz) without a building in the way?
-  lineOfSight(ax, az, bx, bz) {
-    const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 4);
+  // (by: the height at (bx, bz), when that's up on a roof: no building lower than that is in the
+  // way, the one under you included. Up on the school roof, the cops below can still see you)
+  lineOfSight(ax, az, bx, bz, by = null) {
+    const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 4), y = by === null ? null : by + 1;
     for (let k = 1; k < n; k++) {
       const t = k / n;
-      if (this.insideBuilding(ax + (bx - ax) * t, az + (bz - az) * t, 0)) return false;
+      if (this.insideBuilding(ax + (bx - ax) * t, az + (bz - az) * t, 0, y)) return false;
     }
     return true;
   }

@@ -49,7 +49,7 @@ const TOURS = {
   ],
   getaway: [
     DRIVE,
-    { t: 'Wanted', el: ['.hud-row'], b: () => '<p>The police are coming. The longer they chase you, and every cop you ram, the more <b>stars</b>: more cops, and faster ones. You score more every second at each star.</p>' },
+    { t: 'Wanted', el: ['.hud-row'], b: () => '<p>The police are coming. The longer they chase you, and every cop you ram, the more <b>stars</b>: more cops, and faster ones. You score more every second at each star, but only while you keep moving.</p>' },
     { t: 'Busted', el: ['#meter-bust'], b: () => '<p>Stop or crawl with a cop right on you and this fills. Fill it and you\'re caught. Keep moving and it drains.</p>' },
     { t: 'Lose \'em', el: ['#meter-evade'], b: () => '<p>Once they\'ve spotted you, get out of every cop\'s sight (round a corner, behind a block) and this fills. Fill it to drop a star, for a big bonus.</p>' },
     { t: 'The map', el: ['#map'], b: () => '<p>Cops flash red and blue on the map. Listen too: the siren gets louder and sharper as they close in.</p>' },
@@ -81,7 +81,7 @@ const PALETTE = [
 
 export class UI {
   constructor(handlers) {
-    this.h = handlers; // { play(mode), endRun, pause, reset, style(id), colors(colors), sensitivity(k), intros(), view(v) }
+    this.h = handlers; // { play(mode), endRun, pause, reset, style(id), colors(colors), sensitivity(k), intros(), view(v), start(where) }
     this.prefsOpen = false; // the preferences panel is up; main.js frames the car close-up
     this.tour = { open: false, steps: [], i: 0, mode: null, done: null };
     this.buildTour();
@@ -163,6 +163,13 @@ export class UI {
         this.refreshPrefs();
       };
     }
+    for (const b of document.querySelectorAll('#start-chips .side-chip')) {
+      b.onclick = () => {
+        this.save.start = b.dataset.start;
+        this.h.start(b.dataset.start);
+        this.refreshPrefs();
+      };
+    }
     for (const b of document.querySelectorAll('#gfx-chips .side-chip')) {
       b.onclick = () => {
         if (b.dataset.gfx === this.save.graphics) return;
@@ -181,6 +188,8 @@ export class UI {
       this.h.intros();
       this.save.view = 'chase';
       this.h.view('chase');
+      this.save.start = 'fixed';
+      this.h.start('fixed');
       this.refreshPrefs();
     };
     const sens = $('sens');
@@ -220,6 +229,7 @@ export class UI {
   refreshPrefs() {
     this.showSensitivity();
     for (const b of document.querySelectorAll('#view-chips .side-chip')) b.classList.toggle('selected', b.dataset.view === this.save.view);
+    for (const b of document.querySelectorAll('#start-chips .side-chip')) b.classList.toggle('selected', b.dataset.start === this.save.start);
     for (const b of document.querySelectorAll('#gfx-chips .side-chip')) b.classList.toggle('selected', b.dataset.gfx === this.save.graphics);
     const intros = Object.values(this.save.intros).filter(Boolean).length;
     $('btn-intros').textContent = intros === Object.keys(this.save.intros).length ? 'On' : intros === 0 ? 'Off' : 'On for some modes';
@@ -470,6 +480,7 @@ export class UI {
       this.lastStars = run.level;
     }
     this.stat(3, 'Score', fmt(run.score));
+    $('stat-3').parentElement.classList.toggle('idle', run.chasers > 0 && !run.scoring);
     $('chase-speed').textContent = mph;
     $('meter-bust').querySelector('.fill').style.transform = `scaleX(${run.bust})`;
     $('meter-bust').classList.toggle('hot', run.bust > 0.5);
@@ -477,7 +488,8 @@ export class UI {
     const line = $('status');
     line.classList.toggle('chased', run.seen);
     line.classList.toggle('hidden-from', !run.seen && run.spotted);
-    $('status-text').textContent = run.chasers === 0 || !run.spotted ? 'Here they come…'
+    $('status-text').textContent = run.chasers > 0 && !run.scoring ? '🛑 Keep moving for points'
+      : run.chasers === 0 || !run.spotted ? 'Here they come…'
       : run.seen ? `🚨 ${run.chasers} cop${run.chasers > 1 ? 's' : ''} on you`
       : '🫥 Out of sight. Keep it up!';
   }
@@ -487,6 +499,7 @@ export class UI {
     this.lastStars = 0;
     $('stat-2').classList.remove('stars', 'flash', 'pop');
     $('stat-1').parentElement.classList.remove('low');
+    $('stat-3').parentElement.classList.remove('idle');
   }
 
   // the car took a hit: shake the damage meter
@@ -621,9 +634,11 @@ export class UI {
     this.comboTimer = setTimeout(() => el.classList.remove('show'), 3000);
   }
 
-  toast(text) {
+  // a pop-up sign: yellow, or a green guide sign for directions (kind 'guide')
+  toast(text, kind = '') {
     const el = $('toast');
     el.textContent = text;
+    el.classList.toggle('guide', kind === 'guide');
     el.classList.remove('show');
     void el.offsetWidth;
     el.classList.add('show');

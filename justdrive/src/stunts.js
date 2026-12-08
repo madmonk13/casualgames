@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { ChunkedBuilder, RAIL_Z } from './city.js';
 import { signMesh, QUAY_Y, WATER_Y, JUMP_GAP } from './harbor.js';
+import { addWings } from './wings.js';
 
 const WOOD = 0xc8a36a, WOOD_SIDE = 0x9c7a48, STEEL = 0x8a9098, STEEL_SIDE = 0x6b7078, YEL = 0xf0c21e, BLK = 0x26282c;
 const UNDER = 0.6; // pieces are solid this high from the ground (you drive over the top of that)
@@ -26,7 +27,7 @@ export class Stunts {
     // ---------- town: the alley jumps ----------
     for (const j of city.jumps) {
       // a kicker in the alley's mouth, its lip a metre short of the kerb
-      this.piece(j.x - j.dx * 12, j.z, j.dx, 0, 5, [[0, 0], [7, 0.9], [11, 2.0]], { lip: true, style: 'wood' });
+      this.piece(j.x - j.dx * 12, j.z, j.dx, 0, 5, [[0, 0], [7, 0.9], [11, 2.0]], { lip: true, style: 'wood', wings: 0 }); // (no room for wings: the alley's walls)
     }
 
     // ---------- Maple Grove: over the metro's cutting ----------
@@ -42,14 +43,14 @@ export class Stunts {
       const g = () => QUAY_Y;
       // lane one, heading south off the quay road: kicker, gap, landing, then a table top
       const x1 = -186;
-      this.piece(x1, -741, 0, -1, 6, [[0, 0], [6, 1.0], [10, 2.3]], { lip: true, style: 'steel', ground: g });
-      this.piece(x1, -768, 0, -1, 9, [[0, 2.2], [13, 0]], { back: true, style: 'steel', ground: g });
-      this.piece(x1, -790, 0, -1, 7, [[0, 0], [8, 2.4], [18, 2.4], [26, 0]], { style: 'wood', ground: g });
+      this.piece(x1, -741, 0, -1, 6, [[0, 0], [6, 1.0], [10, 2.3]], { lip: true, style: 'steel', ground: g, wings: 4 });
+      this.piece(x1, -768, 0, -1, 9, [[0, 2.2], [13, 0]], { back: true, style: 'steel', ground: g, wings: 4 });
+      this.piece(x1, -790, 0, -1, 7, [[0, 0], [8, 2.4], [18, 2.4], [26, 0]], { style: 'wood', ground: g, wings: 4 });
       // lane two, heading back north: a kicker off the apron, a landing, then a spine
       const x2 = -166;
-      this.piece(x2, -833, 0, 1, 6, [[0, 0], [6, 1.0], [10, 2.3]], { lip: true, style: 'steel', ground: g });
-      this.piece(x2, -808, 0, 1, 9, [[0, 2.2], [13, 0]], { back: true, style: 'steel', ground: g });
-      this.piece(x2, -785, 0, 1, 7, [[0, 0], [7, 1.7], [14, 0]], { style: 'wood', ground: g });
+      this.piece(x2, -833, 0, 1, 6, [[0, 0], [6, 1.0], [10, 2.3]], { lip: true, style: 'steel', ground: g, wings: 4 });
+      this.piece(x2, -808, 0, 1, 9, [[0, 2.2], [13, 0]], { back: true, style: 'steel', ground: g, wings: 4 });
+      this.piece(x2, -785, 0, 1, 7, [[0, 0], [7, 1.7], [14, 0]], { style: 'wood', ground: g, wings: 4 });
       // a sign at the way in, and a few container stacks round the edge
       const sign = signMesh('🏁  STUNT YARD');
       sign.position.set(-176, QUAY_Y + 4.6, -737);
@@ -82,7 +83,7 @@ export class Stunts {
     this.barge = { x0: BX0, x1: BX1, z0: BZ0, z1: BZ1, y: DECK };
     this.respawn = { x: X, z: q0 + 60, facing: Math.PI }; // back on the quay, facing the kicker
     // the kicker, its lip at the water's edge
-    this.piece(X, q0 + 10.5, 0, -1, 6, [[0, 0], [6, 1.0], [10, 2.3]], { lip: true, style: 'steel', ground: g });
+    this.piece(X, q0 + 10.5, 0, -1, 6, [[0, 0], [6, 1.0], [10, 2.3]], { lip: true, style: 'steel', ground: g, wings: 4 });
     // out over the water the "ground" is the harbor's bottom (you splash long before that); the
     // barge's deck is a deck, so you land on it from above, and its hull is solid below that
     const w = this.water;
@@ -103,8 +104,8 @@ export class Stunts {
     }
     // something to land on, under the jump, and a kicker the way back to the quay
     const onDeck = () => DECK;
-    this.piece(X, BZ1 - 0.5, 0, -1, 8.5, [[0, 1.0], [12, 0]], { back: true, style: 'steel', ground: onDeck });
-    this.piece(BX1 - 6, BZ1 - 12.5, 0, 1, 7, [[0, 0], [7, 1.2], [12, 2.6]], { lip: true, style: 'steel', ground: onDeck });
+    this.piece(X, BZ1 - 0.5, 0, -1, 8.5, [[0, 1.0], [12, 0]], { back: true, style: 'steel', ground: onDeck, wings: 3 });
+    this.piece(BX1 - 6, BZ1 - 12.5, 0, 1, 7, [[0, 0], [7, 1.2], [12, 2.6]], { lip: true, style: 'steel', ground: onDeck, wings: 2 });
     // a sign by the run-up
     const sign = signMesh('🌊  WATER JUMP');
     sign.position.set(X - 6, QUAY_Y + 4.6, q0 + 22);
@@ -129,7 +130,8 @@ export class Stunts {
   // A piece along (fx, fz) from (x, z), w wide: prof [[u, h], ...] its height h above the ground u
   // metres along. lip: a kicker's lip (a striped edge, a sheer drop at the end); back: a sheer face
   // at the start (a landing ramp's). ground: the ground's height (city.groundAt by default).
-  piece(x, z, fx, fz, w, prof, { lip = false, back = false, style = 'wood', ground = null } = {}) {
+  // wings: the widest its sloping sides may be (0: none; it's walled along its sides instead)
+  piece(x, z, fx, fz, w, prof, { lip = false, back = false, style = 'wood', ground = null, wings = Infinity } = {}) {
     const city = this.city, B = this.B;
     const vx = -fz, vz = fx;
     const at = (u, v) => [x + fx * u + vx * v, z + fz * u + vz * v];
@@ -151,6 +153,8 @@ export class Stunts {
         B.face(P(u - 0.05, -w / 2, y), P(u + 0.05, -w / 2, y), P(u + 0.05, w / 2, y), P(u - 0.05, w / 2, y), [0, 1, 0], side);
       }
     }
+    // sloping sides, so you can drive up onto it from beside it too (wings.js)
+    const wingAt = wings > 0 ? addWings(city, B, { x, z, fx, fz, w, pts, ground: ground || ((px, pz) => city.groundAt(px, pz)), maxW: wings, color: side }) : () => null;
     // sheer ends: a kicker's lip, a landing ramp's back
     const end = pts[pts.length - 1], start = pts[0];
     if (lip && end.h > 0.1) {
@@ -167,7 +171,7 @@ export class Stunts {
     // higher, further up)
     const over = (px, pz) => {
       const dx = px - x, dz = pz - z, u = dx * fx + dz * fz, v = dx * vx + dz * vz;
-      if (Math.abs(v) > w / 2 || u < pts[0].u || u > end.u) return null;
+      if (Math.abs(v) > w / 2 || u < pts[0].u || u > end.u) return wingAt(px, pz);
       let k = 0;
       while (k < pts.length - 2 && u > pts[k + 1].u) k++;
       const a = pts[k], b = pts[k + 1];
@@ -197,8 +201,8 @@ export class Stunts {
     // and its sides, wherever it's too high to step up onto from beside it: thin walls along both
     // edges, a metre at a time, each standing to just under the ramp at its low end. From the side
     // you hit the ramp rather than driving into it (and getting stuck inside); driving up it, between
-    // them, you never touch them
-    for (let k = 0; k < pts.length - 1; k++) {
+    // them, you never touch them. (Not with wings: you drive up those onto it)
+    for (let k = 0; k < pts.length - 1 && !(wings > 0); k++) {
       const a = pts[k], b = pts[k + 1];
       const n = Math.max(1, Math.ceil(b.u - a.u));
       for (let i = 0; i < n; i++) {

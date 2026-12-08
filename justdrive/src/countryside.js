@@ -12,6 +12,7 @@ import { Builder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BLOCKS, streetAt, heigh
 import { railDist } from './rail.js';
 import { HX, HEADLAND, HARBOR_ROAD_Z } from './harbor.js';
 import { harborRoadDist } from './harborroad.js';
+import { RIVER_BAND, riverFieldPieces } from './river.js';
 import { mulberry32 } from './rng.js';
 
 const PLAIN = -0.4; // the plain's height (the highway's PLAIN)
@@ -117,23 +118,25 @@ export class Countryside {
     for (let i = 0; i < fx.length - 1; i++) {
       for (let j = 0; j < fz.length - 1; j++) {
         const col = FIELDS[Math.floor(r() * FIELDS.length)];
-        const [x0, x1, z0, z1] = [fx[i], fx[i + 1], fz[j], fz[j + 1]];
-        if (x1 <= W0 || x0 >= W1 || z1 <= Z0 || z0 >= Z1) {
-          land.flat(x0, z0, x1, z1, PLAIN, col);
-          continue;
+        // (and round Maple Brook, which has its own banks: river.js)
+        for (const [x0, x1, z0, z1] of riverFieldPieces(fx[i], fx[i + 1], fz[j], fz[j + 1])) {
+          if (x1 <= W0 || x0 >= W1 || z1 <= Z0 || z0 >= Z1) {
+            land.flat(x0, z0, x1, z1, PLAIN, col);
+            continue;
+          }
+          if (x0 < W0) land.flat(x0, z0, W0, z1, PLAIN, col);
+          if (x1 > W1) land.flat(W1, z0, x1, z1, PLAIN, col);
+          const a = Math.max(x0, W0), b = Math.min(x1, W1);
+          if (z0 < Z0) land.flat(a, z0, b, Z0, PLAIN, col);
+          if (z1 > Z1) land.flat(a, Z1, b, z1, PLAIN, col);
         }
-        if (x0 < W0) land.flat(x0, z0, W0, z1, PLAIN, col);
-        if (x1 > W1) land.flat(W1, z0, x1, z1, PLAIN, col);
-        const a = Math.max(x0, W0), b = Math.min(x1, W1);
-        if (z0 < Z0) land.flat(a, z0, b, Z0, PLAIN, col);
-        if (z1 > Z1) land.flat(a, Z1, b, z1, PLAIN, col);
       }
     }
 
     // ---------- the beach and the sea ----------
     const SAND = C(0xe2d3a4), WET = C(0xbfae82);
     land.flat(COAST - BEACH, SHORE_S, COAST, LAND, PLAIN, SAND); // east
-    land.flat(-LAND, SHORE_S, COAST - BEACH, SHORE_S + BEACH, PLAIN, SAND); // south
+    for (const [x0, x1, z0, z1] of riverFieldPieces(-LAND, COAST - BEACH, SHORE_S, SHORE_S + BEACH)) land.flat(x0, z0, x1, z1, PLAIN, SAND); // south
     // down into the water
     land.face([COAST, PLAIN, LAND], [COAST, PLAIN, SHORE_S], [COAST + 8, SEA_Y - 0.5, SHORE_S - 8], [COAST + 8, SEA_Y - 0.5, LAND], UP, WET);
     land.face([-LAND, PLAIN, SHORE_S], [COAST, PLAIN, SHORE_S], [COAST + 8, SEA_Y - 0.5, SHORE_S - 8], [-LAND, SEA_Y - 0.5, SHORE_S - 8], UP, WET);
@@ -157,6 +160,7 @@ export class Countryside {
       if (x > COAST - BEACH - m || z < SHORE_S + BEACH + m || Math.abs(x) > LAND - 20 || z > LAND - 20) return false; // the beach
       for (const p of route) if (Math.abs(p.x - x) < 30 + m && Math.abs(p.z - z) < 30 + m) return false; // the highway
       if (harborRoadDist(x, z) < 24 + m) return false; // Harbor Road
+      if (x > RIVER_BAND[0] - 6 - m && x < RIVER_BAND[1] + 6 + m) return false; // the river
       if (railDist(x, z) < RAIL_HW + 10 + m) return false; // the railway
       return true;
     };

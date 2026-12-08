@@ -38,6 +38,7 @@ const paintMats = new Map();
 function paintMat(hex) {
   let m = paintMats.get(hex);
   if (!m) paintMats.set(hex, (m = new THREE.MeshLambertMaterial({ color: hex, flatShading: true, vertexColors: true }))); // (the body's baked shading is in its vertex colours)
+  m.userData.paint = hex;
   return m;
 }
 // (dark parts, chrome and the lamps take their detail from the cars' atlas, look.js: each part
@@ -341,6 +342,41 @@ export function buildVehicle(type, paint, { broken = false, variant = 0 } = {}) 
   return { group, spec: s, blinkers };
 }
 buildVehicle.spec = (type) => SPECS[type];
+
+// How a traffic vehicle shows its dents (v.dmg, from bump.js; WRECK of them wrecks it): the body
+// crumples a little shorter and squatter, the paint goes scuffed and dull, and once it's wrecked
+// the bonnet's up and the hazards blink (main.js adds the steam). Only a dented car gets its own
+// paint material (and loses it again when it's recycled clean); nothing changes per frame, so it
+// costs nothing to draw.
+const GRIME = new THREE.Color(0x3b3833);
+export function damageLook(v, wreckAt) {
+  const g = v.group;
+  if (!g?.isObject3D || v.spec?.bike) return;
+  const d = v.dmg ?? 0, k = Math.min(1, d / wreckAt);
+  g.scale.set(1 - 0.03 * k, 1 - 0.06 * k, 1 - 0.07 * k);
+  for (const m of g.children) {
+    if (!m.isMesh || m.material?.userData?.paint === undefined) continue;
+    const hex = m.material.userData.paint;
+    if (d > 0) {
+      if (!m.material.userData.dented) {
+        m.material = m.material.clone();
+        m.material.userData = { paint: hex, dented: true };
+      }
+      m.material.color.setHex(hex).lerp(GRIME, 0.45 * k);
+    } else if (m.material.userData.dented) {
+      m.material.dispose();
+      m.material = paintMat(hex);
+    }
+  }
+  const wreck = g.userData.wreck;
+  if (v.wrecked && !wreck) {
+    const paint = g.children.find((m) => m.material?.userData?.paint !== undefined)?.material.userData.paint ?? 0x888888;
+    g.add((g.userData.wreck = brokenExtras(v.spec, paint)));
+  } else if (!v.wrecked && wreck) {
+    g.remove(wreck);
+    g.userData.wreck = null;
+  }
+}
 
 // A type's parts, grouped by material key (paint, glass, dark, …; plus glow and the blinkers),
 // and the material for each key but paint: for drawing many parked copies as instanced meshes

@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { buildVehicle, randomPaint } from './vehicles.js';
 import { BLOCKS, streetAt, ROAD_W, LANE_W, heightAt } from './city.js';
-import { bump, settle, rattle, clearBump } from './bump.js';
+import { bump, settle, rattle, clearBump, STRAND_GONE } from './bump.js';
 
 const COUNT = 30; // vehicles in the pool
 const NEAR = 30; // never spawn closer to the player than this...
@@ -133,6 +133,13 @@ function choices(lane) {
 
 const tmp = { x: 0, z: 0, fx: 0, fz: 1 };
 
+// (the first time a stranded car's seen to: true once, so it's taken out of its intersection's queue once)
+function path0(v) {
+  if (v.leftQueue) return false;
+  v.leftQueue = true;
+  return true;
+}
+
 export class Traffic {
   constructor(scene, city, signals = null, count = COUNT) {
     this.count = count;
@@ -190,6 +197,7 @@ export class Traffic {
       v.cruise = (v.type === 'bus' || v.type === 'boxtruck' ? 9 : 11) + Math.random() * 3;
       v.speed = v.cruise * 0.8;
       clearBump(v);
+      v.leftQueue = false;
       v.stun = v.wait = v.stall = v.ghost = 0;
       this.pose(v);
       v.group.visible = true;
@@ -249,7 +257,9 @@ export class Traffic {
         if (v.retry <= 0 && !this.place(v, player.x, player.z)) v.retry = 0.5;
         continue;
       }
-      if (Math.hypot(v.x - player.x, v.z - player.z) > DESPAWN) {
+      const d = Math.hypot(v.x - player.x, v.z - player.z);
+      // (one left stranded by a hit is cleared away once you've left it behind)
+      if (d > DESPAWN || (v.stranded && d > STRAND_GONE && !this.inSight(v, player))) {
         this.place(v, player.x, player.z);
         continue;
       }
@@ -258,18 +268,28 @@ export class Traffic {
   }
 
   drive(v, dt, player) {
+    // knocked out of the traffic: it sits where it ended up (out of the intersection's queue, so
+    // it doesn't hold up the cross traffic)
+    if (v.stranded) {
+      if (path0(v)) this.leave(v);
+      v.speed = 0;
+      settle(v, dt);
+      this.pose(v);
+      if (v.blinkers) for (const b of v.blinkers) if (b) b.visible = false;
+      return;
+    }
     const path = v.path;
     sample(path, v.s, tmp);
     const fx = tmp.fx, fz = tmp.fz, rx = -fz, rz = fx;
     const myHalf = v.spec.L / 2;
 
     // the nearest thing ahead in (or overlapping) our lane
-    let gap = Infinity;
-    const check = (x, z, hw, hl) => {
+    let gap = Infinity, blocker = null;
+    const check = (x, z, hw, hl, who = null) => {
       const dx = x - v.x, dz = z - v.z;
       const along = dx * fx + dz * fz, side = Math.abs(dx * rx + dz * rz);
       if (along <= 0 || along > 40 || side > v.spec.W / 2 + hw + 0.5) return;
-      gap = Math.min(gap, along - myHalf - hl);
+      if (along - myHalf - hl < gap) [gap, blocker] = [along - myHalf - hl, who];
     };
     const myYaw = Math.atan2(fx, fz);
     for (const s of this.city?.dynamic ?? []) check(s.box.x, s.box.z, 2.2, 2.2);
@@ -278,10 +298,11 @@ export class Traffic {
       // squeezing through a jammed intersection: ignore the cars crossing our path, but never
       // the ones going our way (or we'd drive straight into the back of them)
       if (v.ghost > 0) {
+        if (o.stranded) continue;
         const d = Math.atan2(Math.sin(o.yaw - myYaw), Math.cos(o.yaw - myYaw));
         if (Math.abs(d) > 0.5) continue;
       }
-      check(o.x, o.z, o.spec.W / 2, o.spec.L / 2);
+      check(o.x, o.z, o.spec.W / 2, o.spec.L / 2, o);
     }
     // the player, measured as the larger of their half sizes since they can be at any angle
     const pr = Math.max(player.hw, player.hl);
@@ -333,7 +354,8 @@ export class Traffic {
       // (only inside an intersection, where cars can gridlock each other; a queue just waits)
       // (and only where you can't see it: in front of you, cars wait and honk, never drive through
       // each other)
-      if (v.stall > STALL_MAX && path.kind === 'turn' && !this.inSight(v, player)) {
+      // (and past a car left stranded in the lane, where you can't see)
+      if (v.stall > STALL_MAX && (path.kind === 'turn' || blocker?.stranded) && !this.inSight(v, player)) {
         v.ghost = 2;
         v.stall = 0;
       }
@@ -391,7 +413,7 @@ export class Traffic {
     // (turned off the lane's heading while it steers back into it after a knock)
     v.fx = tmp.fx;
     v.fz = tmp.fz;
-    v.yaw = Math.atan2(tmp.fx, tmp.fz) + (v.oyaw ?? 0);
+    v.yaw = Math.atan2(tmp.fx, tmp.fz) + (v.oyaw ?? 0) + (v.kyaw ?? 0);
     v.vx = tmp.fx * v.speed;
     v.vz = tmp.fz * v.speed;
     const y = heightAt(v.x, v.z);
@@ -406,8 +428,8 @@ export class Traffic {
 
   // the player shoved v by (dx, dz) while moving at vel: it lurches and stops for a moment
   // (mass: v's; by: the mass of what hit it). Returns how far it actually moved.
-  shove(v, dx, dz, vel, mass, by = 1) {
-    const moved = bump(v, dx, dz, vel, mass, by);
+  shove(v, dx, dz, vel, mass, by = 1, at = null) {
+    const moved = bump(v, dx, dz, vel, mass, by, at);
     const k = rattle(mass, by);
     v.speed *= 1 - 0.4 * k;
     if (v.stun <= 0 && v.honked <= 0) {

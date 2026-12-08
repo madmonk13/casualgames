@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { buildVehicle, randomPaint } from './vehicles.js';
 import { HALF, ROAD_W, TUNNEL_X } from './city.js';
 import { QUAY_Y, HARBOR_ROAD_Z } from './harbor.js';
-import { bump, settle, rattle } from './bump.js';
+import { bump, settle, rattle, clearBump, STRAND_GONE } from './bump.js';
 
 const COUNT = 14;
 const TYPES = ['sedan', 'sedan', 'hatch', 'suv', 'motorbike', 'suv', 'pickup', 'van', 'boxtruck', 'semi', 'semi', 'bus'];
@@ -143,6 +143,7 @@ export class LoopTraffic {
       if (d < SPAWN_MIN || (!anywhere && d < GONE && this.inView(x, TMP.y, z))) continue;
       if (this.rail?.onLine(x, z) && this.rail.crossingNear(x)) continue; // (not right on a level crossing)
       if (this.vehicles.some((o) => o !== v && o.path && o.dir === dir && Math.abs(o.s - s) < 30 && Math.abs(o.lane - lane) < 1)) continue;
+      clearBump(v);
       Object.assign(v, { s, dir, lane, path: true, ox: 0, oz: 0, kx: 0, kz: 0, touch: 0, oyaw: 0, stun: 0, cruise: 0.85 + Math.random() * 0.2 });
       v.speed = TMP.limit * v.cruise * 0.8;
       v.group.visible = true;
@@ -167,7 +168,8 @@ export class LoopTraffic {
       // off either end of the route (or left far behind): gone, once it's out of sight
       const d = Math.hypot(v.x - p.x, v.z - p.z);
       const off = !this.closed && (v.s < -2 || v.s > this.len + 2);
-      if ((off || d > 900) && (d > GONE || !this.inView(v.x, v.y, v.z))) {
+      // (one left stranded by a hit goes once you've left it behind)
+      if (((off || d > 900) && (d > GONE || !this.inView(v.x, v.y, v.z))) || (v.stranded && d > STRAND_GONE && !this.inView(v.x, v.y, v.z))) {
         this.place(v, p);
         continue;
       }
@@ -176,13 +178,30 @@ export class LoopTraffic {
   }
 
   drive(v, dt, player) {
+    // knocked out of the traffic: it sits where it ended up
+    if (v.stranded) {
+      v.speed = 0;
+      settle(v, dt);
+      this.pose(v);
+      return;
+    }
     this.sample(v.s, TMP);
     let want = TMP.limit * v.cruise;
     // keep back from whatever's ahead in (about) the same lane: another car, or you
     const off = this.laneOffset(v.lane, TMP.w);
     let room = Infinity;
+    const fx0 = TMP.fx * v.dir, fz0 = TMP.fz * v.dir;
     for (const o of this.vehicles) {
-      if (o === v || !o.path || o.dir !== v.dir) continue;
+      if (o === v || !o.path) continue;
+      if (o.stranded) {
+        // (stranded: in the way only if it's really still across this lane, ahead)
+        const dx = o.x - v.x, dz = o.z - v.z, ahead = dx * fx0 + dz * fz0, side = Math.abs(dx * -fz0 + dz * fx0);
+        if (ahead <= 0 || ahead > 60 || side > (v.spec.W + Math.max(o.spec.W, o.spec.L)) / 2 + 0.3) continue;
+        want = Math.min(want, Math.max(0, (ahead - (v.spec.L + o.spec.L) / 2 - GAP) * 0.9));
+        room = Math.min(room, ahead - (v.spec.L + o.spec.L) / 2);
+        continue;
+      }
+      if (o.dir !== v.dir) continue;
       let ahead = (o.s - v.s) * v.dir;
       if (this.closed) ahead = ((ahead % this.len) + this.len) % this.len;
       if (ahead <= 0 || ahead > 60) continue;
@@ -220,7 +239,7 @@ export class LoopTraffic {
     // (turned off the lane's heading while it steers back into it after a knock)
     v.fx = tx;
     v.fz = tz;
-    v.yaw = Math.atan2(tx, tz) + (v.oyaw ?? 0);
+    v.yaw = Math.atan2(tx, tz) + (v.oyaw ?? 0) + (v.kyaw ?? 0);
     v.vx = tx * v.speed;
     v.vz = tz * v.speed;
     // pitched to the grade
@@ -235,8 +254,8 @@ export class LoopTraffic {
 
   // you (or a cop) shoved v: it lurches, stops for a moment and honks
   // (mass: v's; by: the mass of what hit it). Returns how far it actually moved.
-  shove(v, dx, dz, vel, mass, by = 1) {
-    const moved = bump(v, dx, dz, vel, mass, by);
+  shove(v, dx, dz, vel, mass, by = 1, at = null) {
+    const moved = bump(v, dx, dz, vel, mass, by, at);
     const k = rattle(mass, by);
     v.speed *= 1 - 0.4 * k;
     if (v.stun <= 0 && v.honked <= 0) {
