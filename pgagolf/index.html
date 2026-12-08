@@ -239,6 +239,7 @@ body.lefty #row{flex-direction:row-reverse;}
 .toggle{width:100%;padding:11px;border:1px solid #3d3058;border-radius:9px;background:#1d1630;color:#ddd3ee;font-size:.9rem;font-weight:700;letter-spacing:.5px;cursor:pointer;transition:all .12s;}
 .toggle:hover{border-color:#6a5a90;}
 .toggle.on{background:#ffd54a;color:#181000;border-color:#ffd54a;}
+.aidGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;} .aidGrid .toggle{padding:9px 6px;font-size:.82rem;}
 .seg{display:flex;border:1px solid #3d3058;border-radius:9px;overflow:hidden;}
 .seg label{flex:1;cursor:pointer;display:flex;}
 .seg input{position:absolute;opacity:0;pointer-events:none;}
@@ -255,6 +256,9 @@ body.lefty #row{flex-direction:row-reverse;}
 /* ── phones: the edges clear of the notch, one slim info pill (distance · lie · stroke · wind) in place of the box and the compass ── */
 #safeProbe{position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}
 #hud{padding-top:calc(4px + env(safe-area-inset-top));}
+#elevKey{position:fixed;left:50%;transform:translateX(-50%);z-index:7;display:none;align-items:center;gap:7px;background:rgba(0,0,0,.55);border-radius:10px;padding:5px 11px;pointer-events:none;color:#fff;font:700 .74rem 'Segoe UI',Arial,sans-serif;white-space:nowrap;}
+#elevKey i{display:block;width:clamp(60px,18vw,110px);height:9px;border-radius:5px;background:linear-gradient(90deg,#12c832,#8fdc22 30%,#f2d81c 50%,#f47414 72%,#e81810);}
+#elevKey b{font-weight:600;color:#ffe9a8;margin-left:3px;}
 @media (orientation:landscape){ #hud{padding-left:calc(6px + env(safe-area-inset-left));padding-right:calc(6px + env(safe-area-inset-right));} }
 #ctrl{padding-left:calc(12px + env(safe-area-inset-left));padding-right:calc(12px + env(safe-area-inset-right));}
 body.slim .iconbtn{font-size:2.5em;}
@@ -274,6 +278,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
 </head>
 <body>
 <div id="hud"><div id="board"></div></div>
+<div id="elevKey" aria-hidden="true"><span>Low</span><i></i><span>High</span><b></b></div>
 <button id="chip" aria-label="Scorecard"></button><div id="safeProbe" aria-hidden="true"></div>
 <div id="msg"></div>
 <div id="info"><span>Stroke<b id="iStroke">1</b></span><span>To pin<b id="iDist">—</b></span><span>Lie<b id="iLie">Tee</b></span><span class="wrow">Wind<b id="iWind">—</b></span></div>
@@ -331,13 +336,8 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
         <label><input type="radio" name="replayft" value="25"><span>25 ft</span></label>
       </div>
     </div>
-    <div class="sec"><div class="sec-label" id="slopeLbl">Green slope display</div>
-      <div class="seg" role="radiogroup" aria-labelledby="slopeLbl">
-        <label><input type="radio" name="slopeaid" value="0"><span>Dots</span></label>
-        <label><input type="radio" name="slopeaid" value="1"><span>Contours<small>with arrows</small></span></label>
-        <label><input type="radio" name="slopeaid" value="2"><span>Contours<small>with dots</small></span></label>
-        <label><input type="radio" name="slopeaid" value="3"><span>Elevation<small>map</small></span></label>
-      </div>
+    <div class="sec"><div class="sec-label">Green reading aids <small>(mix and match)</small></div>
+      <div class="aidGrid"><button class="toggle" data-aid="1"></button><button class="toggle" data-aid="2"></button><button class="toggle" data-aid="4"></button><button class="toggle" data-aid="8"></button></div>
     </div>
     <div class="sec"><div class="sec-label" id="todLbl">Time of day</div>
       <div class="seg" role="radiogroup" aria-labelledby="todLbl">
@@ -401,7 +401,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.33 · Updated Dec 7, 2026</div>
+  <div id="ver">Version 0.9.34 · Updated Dec 7, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -1586,7 +1586,7 @@ const builtinLabel=c=>{ const k=courseOf(c)||courseOf('front'); return k.C.name+
 const courseNameOf=c=>(courseOf(c)||courseOf('front')).C.name;
 const courseLabel=g=>{ const k=courseKind(g); return (k==='Normal'?'':k+' · ')+(THEMES[g.theme]||THEMES.default).name+' · '+g.seed+(holesKey(g.holes)===18?'':' · '+holesKey(g.holes)+' holes'); };
 // live settings & stats
-const settings={ ball:'white', power:1.0, muted:false, optimized:false, gfx:'auto', gfxAuto:null, fps:false, meter:1, meterSpd:0.75, swing:null, lefty:false, tour:true, genTheme:'default', genDiff:'normal', genHoles:18, genOpt:'', tod:1, course:'front', maxOver:0, replayFt:25, slopeAid:0 };
+const settings={ ball:'white', power:1.0, muted:false, optimized:false, gfx:'auto', gfxAuto:null, fps:false, meter:1, meterSpd:0.75, swing:null, lefty:false, tour:true, genTheme:'default', genDiff:'normal', genHoles:18, genOpt:'', tod:1, course:'front', maxOver:0, replayFt:25, slopeMask:3 };
 // max over par (Settings): a hole ends once you've used par+limit−1 strokes without holing out, scoring par+limit (0 = no limit)
 const capScore=()=>settings.maxOver?H.par+settings.maxOver:0, capHit=()=>!!settings.maxOver&&strokes>=H.par+settings.maxOver-1;
 // ═══════════════════════════════════════════════════════
@@ -1999,7 +1999,7 @@ function blob(r,detail,jit,seed){                 // a lumpy low-poly canopy / s
 // ═══════════════════════════════════════════════════════
 //  SCENE
 // ═══════════════════════════════════════════════════════
-let cupMeshes=[], ballRing=null, cupRing=null; let puttArrow=null, greenGrid=null, flowDots=null, greenLines=null, greenTicks=null, lineDots=null, greenHeat=null, renderer,scene,camera,raycaster,ballMesh,ballMat,shadowDisc,holeGroup=null,flagCloth=null,trail=null,landMark=null,aimLine=null,pinMesh=null;
+let cupMeshes=[], ballRing=null, cupRing=null; let puttArrow=null, greenGrid=null, greenLines=null, greenTicks=null, lineDots=null, greenHeat=null, greenDark=null, greenTicksDark=null, renderer,scene,camera,raycaster,ballMesh,ballMat,shadowDisc,holeGroup=null,flagCloth=null,trail=null,landMark=null,aimLine=null,pinMesh=null;
 const M={}, L={};
 const stage=document.getElementById('stage');
 let lastW=0,lastH=0;
@@ -2594,20 +2594,15 @@ function buildGreenAids(){
     if(on(x0,z0)&&on(x1,z1)) pts.push(x0,hAt(x0,z0)+0.012,z0,x1,hAt(x1,z1)+0.012,z1); }
   const gg=new THREE.BufferGeometry(); gg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
   greenGrid=new THREE.LineSegments(gg,new THREE.LineBasicMaterial({color:settings.tod===3?0x9fd8ff:0x0b3a9e,transparent:true,opacity:settings.tod===3?0.8:0.7,depthWrite:false,toneMapped:false,fog:false})); greenGrid.visible=false; holeGroup.add(greenGrid);
-  // slope dots, drifting downhill like a wind map: each runs for several seconds (5–15 m across the green), fading in
-  // and out, then starts again wherever the green is emptiest, so they keep an even spread instead of bunching in the low lines
-  const N=PERF?160:Math.round(clamp(G.rx*G.rz*0.9,150,340)), fp=new Float32Array(N*3), fade=new Float32Array(N), age=new Float32Array(N), life=new Float32Array(N), anc=new Float32Array(N*3), dir=new Float32Array(N*2);
-  const fg=new THREE.BufferGeometry(); fg.setAttribute('position',new THREE.BufferAttribute(fp,3)); fg.setAttribute('aFade',new THREE.BufferAttribute(fade,1));
-  const fm=new THREE.PointsMaterial({map:dotTex(),color:0x6fe0ff,size:7,sizeAttenuation:false,transparent:true,alphaTest:0.02,depthWrite:false,toneMapped:false});
-  fm.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aFade; varying float vFade;').replace('#include <begin_vertex>','#include <begin_vertex>\nvFade=aFade;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFade;').replace('#include <alphatest_fragment>','diffuseColor.a*=vFade;\n#include <alphatest_fragment>'); };
-  flowDots=new THREE.Points(fg,fm); flowDots.visible=false; flowDots.frustumCulled=false; flowDots.userData={age,life,anc,dir,cell:new Map()}; holeGroup.add(flowDots);
-  for(let i=0;i<N;i++){ const [x,z]=flowSpawn(G,flowDots.userData,fp,i,N); fp.set([x,hAt(x,z)+0.02,z],i*3); age[i]=Math.random()*3; life[i]=age[i]+flowRnd(0.5,5); anc.set([x,z,0],i*3); }   // (staggered, so they don't all fade together)
   buildContourAids(G,on);
 }
 // slope colours for the contour aids: pale blue on the flat, then yellow, orange, red and magenta as it steepens
 const SLOPE_COLS=[[0,0x8fdcff],[0.006,0x8fdcff],[0.015,0xfff27a],[0.025,0xffa133],[0.037,0xff4a3a],[0.055,0xe040ff]], _sc=new THREE.Color(), _ldc=new THREE.Color();
 const ELEV_COLS=[[0,0x12c832],[0.3,0x8fdc22],[0.5,0xf2d81c],[0.72,0xf47414],[1,0xe81810]];
+/* the coloring's key (top middle, under the scorecard): how much higher the red is than the green, since every green stretches the colors over its own range */
+let elevKeySpan=0, elevKeyShown=null;
+function showElevKey(on){ if(on===elevKeyShown) return; elevKeyShown=on; const k=document.getElementById('elevKey'); if(!k) return; k.style.display=on?'flex':'none';
+  if(on){ k.style.top=(document.getElementById('hud').offsetHeight+8)+'px'; const inch=Math.max(1,Math.round(elevKeySpan*39.37)); k.querySelector('b').textContent=inch+' in apart'; } }
 function elevCol(t,c){ t=clamp(t,0,1); for(let i=1;i<ELEV_COLS.length;i++){ const [t0,a]=ELEV_COLS[i-1], [t1,b]=ELEV_COLS[i]; if(t<=t1) return c.setHex(a).lerp(_sc.setHex(b),(t-t0)/(t1-t0)); } return c.setHex(0xff2418); }
 function slopeCol(g,c){ for(let i=1;i<SLOPE_COLS.length;i++){ const [s0,a]=SLOPE_COLS[i-1], [s1,b]=SLOPE_COLS[i];
     if(g<=s1||i===SLOPE_COLS.length-1) return c.setHex(a).lerp(_sc.setHex(b),clamp((g-s0)/(s1-s0),0,1)); } return c; }
@@ -2641,23 +2636,29 @@ function buildContourAids(G,on){
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(V,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(K,3)); g.setIndex(I);
     return new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:0.95,depthWrite:false,toneMapped:false,fog:false})); };
   greenLines=mk(pos,col); greenTicks=mk(tpos,tcol); greenLines.add(rib(pos,col,0.025)); greenTicks.add(rib(tpos,tcol,0.02));
+  { const dk=tcol.map((v,i)=>[0.03,0.08,0.03][i%3]); greenTicksDark=mk(tpos,dk); greenTicksDark.material.opacity=0.8; const r=rib(tpos,dk,0.014); r.material.opacity=0.8; greenTicksDark.add(r); }   /* (dark arrows over the colouring) */
   /* elevation map: the green tinted by height (green low, through yellow and orange, to red high), with thin dark contour lines.
      The colour range runs over the middle 94% of the green's heights, so a steep bank at the edge doesn't wash the rest out */
   { const hv=[]; for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const k=j*n+i; if(In[k]&&ellR(G,x0+i*s,z0+j*s)<0.95) hv.push(Hh[k]); } hv.sort((a,b)=>a-b);
-    const hLo=hv.length?hv[(hv.length*0.03)|0]:lo, hHi=hv.length?hv[(hv.length*0.97)|0]:hi, span=Math.max(0.02,hHi-hLo), V=[], C=[], I=[], id=new Int32Array(n*n).fill(-1), ins=(i,j)=>ellR(G,x0+i*s,z0+j*s)<1.0;
-    for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const k=j*n+i; if(!In[k]||!ins(i,j)) continue; id[k]=V.length/3; V.push(x0+i*s,Hh[k]+0.01,z0+j*s); elevCol((Hh[k]-hLo)/span,c); C.push(c.r,c.g,c.b); }
-    for(let j=0;j<n-1;j++) for(let i=0;i<n-1;i++){ const a=id[j*n+i], b=id[j*n+i+1], d=id[(j+1)*n+i], e=id[(j+1)*n+i+1]; if(a<0||b<0||d<0||e<0) continue; I.push(a,d,b,b,d,e); }
+    const hLo=hv.length?hv[(hv.length*0.03)|0]:lo, hHi=hv.length?hv[(hv.length*0.97)|0]:hi, span=Math.max(0.02,hHi-hLo), V=[], C=[], I=[]; elevKeySpan=span; elevKeyShown=null;
+    /* laid out in the green's own outline (rings out from the middle), so the colouring ends exactly at the green's edge, smooth, not in steps */
+    { const K=36, M=Math.round(clamp((G.rx+G.rz)*5,96,180)), co=Math.cos(G.rot||0), si=Math.sin(G.rot||0), at=(r,t)=>{ r*=(G.shape?shapeR(G.shape,t):1)*(1+0.09*Math.sin(t*3+G.c[0])+0.06*Math.sin(t*5+G.c[1])); const u=Math.cos(t)*r*G.rx, w=Math.sin(t)*r*G.rz;   /* (the same wobbly edge as ellR) */ return [G.c[0]+co*u+si*w, G.c[1]-si*u+co*w]; };
+      const put=(x,z)=>{ const h=hAt(x,z); V.push(x,h+0.01,z); elevCol((h-hLo)/span,c); C.push(c.r,c.g,c.b); };
+      put(G.c[0],G.c[1]); for(let k=1;k<=K;k++) for(let m=0;m<M;m++){ const [x,z]=at(k/K*0.998,m/M*Math.PI*2); put(x,z); }
+      const vi=(k,m)=>k===0?0:1+(k-1)*M+(m%M);
+      for(let m=0;m<M;m++) I.push(0,vi(1,m),vi(1,m+1));
+      for(let k=1;k<K;k++) for(let m=0;m<M;m++){ const a=vi(k,m), b=vi(k,m+1), d=vi(k+1,m), e=vi(k+1,m+1); I.push(a,d,b,b,d,e); } }
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(V,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(C,3)); g.setIndex(I);
     greenHeat=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0.85,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
-    greenHeat.visible=false; greenHeat.frustumCulled=false; holeGroup.add(greenHeat);
+    greenHeat.visible=false; greenHeat.frustumCulled=false; greenHeat.renderOrder=1; holeGroup.add(greenHeat);   /* (drawn first: the grid, lines, arrows and dots go on top) */
     const dp=[], dc=[]; march(dh/2,(ax,az,bx,bz)=>{ if(ellR(G,(ax+bx)/2,(az+bz)/2)<1.0){ dp.push(ax,y(ax,az),az,bx,y(bx,bz),bz); dc.push(0.03,0.08,0.03,0.03,0.08,0.03); } });   /* twice as many lines as the other modes */
-    const dl=mk(dp,dc); dl.material.opacity=0.75; dl.visible=true; const dr=rib(dp,dc,0.009); dr.material.opacity=0.75; dl.add(dr); greenHeat.add(dl); }
+    greenDark=mk(dp,dc); greenDark.material.opacity=0.75; const dr=rib(dp,dc,0.009); dr.material.opacity=0.75; greenDark.add(dr); }   /* (the contour lines over the colouring) */
   const N=PERF?110:Math.round(clamp(G.rx*G.rz*0.9,130,260)), lp=new Float32Array(N*3), lc=new Float32Array(N*3).fill(1), lf=new Float32Array(N);
   const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.BufferAttribute(lp,3)); lg.setAttribute('color',new THREE.BufferAttribute(lc,3)); lg.setAttribute('aFade',new THREE.BufferAttribute(lf,1));
   const lm=new THREE.PointsMaterial({map:dotTex(),vertexColors:true,size:9,sizeAttenuation:false,transparent:true,alphaTest:0.02,depthWrite:false,toneMapped:false});
   lm.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aFade; varying float vFade;').replace('#include <begin_vertex>','#include <begin_vertex>\nvFade=aFade;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFade;').replace('#include <alphatest_fragment>','diffuseColor.a*=vFade;\n#include <alphatest_fragment>'); };
-  lineDots=new THREE.Points(lg,lm); lineDots.visible=false; lineDots.frustumCulled=false;
+  lineDots=new THREE.Points(lg,lm); lineDots.visible=false; lineDots.frustumCulled=false; for(const o of [greenGrid,greenLines,greenTicks,greenTicksDark,greenDark,lineDots]) o.traverse(c=>c.renderOrder=2);
   lineDots.userData={segs,dh,age:new Float32Array(N),life:new Float32Array(N),stop:new Float32Array(N),done:new Uint8Array(N)}; holeGroup.add(lineDots);
   for(let i=0;i<N;i++){ lineDotSpawn(i); lineDots.userData.age[i]=-Math.random()*2.5; }   /* (staggered starts) */
 }
@@ -2674,36 +2675,16 @@ function stepLineDots(dt){ const U=lineDots.userData, p=lineDots.geometry.attrib
     slopeCol(g,_ldc); cl.setXYZ(i,_ldc.r,_ldc.g,_ldc.b);
     f.setX(i,Math.min(1,U.age[i]/0.3,(U.life[i]-U.age[i])/0.35)); p.setXYZ(i,x,h+0.02,z); }
   p.needsUpdate=true; f.needsUpdate=true; cl.needsUpdate=true; }
-// pace: faster on steeper slopes, never slower than a readable crawl
-const FLOW_V=60, FLOW_MIN=1.6, FLOW_MAX=4, FLOW_FLAT=0.002, FLOW_CELL=1.4;
-const flowRnd=(a,b)=>a+Math.random()*(b-a);
-// a new start: the emptiest of a few random spots on the green (counted on a coarse grid of the other dots)
-function flowSpawn(G,U,fp,self,n){ const cell=U.cell; cell.clear(); for(let k=0;k<n;k++){ if(k===self) continue; const key=Math.floor(fp[k*3]/FLOW_CELL)+','+Math.floor(fp[k*3+2]/FLOW_CELL); cell.set(key,(cell.get(key)||0)+1); }
-  let best=null, bestN=1e9; for(let t=0;t<6;t++){ const a=Math.random()*Math.PI*2, r=Math.sqrt(Math.random())*0.94, x=G.c[0]+Math.cos(a)*G.rx*r, z=G.c[1]+Math.sin(a)*G.rz*r;
-    if(ellR(G,x,z)>0.95) continue; let c=0; { const [gx,gz]=grad(x,z); if(Math.hypot(gx,gz)<FLOW_FLAT*1.5) c=1e6; } const cx=Math.floor(x/FLOW_CELL), cz=Math.floor(z/FLOW_CELL); for(let dx=-1;dx<=1;dx++) for(let dz=-1;dz<=1;dz++) c+=cell.get((cx+dx)+','+(cz+dz))||0;
-    if(c<bestN){ bestN=c; best=[x,z]; } }
-  return best||[G.c[0],G.c[1]]; }
 function stepGreenAids(dt){
   const G0=H.green, near=phase==='aim'&&(toPin()-Math.max(G0.rx,G0.rz))*YD<=40;   /* chips and pitches: read the green from here too */
   const show=near||clubIdx===PUTTER&&(phase==='aim'||phase==='flight')&&(ball.lie==='green'||ball.lie==='fringe');
-  const sm=settings.slopeAid|0; greenGrid.visible=show; flowDots.visible=show&&!sm; greenLines.visible=show&&(sm===1||sm===2); greenTicks.visible=show&&sm===1; lineDots.visible=show&&sm===2; greenHeat.visible=show&&sm===3; if(sm===3) greenGrid.visible=false; if(!show) return;
-  greenGrid.material.opacity=(settings.tod===3?0.8:0.7)*(sm?0.4:1);   /* the contours lead, the grid steps back */
-  if(sm){ if(sm===2) stepLineDots(dt); return; }
-  const G=H.green, p=flowDots.geometry.attributes.position, f=flowDots.geometry.attributes.aFade, U=flowDots.userData, {age,life,anc,dir}=U, n=p.count, crowd=new Map();
-  for(let i=0;i<n;i++){ const key=Math.floor(p.getX(i)/FLOW_CELL)+','+Math.floor(p.getZ(i)/FLOW_CELL); crowd.set(key,(crowd.get(key)||0)+1); }
-  for(let i=0;i<n;i++){ let x=p.getX(i), z=p.getZ(i); const [gx,gz]=grad(x,z), g=Math.hypot(gx,gz);
-    if(g>=FLOW_FLAT){ const v=clamp(FLOW_V*g,FLOW_MIN,FLOW_MAX)*dt; dir[i*2]=-gx/g; dir[i*2+1]=-gz/g; x+=dir[i*2]*v; z+=dir[i*2+1]*v; }
-    else { x+=dir[i*2]*FLOW_MIN*dt; z+=dir[i*2+1]*FLOW_MIN*dt; }   /* level ground: coast on while it fades, never sit still */
-    age[i]+=dt; anc[i*3+2]+=dt; const left=life[i]-age[i];
-    if(left>0.45){ const key=Math.floor(x/FLOW_CELL)+','+Math.floor(z/FLOW_CELL);           // bunching up (in a low line or a dip), or settled: fade out now
-      if(crowd.get(key)>3&&Math.random()<dt*3){ life[i]=age[i]+0.45; crowd.set(key,crowd.get(key)-1); }
-      if(g<FLOW_FLAT) life[i]=age[i]+0.45;
-      if(anc[i*3+2]>=0.5){ if(Math.hypot(x-anc[i*3],z-anc[i*3+1])<0.3) life[i]=age[i]+0.45; anc[i*3]=x; anc[i*3+1]=z; anc[i*3+2]=0; } }
-    const r=ellR(G,x,z);
-    if(age[i]>=life[i]||r>1.04){ [x,z]=flowSpawn(G,U,p.array,i,n); age[i]=0; life[i]=flowRnd(3.5,7); anc[i*3]=x; anc[i*3+1]=z; anc[i*3+2]=0; }   // a fresh run, where it's emptiest
-    const fi=Math.min(1,age[i]/0.4), fo=Math.min(1,(life[i]-age[i])/0.45), fe=clamp((1.04-ellR(G,x,z))/0.1,0,1);
-    f.setX(i,Math.min(fi,fo,fe)); p.setXYZ(i,x,hAt(x,z)+0.02,z); }
-  p.needsUpdate=true; f.needsUpdate=true;
+  /* four layers, each on or off in Settings: 1 the grid with contour lines, 2 dots sliding downhill line to line, 4 downhill arrows, 8 colouring by height.
+     Over the colouring, the lines are denser and dark and the arrows dark; without it, both are coloured by steepness */
+  const m=settings.slopeMask, gOn=!!(m&1), dOn=!!(m&2), aOn=!!(m&4), cOn=!!(m&8);
+  greenGrid.visible=show&&gOn; greenLines.visible=show&&gOn&&!cOn; greenDark.visible=show&&gOn&&cOn; greenTicks.visible=show&&aOn&&!cOn; greenTicksDark.visible=show&&aOn&&cOn;
+  lineDots.visible=show&&dOn; greenHeat.visible=show&&cOn; showElevKey(show&&cOn); if(!show) return;
+  greenGrid.material.opacity=(settings.tod===3?0.8:0.7)*(cOn?0.3:0.4);
+  if(dOn) stepLineDots(dt);
 }
 // trees: instanced trunks + canopies lining the hole and in clumps, kept off fairway, greens, tees and water
 let TREES=[];
@@ -3632,7 +3613,7 @@ function landMarks(s,vn,P){
 //  SETTINGS
 // ═══════════════════════════════════════════════════════
 function saveSettings(){ try{ localStorage.setItem('justgolf',JSON.stringify(settings)); }catch(e){} }
-function loadSettings(){ try{ const raw=JSON.parse(localStorage.getItem('justgolf')||'{}'); Object.assign(settings,raw); if(raw.gfx==null&&raw.optimized) settings.gfx='low'; }catch(e){}   // (the old Low graphics switch)
+function loadSettings(){ try{ const raw=JSON.parse(localStorage.getItem('justgolf')||'{}'); Object.assign(settings,raw); if(raw.slopeMask==null&&raw.slopeAid!=null) settings.slopeMask=[3,5,3,9][raw.slopeAid]||3; delete settings.slopeAid; if(raw.gfx==null&&raw.optimized) settings.gfx='low'; }catch(e){}   // (the old Low graphics switch)
   if(!['auto','high','medium','low'].includes(settings.gfx)) settings.gfx='auto'; if(!BALL_TYPES.some(b=>b.id===settings.ball)) settings.ball='white';
   settings.power=1; settings.meter=1; if(!courseOf(settings.course)) settings.course='front';   // (putting sensitivity and meter speed are fixed now)
   // swing method: 'meter' (3-click power meter) or 'draw' (draw to drive). Until you pick one it's draw on a touch screen, the meter otherwise
@@ -3711,6 +3692,9 @@ function setupSettings(){
   document.getElementById('cog').addEventListener('click',()=>{ refreshStats(); modal.classList.add('open'); requestAnimationFrame(()=>scrollToSel(bg,false)); });
   document.getElementById('settingsClose').addEventListener('click',()=>modal.classList.remove('open'));
   modal.addEventListener('click',e=>{ if(e.target===modal) modal.classList.remove('open'); });
+  { const names={1:'Contoured grid',2:'Dots',4:'Contour arrows',8:'Coloring'}, bs=[...document.querySelectorAll('[data-aid]')];
+    const show=()=>bs.forEach(b=>{ const on=!!(settings.slopeMask&+b.dataset.aid); b.classList.toggle('on',on); b.textContent=names[b.dataset.aid]+': '+(on?'On':'Off'); });
+    bs.forEach(b=>b.addEventListener('click',()=>{ settings.slopeMask^=+b.dataset.aid; saveSettings(); show(); wake(); })); show(); }
   { const lb=document.getElementById('setLefty'), apply=()=>{ document.body.classList.toggle('lefty',!!settings.lefty); lb.classList.toggle('on',!!settings.lefty); lb.textContent='Left-handed controls: '+(settings.lefty?'On':'Off'); };
     apply(); lb.addEventListener('click',()=>{ settings.lefty=!settings.lefty; saveSettings(); apply(); window.dispatchEvent(new Event('resize')); }); }   // (re-place the map round the swapped controls)                  // SWING on the left, clubs on the right
   { const tb=document.getElementById('setTour'); window.refreshTourBtn=()=>{ const on=settings.tour!==false; tb.classList.toggle('on',on); tb.textContent='First-hole tips: '+(on?'On':'Off'); };
@@ -3728,7 +3712,7 @@ function setupSettings(){
     gr.forEach(r=>{ r.checked=(r.value===settings.gfx); r.addEventListener('change',()=>{ if(!r.checked) return; settings.gfx=r.value; if(r.value==='auto') settings.gfxAuto=null; saveSettings(); saveGame(); try{ sessionStorage.setItem('lowgfxReload','1'); }catch(e){} location.reload(); }); }); }
   const pick=(name,key)=>{ const rs=[...document.querySelectorAll(`input[name="${name}"]`)], vals=rs.map(r=>+r.value); settings[key]=vals.reduce((a,b)=>Math.abs(b-settings[key])<Math.abs(a-settings[key])?b:a,vals[0]);
     rs.forEach(r=>{ r.checked=(+r.value===settings[key]); r.addEventListener('change',()=>{ if(r.checked){ settings[key]=+r.value; saveSettings(); } }); }); };
-  pick('tod','tod'); pick('maxover','maxOver'); pick('mspd','meterSpd'); pick('replayft','replayFt'); pick('slopeaid','slopeAid');
+  pick('tod','tod'); pick('maxover','maxOver'); pick('mspd','meterSpd'); pick('replayft','replayFt');
   document.querySelectorAll('input[name="tod"]').forEach(r=>r.addEventListener('change',()=>applyTOD()));
   document.getElementById('skinSel').addEventListener('change',e=>{ const v=e.target.value; busyThen(()=>setSkin(v)); });
   document.getElementById('newGameBtn').addEventListener('click',()=>{ getAC(); initSfx(); modal.classList.remove('open'); if(phase==='menu') showStart(resumeSave?'resume':'start'); else if(phase!=='over') showStart('newgame'); });
