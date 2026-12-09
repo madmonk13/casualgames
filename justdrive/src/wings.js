@@ -9,7 +9,10 @@ const MAX_SLOPE = 0.45; // the steepest a wing gets (about 24°)
 // pts: [{ u, y }] its surface's height (absolute) along its middle; ground(px, pz): the ground's
 // height; maxW: the widest a wing may be (room either side); color: its top. Returns
 // over(px, pz): the wing's height at (px, pz), or null off the wings.
-export function addWings(city, B, { x, z, fx, fz, w, pts, ground, maxW = Infinity, color }) {
+// ends: wall off the wings' high ends too (thin walls across them, a metre at a time, each standing
+// to just under the slope there), so from behind you hit them rather than driving in under the slope
+// and on under the ramp. (Off by default: a jump's own launch end takes care of itself)
+export function addWings(city, B, { x, z, fx, fz, w, pts, ground, maxW = Infinity, color, ends = false }) {
   const vx = -fz, vz = fx;
   const at = (u, v) => [x + fx * u + vx * v, z + fz * u + vz * v];
   const P = (u, v, y) => { const [px, pz] = at(u, v); return [px, y, pz]; };
@@ -47,10 +50,38 @@ export function addWings(city, B, { x, z, fx, fz, w, pts, ground, maxW = Infinit
     }
   }
   // the wings' height at (px, pz), or null off them
-  return (px, pz) => {
+  const over = (px, pz) => {
     const dx = px - x, dz = pz - z, u = dx * fx + dz * fz, v = Math.abs(dx * vx + dz * vz);
     if (u < u0 || u > u1 || v < w / 2 || v > w / 2 + W) return null;
     const g = ground(px, pz), h = yAt(u);
     return g + ((h - g) * (w / 2 + W - v)) / W;
   };
+  if (ends) {
+    // (whether you're on the slope or under it, these go by the slope's height at the nearest point
+    // of the wing to your middle: alongside the end on the ground, beside the wing, you're at its
+    // height, low there, and ride up it; behind the end, under the slope, you're stopped)
+    const near = (px, pz) => {
+      const dx = px - x, dz = pz - z;
+      const u = Math.min(u1, Math.max(u0, dx * fx + dz * fz)), v = Math.min(w / 2 + W, Math.max(w / 2, Math.abs(dx * vx + dz * vz)));
+      const g = ground(px, pz);
+      return g + ((yAt(u) - g) * (w / 2 + W - v)) / W;
+    };
+    const n = Math.max(1, Math.ceil(W));
+    for (const [u, f] of [[u0, -1], [u1, 1]]) {
+      for (const sv of [-1, 1]) {
+        for (let i = 0; i < n; i++) {
+          // (i counts in from the outer edge, where the slope's lowest)
+          const vo = w / 2 + W - (W * i) / n, vi = w / 2 + W - (W * (i + 1)) / n, vm = sv * (vo + vi) / 2;
+          const [cx, cz] = at(u - f * 0.06, vm);
+          const g = ground(cx, cz), low = ((yAt(u) - g) * (w / 2 + W - vo)) / W;
+          if (low < 0.4) continue; // (low enough to step up onto)
+          const s = city.addSolidRotated(cx, cz, (vo - vi) / 2 + 0.02, 0.06, Math.atan2(fx, fz), 'wall', 4);
+          s.y0 = g - 2;
+          s.y1 = g + low - 0.1;
+          s.over = near;
+        }
+      }
+    }
+  }
+  return over;
 }

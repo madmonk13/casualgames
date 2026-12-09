@@ -679,11 +679,11 @@ export class Rail {
     const segs = [];
     const run = (pts) => {
       for (let k = 0; k < pts.length - 1; k++) {
-        const [xa, za, ya] = pts[k], [xb, zb, yb] = pts[k + 1];
+        const [xa, za, ya, ba = ya] = pts[k], [xb, zb, yb, bb = yb] = pts[k + 1];
         const l = Math.hypot(xb - xa, zb - za), n = Math.max(1, Math.ceil(l / 4));
         for (let j = 0; j < n; j++) {
           const t = (j + 0.5) / n;
-          segs.push({ x: lerp(xa, xb, t), z: lerp(za, zb, t), y: lerp(ya, yb, t), rot: Math.atan2(xb - xa, zb - za), len: l / n });
+          segs.push({ x: lerp(xa, xb, t), z: lerp(za, zb, t), y: lerp(ya, yb, t), bed: lerp(ba, bb, t), rot: Math.atan2(xb - xa, zb - za), len: l / n });
         }
       }
     };
@@ -717,7 +717,9 @@ export class Rail {
           const sd = sc.side?.[sg * q.dx]; // (o's sign for this side of the line)
           const o = sd ? Math.abs(sd.out) : sc.hw;
           const z = q.z + sg * (o + 0.3);
-          pts.push([sc.x, z, sd ? sd.g : this.terrain(q, sc.x, z)]);
+          // (and the track's height there: down in a deep cutting, the fence's solid reaches all
+          // the way down to it, so you can't drive out under it)
+          pts.push([sc.x, z, sd ? sd.g : this.terrain(q, sc.x, z), secY(q, sc.x, 0)]);
         }
         if (pts.length > 1) run(pts);
       }
@@ -732,7 +734,7 @@ export class Rail {
     segs.forEach((s, k) => {
       im.setMatrixAt(k, m.compose(p.set(s.x, s.y - 0.05, s.z), qq.setFromAxisAngle(UPV, s.rot), sc.set(1, 1, s.len / 4)));
       const sld = this.city.addSolidRotated(s.x, s.z, 0.2, s.len / 2 + 0.1, s.rot, 'wall', 1.7);
-      sld.y0 = s.y - 3;
+      sld.y0 = Math.min(s.y, s.bed) - 3;
       sld.y1 = s.y + 1.7;
     });
     im.count = segs.length;

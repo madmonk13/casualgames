@@ -680,7 +680,7 @@ export class Suburb {
       // sloping ends, so you can drive up onto it from either end too (wings.js); and a wall along
       // the back, low enough that you clear it going off the top
       const [sx, sz] = at(-0.5, 0);
-      addWings(this.city, B, { x: sx, z: sz, fx: ux, fz: uz, w: len, ground: () => Y, color: SEATS,
+      addWings(this.city, B, { x: sx, z: sz, fx: ux, fz: uz, w: len, ground: () => Y, color: SEATS, ends: true,
         pts: [{ u: 0, y: Y + h(-0.5) }, { u: UP + 0.5, y: Y + TOP }, { u: DEEP + 0.5, y: Y + TOP }] });
       const [bx, bz] = at(DEEP - 0.06, 0);
       const back = this.city.addSolidRotated(bx, bz, len / 2, 0.06, rot, 'wall', 4);
@@ -721,7 +721,7 @@ export class Suburb {
     this.city.addDeck({ cx: x0, cz: zc, ux: 1, uz: 0, vx: 0, vz: 1, u0: 0, u1: L, v0: -HW, v1: HW, h0: RY, h1: RY + H, thick: 1 });
     // sloping sides, so you can drive up onto it from beside it too (wings.js); the door end is low
     // enough that you clear it going off the top
-    addWings(this.city, B, { x: x0, z: zc, fx: 1, fz: 0, w: 2 * HW, ground: () => RY, color: WALL,
+    addWings(this.city, B, { x: x0, z: zc, fx: 1, fz: 0, w: 2 * HW, ground: () => RY, color: WALL, ends: true,
       pts: [{ u: 0, y: RY }, { u: L, y: RY + H }] });
     const back = this.city.addSolid(x1 - 0.12, z0, x1, z1, 'wall', 4);
     back.y0 = RY - 0.5;
