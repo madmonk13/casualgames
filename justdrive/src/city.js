@@ -79,6 +79,8 @@ const SUBURB_GAP = ROAD_W / 2 + 1; // half width of each gap in the west edge bu
 // the bank outside the edge of town reaches out this far (countryside.js), and the fenced-in land
 // west of town the suburb stands on (where you can drive, bank and all)
 export const BANK_RUN = 60;
+// and a strip of fields round it, inside its fence: room to come down in, off a jump over the houses
+export const VERGE = 70; // (in line with the ring's fence, ring.js)
 export const WEST = { x0: -1040, x1: -(LIMIT - 3), z0: -(LIMIT + EDGE_DEPTH), z1: LIMIT + EDGE_DEPTH };
 export const suburbRoadAt = (z) => SUBURB_STREETS.some((j) => Math.abs(z - (j * BLOCK - HALF)) < ROAD_W / 2);
 // The railway (see rail.js): east-west through the middle of block row RAIL_ROW in its own fenced
@@ -930,6 +932,7 @@ export class City {
       for (const d of near) {
         const dx = x - d.cx, dz = z - d.cz, u = dx * d.ux + dz * d.uz, v = dx * d.vx + dz * d.vz;
         if (u < d.u0 || u > d.u1 || v < d.v0 || v > d.v1) continue;
+        if (d.round && dx * dx + dz * dz > d.round * d.round) continue; // (a round one)
         const hs = d.h0 + ((d.h1 - d.h0) * (u - d.u0)) / (d.u1 - d.u0);
         // (a deck can reach further: a pitched roof lifts you onto it from anywhere inside it)
         if (hs <= y + (d.reach ?? STEP_UP) && hs > h) [h, best, bestG] = [hs, d, d];
@@ -984,7 +987,8 @@ export class City {
   }
 
   // A drivable deck anywhere (the highway's): { cx, cz, ux, uz (along), vx, vz (across), u0, u1,
-  // v0, v1, h0, h1 (the height at u0 and u1), thick (to its underside) }. Filed by cell for lookups.
+  // v0, v1, h0, h1 (the height at u0 and u1), thick (to its underside), round? (only within that
+  // of (cx, cz): a round one) }. Filed by cell for lookups.
   addDeck(d) {
     const xs = [], zs = [];
     for (const u of [d.u0, d.u1]) for (const v of [d.v0, d.v1]) {

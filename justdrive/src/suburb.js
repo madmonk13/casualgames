@@ -14,7 +14,7 @@
 
 import * as THREE from 'three';
 import { worldDetail } from './look.js';
-import { Builder, ChunkedBuilder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, streetAt, heightAt, SUBURB_STREETS, BANK_RUN, WEST, RAIL_Z, RAIL_HW, RAIL_ST_HW, groundAO } from './city.js';
+import { Builder, ChunkedBuilder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, streetAt, heightAt, SUBURB_STREETS, BANK_RUN, WEST, VERGE, RAIL_Z, RAIL_HW, RAIL_ST_HW, groundAO } from './city.js';
 import { Blobs } from './shadows.js';
 import { addLamp } from './nightlights.js';
 import { signMesh } from './harbor.js';
@@ -66,6 +66,10 @@ export class Suburb {
 
     // ---------- where you can drive: the whole fenced patch ----------
     city.addArea({ x0: WEST.x0, x1: WEST.x1, z0: WEST.z0, z1: WEST.z1, height: (x, z) => this.ground(x, z) });
+    // and the fields round it, out to the fence (VERGE): fly off a roof over the back gardens and you
+    // come down in a field, not out of the world. (Not where Harbor Road comes in: that's its own)
+    city.addArea({ x0: WEST.x0 - VERGE, x1: FOOT, z0: WEST.z0 - VERGE, z1: WEST.z1 + VERGE, height: (x, z) => this.ground(x, z),
+      contains: (x, z) => !(z < WEST.z0 && Math.abs(x - CX) < HR_FENCE + 1.5) });
 
     // ---------- the streets ----------
     const streets = [];
@@ -744,7 +748,7 @@ export class Suburb {
     path(POND.x, R.z0 - 2, POND.x, POND.z - POND.rz * 1.37);
     path(R.x0 - 2, POND.z, POND.x - POND.rx * 1.37, POND.z);
     path(R.x0 + 30, R.z0 - 2, R.x0 + 30, R.z0 + 70);
-    // the playground: a sandpit, swings, a slide and a climbing frame
+    // the playground: a sandpit, swings, a merry-go-round and a climbing frame
     const px = R.x0 + 32, pz = R.z0 + 62;
     G.flat(px - 10, pz - 8, px + 10, pz + 8, Y + WALK + 0.005, C(0xe2d3a4));
     const B = new Builder();
@@ -753,35 +757,34 @@ export class Suburb {
     for (const dx of [-7, -1]) B.box(px + dx - 0.12, Y, pz - 5.5, px + dx + 0.12, Y + 2.6, pz - 5.2, { color: BLUE });
     B.box(px - 7, Y + 2.5, pz - 5.5, px - 1, Y + 2.7, pz - 5.2, { color: BLUE });
     for (const sx of [-5.2, -2.8]) B.box(px + sx - 0.3, Y + 0.6, pz - 5.55, px + sx + 0.3, Y + 0.7, pz - 5.15, { color: GREY });
-    // the slide: a ladder tower and the chute down. Ride a bike up the chute and over the top of the
-    // tower and you fly off the far side, into the sand (a car's too wide: it hits the chute's sides)
-    const SL = { x0: px + 4.6, x1: px + 8.6, z0: pz - 0.95, z1: pz + 0.55, top: Y + 2.2, foot: Y + WALK + 0.01 };
-    B.box(px + 3, Y, pz - 1, px + 4.6, SL.top, pz + 0.6, { color: RED });
-    B.face([SL.x0, SL.top + 0.01, SL.z0], [SL.x0, SL.top + 0.01, SL.z1], [SL.x1, SL.foot, SL.z1], [SL.x1, SL.foot, SL.z0], [0.5, 1, 0], YEL);
-    // (its rails, and the chute's sides down to the sand)
-    for (const z of [SL.z0, SL.z1]) {
-      B.face([SL.x0, Y, z], [SL.x1, Y, z], [SL.x1, SL.foot, z], [SL.x0, SL.top, z], [0, 0, z < pz ? -1 : 1], YEL);
-      B.box(SL.x0, SL.top, z - 0.03, SL.x0 + 1.2, SL.top + 0.08, z + 0.03, { color: GREY });
+    // the merry-go-round: a low round platform on a post, turning all the time. Drive (or ride) up
+    // onto it and it takes you round with it (spin(), from main.js)
+    const MR = 3.2, MTOP = Y + 0.32, mx = px + 5.5, mz = pz - 0.2;
+    const M = new Builder();
+    const WEDGE = [RED, YEL, BLUE, GRN], NW = 24;
+    for (let k = 0; k < NW; k++) {
+      const a0 = (k / NW) * Math.PI * 2, a1 = ((k + 1) / NW) * Math.PI * 2;
+      const [c0, s0, c1, s1] = [Math.cos(a0), Math.sin(a0), Math.cos(a1), Math.sin(a1)];
+      const col = WEDGE[Math.floor((k * 4) / NW)];
+      M.face([0, MTOP - Y, 0], [MR * c1, MTOP - Y, MR * s1], [MR * c0, MTOP - Y, MR * s0], [MR * c0, MTOP - Y, MR * s0], [0, 1, 0], col);
+      M.face([MR * c0, 0.08, MR * s0], [MR * c0, MTOP - Y, MR * s0], [MR * c1, MTOP - Y, MR * s1], [MR * c1, 0.08, MR * s1], [(c0 + c1) / 2, 0, (s0 + s1) / 2], GREY);
     }
-    // the chute and the tower's top to drive on, and the tower and under the chute solid below them
-    this.city.addDeck({ cx: SL.x1, cz: pz, ux: -1, uz: 0, vx: 0, vz: 1, u0: 0, u1: SL.x1 - SL.x0, v0: SL.z0 - pz, v1: SL.z1 - pz, h0: SL.foot, h1: SL.top, thick: 1 });
-    this.city.addDeck({ cx: px + 3, cz: pz, ux: 1, uz: 0, vx: 0, vz: 1, u0: 0, u1: 1.6, v0: -1, v1: 0.6, h0: SL.top, h1: SL.top, thick: 1 });
-    // (the tower stops you from the side, but not a bike coming off the chute, whose middle is still
-    // a way down it when its front gets to the top)
-    const tower = this.city.addSolid(px + 3, pz - 1, px + 4.6, pz + 0.6, 'barrier', 2.6);
-    tower.y0 = Y - 1;
-    tower.y1 = SL.top - 1.2;
-    // the chute's sides, in steps standing to just under it, where it's too high to drive up onto
-    // from the side
-    for (let k = 0; k < 3; k++) {
-      const xa = SL.x0 + k, xb = xa + 1;
-      const lowAt = SL.top + ((SL.foot - SL.top) * (xb - SL.x0)) / (SL.x1 - SL.x0);
-      for (const z of [SL.z0, SL.z1]) {
-        const sol = this.city.addSolid(xa, z - 0.05, xb, z + 0.05, 'barrier', 2.6);
-        sol.y0 = Y - 1;
-        sol.y1 = lowAt - 0.08;
-      }
+    // the post in the middle, and four rails from its top out to the rim
+    const RT = MTOP - Y;
+    M.box(-0.12, RT, -0.12, 0.12, RT + 1.0, 0.12, { color: GREY });
+    M.box(-0.22, RT + 0.95, -0.22, 0.22, RT + 1.05, 0.22, { color: RED });
+    for (const [ax, az] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      const ex = ax * (MR - 0.3), ez = az * (MR - 0.3), w = 0.04;
+      M.box(Math.min(0, ex) - w, RT + 0.85, Math.min(0, ez) - w, Math.max(0, ex) + w, RT + 0.93, Math.max(0, ez) + w, { color: GREY });
+      M.box(ex - w, RT, ez - w, ex + w, RT + 0.9, ez + w, { color: GREY });
     }
+    const spinner = new THREE.Mesh(M.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    spinner.position.set(mx, Y, mz);
+    spinner.castShadow = true;
+    this.group.add(spinner);
+    // (round: city.surfaceAt only counts it inside MR of its middle)
+    this.city.addDeck({ cx: mx, cz: mz, ux: 1, uz: 0, vx: 0, vz: 1, u0: -MR, u1: MR, v0: -MR, v1: MR, h0: MTOP, h1: MTOP, thick: 0.4, round: MR });
+    this.merry = { x: mx, z: mz, r: MR, top: MTOP, mesh: spinner, w: 1.4 };
     // the climbing frame
     for (const [ox, oz] of [[0, 0], [2.2, 0], [0, 2.2], [2.2, 2.2]]) B.box(px - 6 + ox, Y, pz + 2 + oz, px - 5.8 + ox, Y + 2.4, pz + 2.2 + oz, { color: GRN });
     B.box(px - 6.1, Y + 2.3, pz + 1.9, px - 3.5, Y + 2.5, pz + 4.5, { color: GRN });
@@ -814,10 +817,13 @@ export class Suburb {
         segs.push({ x, z, rot: Math.atan2(x1 - x0, z1 - z0), len: l / n });
       }
     };
-    run(WEST.x0, WEST.z0, WEST.x0, WEST.z1);
-    run(WEST.x0, WEST.z0, CX - HR_FENCE, WEST.z0); // (open where Harbor Road comes in)
-    run(CX + HR_FENCE, WEST.z0, -A, WEST.z0);
-    run(WEST.x0, WEST.z1, -A, WEST.z1);
+    // (out round the fields beyond the lawns, as far as the foot of the bank: from there on it's
+    // the ring's, round the town, ring.js)
+    const X0 = WEST.x0 - VERGE, Z0 = WEST.z0 - VERGE, Z1 = WEST.z1 + VERGE;
+    run(X0, Z0, X0, Z1);
+    run(X0, Z0, CX - HR_FENCE, Z0); // (open where Harbor Road comes in)
+    run(CX + HR_FENCE, Z0, FOOT, Z0);
+    run(X0, Z1, FOOT, Z1);
     const parts = [
       new THREE.BoxGeometry(0.2, 1.4, 0.2).translate(0, 0.7, 2),
       new THREE.BoxGeometry(0.08, 0.16, 4).translate(0, 1.15, 0),
@@ -984,6 +990,21 @@ export class Suburb {
 
   // shown wherever you might see it: the west half of town, either street that runs out to it
   // (you can see down them through the gaps in the edge), and down by the harbor and Harbor Road
+  // the merry-go-round turns, and takes a car (or bike) on it round with it
+  spin(dt, body) {
+    const m = this.merry;
+    if (!m) return;
+    const a = m.w * dt;
+    m.mesh.rotation.y += a;
+    const dx = body.pos.x - m.x, dz = body.pos.z - m.z;
+    if (dx * dx + dz * dz > m.r * m.r || body.airborne || Math.abs(body.pos.y - m.top) > 0.2) return;
+    // (as the mesh turns: three.js turns (x, z) by a about y like this)
+    const c = Math.cos(a), sn = Math.sin(a);
+    body.pos.x = m.x + dx * c + dz * sn;
+    body.pos.z = m.z - dx * sn + dz * c;
+    body.facing += a;
+  }
+
   update(player) {
     this.group.visible = player.x < 0 || player.z < -LIMIT || this.entryZ.some((z) => Math.abs(player.z - z) < ROAD_W);
   }
@@ -994,6 +1015,7 @@ export class Suburb {
     const rect = (x0, z0, x1, z1) => ctx.fillRect(tx(x1), tz(z1), (x1 - x0) * k, (z1 - z0) * k);
     ctx.fillStyle = '#86b86a';
     rect(WEST.x0, WEST.z0, -A, WEST.z1);
+    rect(WEST.x0 - VERGE, WEST.z0 - VERGE, FOOT, WEST.z1 + VERGE);
     const { PARK, SCHOOL, PLAZA } = this.places;
     ctx.fillStyle = '#5fa646';
     rect(PARK.x0, PARK.z0, PARK.x1, PARK.z1);

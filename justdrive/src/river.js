@@ -13,7 +13,7 @@
 // meanders in (RIVER_BAND), and so does the countryside outside the fences (riverFieldPieces).
 
 import * as THREE from 'three';
-import { Builder, WEST } from './city.js';
+import { Builder, WEST, VERGE } from './city.js';
 import { HARBOR_ROAD_Z } from './harbor.js';
 
 const PLAIN = -0.4;
@@ -263,7 +263,7 @@ export class River {
 
   // in the water (inside the suburb's fences; outside them you can't get to it)
   inWater(x, z, y) {
-    return y < WATER_Y + 0.2 && z > WEST.z0 && z < WEST.z1 && Math.abs(x - riverX(z)) < WATER_HW + 0.5;
+    return y < WATER_Y + 0.2 && z > WEST.z0 - VERGE && z < WEST.z1 + VERGE && Math.abs(x - riverX(z)) < WATER_HW + 0.5;
   }
 
   // over the gap where the bridge is out (also: nobody's sent through it, police or relay)

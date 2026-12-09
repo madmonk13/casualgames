@@ -12,7 +12,7 @@
 
 import * as THREE from 'three';
 import { worldDetail } from './look.js';
-import { ChunkedBuilder, WEST } from './city.js';
+import { ChunkedBuilder, WEST, VERGE } from './city.js';
 import { QUAY_Y, HX, HEADLAND, HARBOR_ROAD_Z, WEST_CUT_HW, signMesh } from './harbor.js';
 import { mulberry32 } from './rng.js';
 
@@ -157,7 +157,7 @@ export class HarborRoad {
 
     // ---------- trees along it, outside the fences ----------
     const r = mulberry32(5150), trees = [];
-    for (let s = DOWN1; s < LEN - 20; s += 9 + r() * 14) {
+    for (let s = DOWN1; s < LEN - VERGE - 20; s += 9 + r() * 14) { // (none in the fields inside the suburb's fence)
       const sg = r() < 0.5 ? -1 : 1, a = along(s), d = sg * (FENCE + 4 + r() * 8);
       trees.push([a.x - a.fz * d, a.z + a.fx * d, 1 + r() * 0.7]);
     }

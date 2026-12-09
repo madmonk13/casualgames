@@ -22,6 +22,8 @@ const CONE_SLOW = 0.985; // the car loses this share of its speed per cone (a li
 export class Construction {
   // start: { x, z } the starting spot, kept clear
   constructor(scene, city, start, count = 2 + Math.floor(Math.random() * 2)) {
+    this.scene = scene;
+    this.city = city;
     this.closed = new Set(); // laneKey()s of the closed lanes
     this.zones = []; // { x0, z0, x1, z1 } the closed stretches, for keeping addresses out
     const cones = [], barriers = [], boards = [];
@@ -56,20 +58,9 @@ export class Construction {
 
     // cones: an orange cone on a black base
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-    const coneParts = [
-      [new THREE.BoxGeometry(0.45, 0.06, 0.45).translate(0, 0.03, 0), 0x1d1f23],
-      [new THREE.ConeGeometry(0.18, 0.7, 8).translate(0, 0.06 + 0.35, 0), 0xff7a1e],
-    ];
-    this.cones = cones.map(([x, z]) => ({ home: [x, z], x, z, y: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), spin: new THREE.Vector3(), state: 'up', rest: 0 }));
-    this.coneMeshes = coneParts.map(([geo, color]) => {
-      const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }), Math.max(1, cones.length));
-      im.count = cones.length;
-      im.castShadow = true;
-      im.frustumCulled = false; // (they fly about, and the bounds would go stale)
-      scene.add(im);
-      return im;
-    });
-    this.reset();
+    this.cones = [];
+    this.coneMeshes = [];
+    this.addCones(cones);
 
     // barriers: striped orange and white, alternating
     const bar = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 1.0, 2.2).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), Math.max(1, barriers.length));
@@ -104,6 +95,30 @@ export class Construction {
     }
   }
 
+  // more cones: each [x, z] on the street, or [x, z, y] standing at height y (up on the highway)
+  addCones(list) {
+    for (const [x, z, y] of list) this.cones.push({ home: [x, z], homeY: y, x, z, y: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), spin: new THREE.Vector3(), state: 'up', rest: 0 });
+    for (const im of this.coneMeshes) {
+      this.scene.remove(im);
+      im.dispose();
+    }
+    const n = this.cones.length;
+    this.coneMeshes = CONE_PARTS.map(([geo, color]) => {
+      const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color, flatShading: true }), Math.max(1, n));
+      im.count = n;
+      im.castShadow = true;
+      im.frustumCulled = false; // (they fly about, and the bounds would go stale)
+      this.scene.add(im);
+      return im;
+    });
+    this.reset();
+  }
+
+  // what a cone lands on: the street, or a deck under it (the highway)
+  floor(c) {
+    return this.city.surfaceAt(c.x, c.z, c.y + 0.3);
+  }
+
   // is this lane closed?
   isClosed(lane) {
     return this.closed.has(laneKey(lane));
@@ -118,7 +133,7 @@ export class Construction {
   reset() {
     for (const c of this.cones) {
       [c.x, c.z] = c.home;
-      c.y = heightAt(c.x, c.z);
+      c.y = c.homeY ?? heightAt(c.x, c.z);
       c.vx = c.vy = c.vz = 0;
       c.q.identity();
       c.state = 'up';
@@ -153,7 +168,9 @@ export class Construction {
         const b = m.box, s = Math.sin(b.rot), co = Math.cos(b.rot), dx = c.x - b.x, dz = c.z - b.z;
         const along = dx * s + dz * co, across = dx * co - dz * s;
         if (Math.abs(along) > b.hl + CONE_R || Math.abs(across) > b.hw + CONE_R) continue;
-        if (c.state === 'fly' && c.y > heightAt(c.x, c.z) + 1.2) continue; // already sailing over it
+        const my = m.car ? m.car.pos.y : m.y ?? heightAt(b.x, b.z); // (town traffic's always on the street)
+        if (Math.abs(c.y - my) > 2.5) continue; // above or below it: the highway and the street under it
+        if (c.state === 'fly' && c.y > this.floor(c) + 1.2) continue; // already sailing over it
         this.knock(c, m, sp);
       }
     }
@@ -188,7 +205,7 @@ export class Construction {
     // tumble
     DQ.setFromAxisAngle(AX.copy(c.spin).normalize(), c.spin.length() * dt);
     c.q.premultiply(DQ);
-    const g = heightAt(c.x, c.z);
+    const g = this.floor(c);
     if (c.y <= g) {
       c.y = g;
       // bounce, scrub off speed and spin, and once it's barely moving lay it on its side
@@ -208,6 +225,10 @@ export class Construction {
   }
 }
 
+const CONE_PARTS = [
+  [new THREE.BoxGeometry(0.45, 0.06, 0.45).translate(0, 0.03, 0), 0x1d1f23],
+  [new THREE.ConeGeometry(0.18, 0.7, 8).translate(0, 0.06 + 0.35, 0), 0xff7a1e],
+];
 const CM = new THREE.Matrix4(), CP = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), DQ = new THREE.Quaternion(), AX = new THREE.Vector3();
 const UPV = new THREE.Vector3(0, 1, 0), XV = new THREE.Vector3(1, 0, 0);
 const ID = new THREE.Matrix4(), CENTRE = new THREE.Matrix4().makeTranslation(0, -0.4, 0); // the cone's middle, about which it turns

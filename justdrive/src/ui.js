@@ -527,6 +527,7 @@ export class UI {
     const tz = (z) => W / 2 - (z - car.pos.z) * k;
     ctx.fillStyle = '#8f949e';
     ctx.fillRect(0, 0, W, W);
+    this.ring?.drawMap(ctx, tx, tz, k);
     this.harbor?.drawMap(ctx, tx, tz, k);
     this.harborRoad?.drawMap(ctx, tx, tz, k);
     this.suburb?.drawMap(ctx, tx, tz, k, car);

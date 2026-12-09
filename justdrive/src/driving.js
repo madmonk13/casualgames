@@ -133,6 +133,7 @@ export class Car {
     this.contact = true; // the smoke and sound code expect these
     this.crashed = null;
     this.onOil = false;
+    this.lastIn = null; // the last place it was on ground outside town (an area), for collide()
     this.hits = []; // { kind, speed, x, z, vehicle? } since the game last read them
     this.smashed = []; // chimneys (their solids) knocked off since the game last read them
     this.health = MAX_HEALTH;
@@ -316,8 +317,26 @@ export class Car {
 
   collide(city, traffic) {
     const p = this.pos, v = this.vel;
+    // off the edge of an area, out beyond town (over a fence, off a jump): it stops there, at the
+    // edge, as at a wall, rather than being pushed back onto the edge of town from wherever it is
+    const inArea = city.areaAt(p.x, p.z);
+    let held = false;
+    const lim0 = LIMIT - this.handling.hw;
+    if (inArea) this.lastIn = { x: p.x, z: p.z };
+    else if (Math.abs(p.x) <= lim0 && Math.abs(p.z) <= lim0) this.lastIn = null; // (in town)
+    else if (this.lastIn && (Math.abs(p.x) > lim0 || Math.abs(p.z) > lim0) && Math.hypot(p.x - this.lastIn.x, p.z - this.lastIn.z) < 20) {
+      const nx = p.x - this.lastIn.x, nz = p.z - this.lastIn.z, l = Math.hypot(nx, nz) || 1;
+      p.x = this.lastIn.x;
+      p.z = this.lastIn.z;
+      const into = (v.x * nx + v.z * nz) / l;
+      if (into > 0) {
+        v.x -= (nx / l) * into * (1 + BUMP);
+        v.z -= (nz / l) * into * (1 + BUMP);
+      }
+      held = true;
+    }
     // the edge of town (except where the road carries on out of it: the tunnel, the harbor)
-    for (const axis of city.areaAt(p.x, p.z) ? [] : ['x', 'z']) {
+    for (const axis of inArea || held ? [] : ['x', 'z']) {
       const lim = LIMIT - this.handling.hw;
       if (Math.abs(p[axis]) > lim) {
         const into = v[axis] * Math.sign(p[axis]);

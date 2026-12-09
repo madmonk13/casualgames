@@ -8,12 +8,13 @@
 
 import * as THREE from 'three';
 import { worldDetail } from './look.js';
-import { Builder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BLOCKS, streetAt, heightAt, BANK_RUN, WEST, RAIL_Z, RAIL_HW, groundAO } from './city.js';
+import { Builder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BLOCKS, streetAt, heightAt, BANK_RUN, WEST, VERGE, RAIL_Z, RAIL_HW, groundAO } from './city.js';
 import { railDist } from './rail.js';
 import { HX, HEADLAND, HARBOR_ROAD_Z } from './harbor.js';
 import { harborRoadDist } from './harborroad.js';
 import { RIVER_BAND, riverFieldPieces } from './river.js';
 import { mulberry32 } from './rng.js';
+import { HILL } from './ring.js';
 
 const PLAIN = -0.4; // the plain's height (the highway's PLAIN)
 const SEA_Y = -0.8; // just under the harbor's water, so the two don't fight where they overlap
@@ -63,9 +64,14 @@ export class Countryside {
     this.sides = sides;
     const T = [0, 0.2, 0.4, 0.6, 0.8, 1];
     const GRASS = [C(0x74ad57), C(0x6ca652), C(0x7bb35c)];
-    const ray = (x, z, dx, dz, top) => T.map((t) => [x + dx * RUN * t, lerp(top, PLAIN, ease(t)), z + dz * RUN * t]);
+    // (from 10 m in from the top, level: the ground behind the edge buildings, which you can drive
+    // along now: ring.js. A little under the town's, so where that's there too, in the gaps between
+    // the buildings, the two don't flicker through each other)
+    // (the east and west sides' strips stop 10 m short of the corners, where the north and south's are)
+    const IN = A - 10, cl = (v) => Math.max(-IN, Math.min(IN, v));
+    const ray = (x, z, dx, dz, top, inward = true) => [...(inward ? [[x - dx * 10, top - 0.08, dx ? cl(z) : z - dz * 10]] : []), ...T.map((t) => [x + dx * RUN * t, lerp(top, PLAIN, ease(t)), z + dz * RUN * t])];
     const sweep = (a, b) => {
-      for (let k = 0; k < T.length - 1; k++) land.face(a[k], a[k + 1], b[k + 1], b[k], UP, GRASS[(k + Math.floor(r() * 2)) % 3]);
+      for (let k = 0; k < a.length - 1; k++) land.face(a[k], a[k + 1], b[k + 1], b[k], UP, GRASS[(k + Math.floor(r() * 2)) % 3]);
     };
     for (const sd of sides) {
       // every 10 m or so along the side, keeping each street-edge vertex
@@ -97,7 +103,7 @@ export class Countryside {
       let prev = null;
       for (let k = 0; k <= 6; k++) {
         const a = a0 + (d * k) / 6;
-        const cur = ray(x, z, Math.cos(a), Math.sin(a), top);
+        const cur = ray(x, z, Math.cos(a), Math.sin(a), top, false); // (the sides' strips meet here already)
         if (prev) sweep(prev, cur);
         prev = cur;
       }
@@ -155,7 +161,7 @@ export class Countryside {
     const clear = (x, z, m) => {
       const t = m ? A + RUN + m : A; // (farms keep off the bank too)
       if (Math.abs(x) < t && Math.abs(z) < t) return false; // the town
-      if (x > WEST.x0 - 12 - m && x < WEST.x1 && z > WEST.z0 - 12 - m && z < WEST.z1 + 12 + m) return false; // the suburb's land
+      if (x > WEST.x0 - VERGE - 12 - m && x < WEST.x1 && z > WEST.z0 - VERGE - 12 - m && z < WEST.z1 + VERGE + 12 + m) return false; // the suburb's land (and the fields inside its fence)
       if (Math.abs(x) < HARBOR_HW + 10 + m && z < -A + 4) return false; // the harbor and its land
       if (x > COAST - BEACH - m || z < SHORE_S + BEACH + m || Math.abs(x) > LAND - 20 || z > LAND - 20) return false; // the beach
       for (const p of route) if (Math.abs(p.x - x) < 30 + m && Math.abs(p.z - z) < 30 + m) return false; // the highway
@@ -228,13 +234,18 @@ export class Countryside {
         trees.push([cx + Math.cos(a) * d, cz + Math.sin(a) * d, 1.3 + r() * 1.1]);
       }
     }
-    for (let k = 0; k < 500; k++) {
-      // on the bank, thicker towards its foot
+    for (let k = 0; k < 90; k++) {
+      // on the bank, thicker towards its foot (not too thick: you can drive round it, ring.js)
       const sd = sides[Math.floor(r() * 4)], u = (r() * 2 - 1) * A, t = 0.15 + Math.sqrt(r()) * 0.8;
       const [x, z] = sd.at(u);
       trees.push([x + sd.dir[0] * RUN * t, z + sd.dir[1] * RUN * t, 1.2 + r() * 0.8]);
     }
-    const kept = trees.filter(([x, z]) => clear(x, z, 0));
+    // (and only a third of the rest that'd be on the ring, inside its fence: room to drive, ring.js)
+    const RING = A + RUN + 10;
+    let n = 0;
+    const onHill = (x, z) => x > HILL.x0 - 25 && x < HILL.x1 + 3 && Math.abs(z - HILL.z) < HILL.hw + HILL.sh + 3; // (the hump, and the way down to it)
+    const kept = trees.filter(([x, z]) => clear(x, z, 0) && !onHill(x, z) && (Math.max(Math.abs(x), Math.abs(z)) > RING || n++ % 3 === 0));
+    this.trees = kept; // (on the ring they're solid: ring.js)
     const trunkGeo = new THREE.CylinderGeometry(0.15, 0.22, 2.4, 5).translate(0, 1.0, 0);
     const crownGeo = new THREE.IcosahedronGeometry(1.6, 0).translate(0, 3.4, 0);
     const trunk = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a32 }), kept.length);

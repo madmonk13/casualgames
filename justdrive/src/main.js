@@ -22,6 +22,7 @@ import { Harbor } from './harbor.js';
 import { Highway } from './highway.js';
 import { LoopTraffic, loopRoute } from './looptraffic.js';
 import { Suburb } from './suburb.js';
+import { Ring } from './ring.js';
 import { HarborRoad } from './harborroad.js';
 import { Relay, AREA_NAMES } from './relay.js';
 import { Countryside } from './countryside.js';
@@ -148,10 +149,12 @@ const police = new Police(scene, city);
 await loadStep('Down to the harbor', 0.45);
 const harbor = new Harbor(scene, city); // south of town, through the tunnel
 const highway = new Highway(scene, city); // and the long way round, over town and down the coast
+works.addCones(highway.cones); // (the cones by the broken barriers up on it)
 await loadStep('Out into the country', 0.6);
 const countryside = new Countryside(scene, highway); // the farmland, beach and sea round it all
 await loadStep('Laying out Maple Grove', 0.7);
 const suburb = new Suburb(scene, city, countryside); // Maple Grove, out west
+const ring = new Ring(scene, { city, countryside }); // and the bank round town, drivable all the way round
 police.river = suburb.river; // (a cop that follows you into the river is out of the chase)
 const ball = new Ball(suburb.group, suburb.field); // (on the school's pitch: push it into a goal)
 const harborRoad = new HarborRoad(scene, city); // the fork from the harbor out to it
@@ -371,6 +374,7 @@ function startRun(mode, resume = null) {
   police.reset();
   city.resetKnocks();
   suburb.resetChimneys();
+  highway.resetHorses();
   suburb.parked.reset();
   if (mode === 'delivery') deliveries.reset(body.pos);
   else deliveries.hide();
@@ -833,6 +837,13 @@ const BRICK = new THREE.BoxGeometry(0.24, 0.12, 0.42);
 function handleSmashes() {
   for (const c of body.smashed) {
     const sm = c.smash;
+    if (sm.kind === 'sawhorse') {
+      // the boards and legs, flying
+      for (const part of sm.group.children) debris.throw(part, { x: body.vel.x * (0.5 + Math.random() * 0.5), z: body.vel.z * (0.5 + Math.random() * 0.5) });
+      sfx.thud('barrier');
+      shake = Math.max(shake, 0.15);
+      continue;
+    }
     for (let k = 0; k < 7; k++) {
       const b = new THREE.Mesh(BRICK, suburb.brickMat);
       b.position.set(sm.x + (Math.random() - 0.5) * 0.9, sm.y + (Math.random() - 0.3) * 2.4, sm.z + (Math.random() - 0.5) * 0.9);
@@ -1289,7 +1300,7 @@ function coneMovers() {
   }
   for (const c of police.cops) if (c.active) movers.push(c.mover || (c.mover = { box: null, vx: 0, vz: 0, car: c.body }));
   for (const c of police.cops) if (c.active) Object.assign(c.mover, { box: c.body.box, vx: c.body.vel.x, vz: c.body.vel.z });
-  for (const v of allTraffic.vehicles) movers.push(v.mover ? Object.assign(v.mover, { box: v.box, vx: v.vx, vz: v.vz }) : (v.mover = { box: v.box, vx: v.vx, vz: v.vz }));
+  for (const v of allTraffic.vehicles) movers.push(v.mover ? Object.assign(v.mover, { box: v.box, vx: v.vx, vz: v.vz, y: v.y }) : (v.mover = { box: v.box, vx: v.vx, vz: v.vz, y: v.y }));
   return movers;
 }
 
@@ -1320,6 +1331,7 @@ function frame(now) {
   // you're near enough to see it
   harbor.update(player);
   suburb.update(player);
+  suburb.spin(dt, body);
   harborRoad.update(player);
   countryside.update(dt);
   const away = player.z < harbor.mid || player.x < -(LIMIT + EDGE_DEPTH) - 40; // (or out at the suburb)
@@ -1382,6 +1394,7 @@ ui.city = city; // the minimap draws the parks and alleys
 ui.harbor = harbor;
 ui.highway = highway;
 ui.suburb = suburb;
+ui.ring = ring;
 ui.harborRoad = harborRoad;
 ui.relay = relay;
 ui.rail = rail;
