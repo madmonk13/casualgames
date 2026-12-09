@@ -172,8 +172,12 @@ a.back:hover{color:#9fb0d8;text-decoration:underline;}
     <div class="sec"><div class="sec-label">Theme</div>
       <div class="picker"><button class="navbtn" data-grid="muralGrid" data-dir="-1" aria-label="Previous theme">‹</button><div id="muralGrid" class="grid mural"></div><button class="navbtn" data-grid="muralGrid" data-dir="1" aria-label="Next theme">›</button></div>
     </div>
-    <div class="sec"><div class="sec-label">Curve sensitivity: <span id="curveVal">25%</span></div>
-      <input type="range" id="curveSens" min="0" max="100" step="5" value="25" style="width:100%;accent-color:#ffd54a;cursor:pointer">
+    <div class="sec"><div class="sec-label" id="curveLbl">Curve sensitivity</div>
+      <div class="seg" role="radiogroup" aria-labelledby="curveLbl">
+        <label><input type="radio" name="curve" value="0"><span>Off</span></label>
+        <label><input type="radio" name="curve" value="0.1"><span>Low</span></label>
+        <label><input type="radio" name="curve" value="0.25"><span>High</span></label>
+      </div>
     </div>
     <button class="toggle" id="setBumpers"></button>
     <div class="sec"><div class="sec-label" id="gfxLbl">Graphics</div>
@@ -184,7 +188,6 @@ a.back:hover{color:#9fb0d8;text-decoration:underline;}
         <label><input type="radio" name="gfx" value="low"><span>Low</span></label>
       </div>
     </div>
-    <button class="toggle" id="setFps"></button>
     <button class="toggle" id="openBuilder" style="display:none">Theme Builder (dev)</button>
     <button class="toggle" id="newGameBtn">New Game</button>
   </div>
@@ -322,10 +325,10 @@ function ballEntry(id){ return BALL_TEXTURES.find(b=>b.id===id)||BALL_TEXTURES[0
 // Themes are loaded from themes.json at startup (see loadThemes() in the bootstrap).
 // Colors are stored as numbers there (JSON has no 0x literal); wood stays as CSS hex strings.
 let THEMES=[];
-function themeById(id){ return THEMES.find(t=>t.id===id)||THEMES[0]; }
+function themeById(id){ return THEMES.find(t=>t.id===id)||THEMES.find(t=>t.id==='classic')||THEMES[0]; }   /* an unknown theme falls back to Classic, wherever it sits in the list */
 
 // live settings
-const settings={ ball:'blue', theme:'classic', mural:'default.png', bumpers:false, cosmic:false, muted:false, optimized:false, gfx:'auto', gfxAuto:null, fps:false, curveSens:0.25 };
+const settings={ ball:'blue', theme:'classic', mural:'default.png', bumpers:false, cosmic:false, muted:false, optimized:false, gfx:'auto', gfxAuto:null, fps:false, curveSens:0 };
 
 // TUNING
 const POWER_MIN=260, POWER_MAX=440;   // release speed in/s (~15–25 mph)
@@ -425,6 +428,7 @@ function initScene(){
   buildBumpers();
   applyThemeLights(themeById(settings.theme));   // base wood/lights per theme
   applyCosmic();                                 // then apply cosmic override if enabled
+  applyDisco();
 
   // aim guide line
   const lg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,BALL_R,30),new THREE.Vector3(0,BALL_R,520)]);
@@ -895,7 +899,7 @@ function mapRange(v,a,b,c,d){ const t=(v-a)/(b-a); return c+(d-c)*Math.max(0,Mat
 function step(dt){
   if(phase!=='rolling') return;
   if(ball.rolling){
-    if(!ball.gutter){ if(CURVE_ENABLED) ball.vx+=ball.spin*CURVE_GAIN*(settings.curveSens*4)*(CURVE_VREF/Math.max(ball.vy,80))*dt; ball.x+=ball.vx*dt; }   // curveSens 0.25 = default feel (×1)
+    if(!ball.gutter){ if(CURVE_ENABLED) ball.vx+=ball.spin*CURVE_GAIN*(settings.curveSens*4)*(CURVE_VREF/Math.max(ball.vy,80))*dt; ball.x+=ball.vx*dt; }   // curveSens 0.25 (High) = full hook (×1), 0.1 (Low) = ×0.4, 0 (Off) = straight
     ball.y+=ball.vy*dt; ball.vy*=(1-VY_FRICTION*dt);
     { const sp=Math.min(1,ball.vy/POWER_MAX); setRollVolume(ball.gutter?0.25:0.35+0.45*sp); }
     const laneEdge=PLAY, gutEdge=PLAY;   // bumpers bounce at the lane edge; gutter once the ball's center reaches it (edge trick shots stay up, no floating)
@@ -1147,7 +1151,7 @@ function noteRaf(t){ if(_rafPrev){ const d=t-_rafPrev; if(d>2&&d<60){ _rafD.push
 function wake(){ _busyT=performance.now(); }
 ['pointerdown','pointermove','keydown','wheel','touchstart','resize','visibilitychange'].forEach(ev=>window.addEventListener(ev,wake,{passive:true}));
 function gfxActive(){ return !(phase==='menu'||phase==='over'||phase==='aim')||dragging||freecam; }
-function gfxStill(){ return true; }
+function gfxStill(){ return !(discoFx&&discoFx.visible); }   /* the disco lights keep moving */
 function gfxPlaying(){ return !(phase==='menu'||phase==='over')&&!document.getElementById('settings').classList.contains('open'); }
 // frames land on whole display refreshes (60 fps is 60 on a 60 Hz screen and 72 on a 144 Hz one, not a jittery 65)
 function frameGap(t){ if(gfxActive()) _busyT=t; _idle=t-_busyT>1500; const want=_idle?(t-_busyT>3000?66.7:(PERF?50:33.3)):(PERF?33.3:16.7), r=_refresh, k=Math.max(1,Math.floor(want/r+0.25)); _target=k*r; return _target-r*0.5; }
@@ -1192,6 +1196,7 @@ function loop(t){
     if(phase==='rolling'){ const n=6; for(let k=0;k<n;k++) step(dt/n); }
     else if(phase==='returning'){ stepReturn(dt); }
     if(msgT>0){ msgT-=dt; if(msgT<=0) document.getElementById('msg').textContent=''; }
+    if(discoFx&&discoFx.visible) discoStep(t/1000);
     if(renderer && ball){ sync(dt); if(freecam) updateFreecam(dt); else updateCamera(dt); renderer.render(scene,camera); }   // render even in the menu (lanes behind the title)
   }catch(err){ showFatal(err); }   // one bad frame shouldn't kill the loop / go black
   perfSample(raw,performance.now()-c0);
@@ -1367,6 +1372,7 @@ function applyTheme(id){
   muralOffX=t.muralX||0;
   applyMural(settings.cosmic?'cosmic.png':t.mural);
   applyCosmic();                                         // lights/glows/mural-tint based on settings.cosmic
+  applyDisco();
   highlightBall(); highlightTheme();
   saveSettings();
 }
@@ -1408,6 +1414,48 @@ function applyCosmic(){
   for(const m of pinGlow ){ if(m&&m.emissive){ m.emissive.set(pg); m.emissiveIntensity=(pg?0.9:1); m.needsUpdate=true; } }
   // (4) blacklight tint on the mural (MeshBasic ignores lights, so tint its color)
   if(muralMat) muralMat.color.set(on?0x8f9cff:0xffffff);
+}
+// Disco theme (a theme with `disco:true`): the mural's mirror ball spins, light flecks wheel across the room
+// (thrown from a point over the lanes, so they fall on the lane and walls rather than bunching at the back),
+// and colored spotlights sweeping the lanes (fewer on Medium, none on Low)
+let discoFx=null, discoBall=null, discoDots=null, discoDirs=null, discoSpots=[];
+const DISCO_COLS=[0xff3caa,0x3cc8ff,0xffd23c,0x7dff6a,0xb45aff,0xff8a2a], DISCO_C=new THREE.Vector3(0,166,430);
+function discoTex(){ const c=document.createElement('canvas'); c.width=512; c.height=256; const g=c.getContext('2d');
+  g.fillStyle='#1a1a22'; g.fillRect(0,0,512,256);
+  for(let y=0;y<16;y++){ const n=Math.max(6,Math.round(32*Math.cos((y+0.5-8)/16*Math.PI))), w=512/n;
+    for(let x=0;x<n;x++){ const v=90+Math.random()*165|0, k=Math.random(); g.fillStyle=k<0.08?'#fff':k<0.16?`rgb(${v},${v*0.75|0},${v})`:k<0.24?`rgb(${v*0.8|0},${v*0.9|0},${v})`:`rgb(${v},${v},${v})`; g.fillRect(x*w+1.5,y*16+1.5,w-3,13); } }
+  const t=new THREE.CanvasTexture(c); t.anisotropy=2; return t; }
+function dotTex(){ const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d'), r=g.createRadialGradient(32,32,0,32,32,32);
+  r.addColorStop(0,'rgba(255,255,255,1)'); r.addColorStop(0.35,'rgba(255,255,255,0.85)'); r.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=r; g.fillRect(0,0,64,64); return new THREE.CanvasTexture(c); }
+function buildDisco(){
+  discoFx=new THREE.Group();
+  const tx=discoTex();
+  const bR=muralH0*0.255; discoBall=new THREE.Mesh(new THREE.SphereGeometry(bR,PERF?16:28,PERF?10:16), PERF?new THREE.MeshBasicMaterial({map:tx}):new THREE.MeshStandardMaterial({map:tx,emissiveMap:tx,emissive:0xffffff,emissiveIntensity:0.6,metalness:0.4,roughness:0.3,flatShading:true}));
+  discoBall.position.set(0,20+muralH0*0.6,LANE_LEN+29.8-bR-1); discoFx.add(discoBall);   /* sits over the mural's painted ball, which it spins in place of */
+  const N=PERF?90:220; discoDirs=[];
+  const pos=new Float32Array(N*3), col=new Float32Array(N*3), cc=new THREE.Color();
+  for(let i=0;i<N;i++){ const y=-0.92+Math.random()*1.55, r=Math.sqrt(1-y*y), a=Math.random()*Math.PI*2; discoDirs.push([r*Math.cos(a),y,r*Math.sin(a),Math.random()*6.28]);
+    cc.setHex(Math.random()<0.55?0xffffff:DISCO_COLS[i%DISCO_COLS.length]); col[i*3]=cc.r; col[i*3+1]=cc.g; col[i*3+2]=cc.b; }
+  const dg=new THREE.BufferGeometry(); dg.setAttribute('position',new THREE.BufferAttribute(pos,3)); dg.setAttribute('color',new THREE.BufferAttribute(col,3));
+  discoDots=new THREE.Points(dg,new THREE.PointsMaterial({size:PERF?11:13,map:dotTex(),vertexColors:true,transparent:true,opacity:0.9,depthWrite:false,blending:THREE.AdditiveBlending}));
+  discoDots.frustumCulled=false; discoFx.add(discoDots);
+  const nS=PERF?0:(GFX===1?2:3);
+  for(let i=0;i<nS;i++){ const sp=new THREE.SpotLight(DISCO_COLS[i*2],2.2,0,0.15,0.55,1); sp.position.set((i-(nS-1)/2)*110,205,120+i*60); discoFx.add(sp); discoFx.add(sp.target); discoSpots.push(sp); }
+  scene.add(discoFx);
+}
+function applyDisco(){ if(!scene) return; const on=!!themeById(settings.theme).disco&&!settings.cosmic; if(on&&!discoFx) buildDisco(); if(discoFx) discoFx.visible=on; }
+// the flecks: each mirror facet's ray, turned with the ball, lands on whichever room surface it hits first
+function discoStep(t){
+  const rot=t*0.38, cr=Math.cos(rot), sr=Math.sin(rot); discoBall.rotation.y=-rot;   /* three.js turns +y the other way from the fleck math below, so this keeps them turning together */
+  const XW=NEIGH_LANES*LANE_PITCH+GUT+35, ZA=-215, ZB=LANE_LEN+28, YT=211, YB=0.8, P=discoDots.geometry.attributes.position.array, C=DISCO_C;
+  for(let i=0;i<discoDirs.length;i++){ const d=discoDirs[i], dx=d[0]*cr-d[2]*sr, dy=d[1], dz=d[0]*sr+d[2]*cr;
+    let k=1e9; if(dx) k=Math.min(k,((dx>0?XW:-XW)-C.x)/dx); if(dy) k=Math.min(k,((dy>0?YT:YB)-C.y)/dy); if(dz) k=Math.min(k,((dz>0?ZB:ZA)-C.z)/dz);
+    P[i*3]=C.x+dx*k; P[i*3+1]=C.y+dy*k; P[i*3+2]=C.z+dz*k; }
+  discoDots.geometry.attributes.position.needsUpdate=true;
+  discoDots.material.opacity=0.75+0.2*Math.sin(t*7);
+  for(let i=0;i<discoSpots.length;i++){ const sp=discoSpots[i], ph=t*(0.55+i*0.17)+i*2.1;
+    sp.target.position.set(Math.sin(ph)*95, 0, 380+Math.sin(ph*0.63+i)*300); sp.target.updateMatrixWorld();
+    const ci=Math.floor(t/2.4+i*2)%DISCO_COLS.length; sp.color.setHex(DISCO_COLS[ci]); }
 }
 function applyBall(id){ settings.ball=id; saveSettings(); if(!ballMat) return; const e=ballEntry(id);
   ballMat.color.set(0xffffff); ballMat.map=loadTex(TEX+e.file,()=>{ballMat.needsUpdate=true;});
@@ -1463,6 +1511,7 @@ function builderToTheme(){
 function applyBuilderTheme(t){
   settings.cosmic=false;
   if(cosmicLights) cosmicLights.visible=false;
+  if(discoFx) discoFx.visible=false;
   if(scene&&scene.fog){ scene.fog.near=700; scene.fog.far=2000; }
   regenWood(t.wood); regenSep(t.sep);
   (t.stripes||[]).forEach((c,i)=>{ if(stripeMats[i]){ stripeMats[i].color.setHex(c); stripeMats[i].needsUpdate=true; } });
@@ -1617,22 +1666,19 @@ function setupSettings(){
   document.getElementById('cog').addEventListener('click',()=>{ modal.classList.add('open'); requestAnimationFrame(scrollToSelections); });
   document.getElementById('settingsClose').addEventListener('click',()=>modal.classList.remove('open'));
   modal.addEventListener('click',e=>{ if(e.target===modal) modal.classList.remove('open'); });   // click backdrop to close
+  settings.fps=false;   /* the frame rate readout is no longer in Settings; set settings.fps=true from the console to see it */
   const bumpBtn=document.getElementById('setBumpers');
-  const optBtn=document.getElementById('setFps');
   function refreshToggles(){
     bumpBtn.classList.toggle('on',settings.bumpers); bumpBtn.textContent='Bumpers: '+(settings.bumpers?'On':'Off');
-    optBtn.classList.toggle('on',!!settings.fps); optBtn.textContent='Frame rate readout: '+(settings.fps?'On':'Off'); document.getElementById('fps').style.display=settings.fps?'block':'none';
+    document.getElementById('fps').style.display=settings.fps?'block':'none';
   }
   refreshToggles();
   bumpBtn.addEventListener('click',()=>{ setBumpers(!settings.bumpers); refreshToggles(); });
-  optBtn.addEventListener('click',()=>{ settings.fps=!settings.fps; saveSettings(); refreshToggles(); }); gfxRadios();
-  // curve sensitivity slider
-  const curveEl=document.getElementById('curveSens'), curveVal=document.getElementById('curveVal');
-  if(curveEl){
-    const pct=Math.round((settings.curveSens!=null?settings.curveSens:0.25)*100);
-    curveEl.value=pct; curveVal.textContent=pct+'%';
-    curveEl.addEventListener('input',()=>{ settings.curveSens=(+curveEl.value)/100; curveVal.textContent=curveEl.value+'%'; saveSettings(); });
-  }
+  gfxRadios();
+  // curve sensitivity: Off, Low (10%) or High (25%); older saved slider values snap to the nearest
+  { const cs=settings.curveSens!=null?+settings.curveSens:0; settings.curveSens=cs<=0.05?0:cs<0.175?0.1:0.25;
+    document.querySelectorAll('input[name="curve"]').forEach(r=>{ r.checked=(+r.value===settings.curveSens);
+      r.addEventListener('change',()=>{ if(!r.checked) return; settings.curveSens=+r.value; saveSettings(); }); }); }
   document.getElementById('newGameBtn').addEventListener('click',()=>{
     clearGame(); if(gfxSwitch()) return; getAC(); initSfx(); newGame(); phase='aim';
     document.getElementById('ov').classList.remove('show');   // dismiss the title overlay
