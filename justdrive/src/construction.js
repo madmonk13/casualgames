@@ -100,6 +100,7 @@ export class Construction {
     for (const [x, z, y] of list) this.cones.push({ home: [x, z], homeY: y, x, z, y: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), spin: new THREE.Vector3(), state: 'up', rest: 0 });
     for (const im of this.coneMeshes) {
       this.scene.remove(im);
+      im.material.dispose(); // (the geometry's shared: CONE_PARTS)
       im.dispose();
     }
     const n = this.cones.length;

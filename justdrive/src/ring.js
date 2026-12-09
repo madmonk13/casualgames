@@ -40,14 +40,17 @@ export class Ring {
     this.group = new THREE.Group();
     scene.add(this.group);
     this.cs = countryside;
-    city.addArea(
-      {
-        x0: FOOT, x1: GROUND_E, z0: -RING_N, z1: RING_N,
-        contains: (x, z) => this.contains(x, z),
-        height: (x, z) => this.height(x, z),
-      },
-      true,
-    );
+    // (as bands round the town rather than one box over it all, so the town's own lookups, which
+    // are most of them, never have to ask it: the north and south, less Maple Grove and the
+    // harbor's land, and the east between them)
+    const height = (x, z) => this.height(x, z), notGrove = (x, z) => !(x <= WEST.x1 && Math.abs(z) <= WEST.z1);
+    const bands = [
+      { x0: FOOT, x1: GROUND_E, z0: LIMIT, z1: RING_N, contains: notGrove },
+      { x0: FOOT, x1: -HARBOR_HW, z0: -RING_N, z1: -LIMIT, contains: notGrove },
+      { x0: HARBOR_HW, x1: GROUND_E, z0: -RING_N, z1: -LIMIT },
+      { x0: LIMIT, x1: GROUND_E, z0: -LIMIT, z1: LIMIT },
+    ];
+    for (const band of bands) city.addArea({ ...band, height }, true);
     // the countryside's trees on it, solid
     for (const [x, z, s] of countryside.trees || []) {
       if (!this.contains(x, z) || x > RING_E - 1 || Math.abs(z) > RING_N - 1) continue;

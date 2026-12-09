@@ -16,7 +16,7 @@ import { LIMIT } from './city.js';
 import { contactOn, spinFor } from './bump.js';
 
 const ACCEL = 9; // m/s² of pull from a standstill...
-const TOP = 31; // ...fading to nothing at this speed (about 70 mph)
+const TOP = 40.3; // ...fading to nothing at this speed (with the drag, the coupe tops out at 79 mph)
 const BRAKE = 22; // m/s² with the brake pedal down
 const REVERSE = 6; // m/s² backing up...
 const REV_TOP = 9; // ...up to this speed
@@ -28,6 +28,7 @@ const STEER_FALLOFF = 18; // ...halving by this speed (m/s), so it's stable flat
 const GRIP = 11; // how fast the tyres kill sideways slip
 const SLIDE_GRIP = 2.2; // braking hard into a turn: the back lets go
 const BUMP = 0.25; // bounce off walls
+const AXES = ['x', 'z'], NO_AXES = []; // (for collide(), every frame)
 const GRAVITY = 14;
 const AIR_STEER = 0.25; // a little steering in the air
 const LAND_FREE = 4; // landing harder than this (m/s into the ground) rattles the food
@@ -40,21 +41,23 @@ export const CAR_HL = 2.15;
 // (slideFrom: how fast you must be going for a hard brake into a turn to break the back loose;
 // fragile: how much a hit hurts it, against the coupe's 1)
 const CAR = { hw: CAR_HW, hl: CAR_HL, accel: ACCEL, top: TOP, wheelbase: WHEELBASE, steer: STEER_MAX, grip: GRIP, slideGrip: SLIDE_GRIP, slideFrom: 9, rear: 1.35, track: 0.82, tyre: 0.24, mass: 1, fragile: 1 };
-// Each body style drives its own way, round the coupe's all-rounder
+// Each body style drives its own way, round the coupe's all-rounder. (top: where the engine stops
+// pulling; air drag holds each a little under it. Flat out on the level: supercar 88 mph, muscle
+// 85, coupe 79, bike 78, roadster 77, hatch and pickup 74)
 const STYLE_HANDLING = {
   coupe: {},
   // nimble and grippy: turns in tight, light, but not much at the top end
-  hatch: { accel: 9.5, top: 29, wheelbase: 2.45, steer: 0.68, grip: 12.5, slideGrip: 2.6, mass: 0.85, fragile: 1.05 },
+  hatch: { accel: 9.5, top: 36.9, wheelbase: 2.45, steer: 0.68, grip: 12.5, slideGrip: 2.6, mass: 0.85, fragile: 1.05 },
   // big launch and top speed, heavy, and a loose back end that steps out at the slightest excuse
-  muscle: { accel: 10.8, top: 33.5, wheelbase: 2.75, steer: 0.58, grip: 9.5, slideGrip: 1.5, slideFrom: 6, mass: 1.25 },
+  muscle: { accel: 10.8, top: 43.2, wheelbase: 2.75, steer: 0.58, grip: 9.5, slideGrip: 1.5, slideFrom: 6, mass: 1.25 },
   // heavy and slow to turn, but it shrugs off knocks and shoves traffic aside
-  pickup: { accel: 8, top: 29, wheelbase: 2.95, steer: 0.56, grip: 10, slideGrip: 2.4, mass: 1.6, fragile: 0.65 },
+  pickup: { accel: 8, top: 37.7, wheelbase: 2.95, steer: 0.56, grip: 10, slideGrip: 2.4, mass: 1.6, fragile: 0.65 },
   // the fastest and grippiest, and the most fragile
-  supercar: { accel: 11.5, top: 34.5, wheelbase: 2.55, steer: 0.62, grip: 13.5, slideGrip: 2.8, slideFrom: 11, mass: 0.95, fragile: 1.4 },
+  supercar: { accel: 11.5, top: 44.8, wheelbase: 2.55, steer: 0.62, grip: 13.5, slideGrip: 2.8, slideFrom: 11, mass: 0.95, fragile: 1.4 },
   // light and eager to turn, a touch less top speed
-  roadster: { accel: 9.8, top: 30, wheelbase: 2.4, steer: 0.68, grip: 11.8, slideGrip: 2.3, mass: 0.8, fragile: 1.1 },
+  roadster: { accel: 9.8, top: 38.6, wheelbase: 2.4, steer: 0.68, grip: 11.8, slideGrip: 2.3, mass: 0.8, fragile: 1.1 },
 };
-export const BIKE_HANDLING = { hw: 0.42, hl: 1.08, accel: 10.5, top: 30, wheelbase: 1.45, steer: 0.5, grip: 9, slideGrip: 2.6, slideFrom: 9, fragile: 1, rear: 0.7, track: 0, tyre: 0.14, mass: 0.35 };
+export const BIKE_HANDLING = { hw: 0.42, hl: 1.08, accel: 10.5, top: 38.9, wheelbase: 1.45, steer: 0.5, grip: 9, slideGrip: 2.6, slideFrom: 9, fragile: 1, rear: 0.7, track: 0, tyre: 0.14, mass: 0.35 };
 const HIT_FREE = 2.5; // closing slower than this is a nudge, not a hit
 const ON_RAMP = 0.35; // this close under a ramp's deck with your middle over it, you're on it (see collide)
 const CAR_TALL = 1.5; // for walls that only stand at some heights (a garage's)
@@ -133,7 +136,7 @@ export class Car {
     this.contact = true; // the smoke and sound code expect these
     this.crashed = null;
     this.onOil = false;
-    this.lastIn = null; // the last place it was on ground outside town (an area), for collide()
+    this.lastIn = { x: 0, z: 0, ok: false }; // the last place it was on ground outside town (an area), for collide()
     this.hits = []; // { kind, speed, x, z, vehicle? } since the game last read them
     this.smashed = []; // chimneys (their solids) knocked off since the game last read them
     this.health = MAX_HEALTH;
@@ -322,9 +325,13 @@ export class Car {
     const inArea = city.areaAt(p.x, p.z);
     let held = false;
     const lim0 = LIMIT - this.handling.hw;
-    if (inArea) this.lastIn = { x: p.x, z: p.z };
-    else if (Math.abs(p.x) <= lim0 && Math.abs(p.z) <= lim0) this.lastIn = null; // (in town)
-    else if (this.lastIn && (Math.abs(p.x) > lim0 || Math.abs(p.z) > lim0) && Math.hypot(p.x - this.lastIn.x, p.z - this.lastIn.z) < 20) {
+    const last = this.lastIn; // (one object, reused: this runs every frame)
+    if (inArea) {
+      last.x = p.x;
+      last.z = p.z;
+      last.ok = true;
+    } else if (Math.abs(p.x) <= lim0 && Math.abs(p.z) <= lim0) last.ok = false; // (in town)
+    else if (last.ok && (Math.abs(p.x) > lim0 || Math.abs(p.z) > lim0) && Math.hypot(p.x - this.lastIn.x, p.z - this.lastIn.z) < 20) {
       const nx = p.x - this.lastIn.x, nz = p.z - this.lastIn.z, l = Math.hypot(nx, nz) || 1;
       p.x = this.lastIn.x;
       p.z = this.lastIn.z;
@@ -336,7 +343,7 @@ export class Car {
       held = true;
     }
     // the edge of town (except where the road carries on out of it: the tunnel, the harbor)
-    for (const axis of inArea || held ? [] : ['x', 'z']) {
+    for (const axis of inArea || held ? NO_AXES : AXES) {
       const lim = LIMIT - this.handling.hw;
       if (Math.abs(p[axis]) > lim) {
         const into = v[axis] * Math.sign(p[axis]);

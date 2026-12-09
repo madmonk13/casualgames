@@ -258,6 +258,7 @@ export class Rail {
       c.rhw = RAIL_HW;
       c.eta = Infinity;
       c.occ = false;
+      c.beaten = false;
       c.warn = false;
       c.arm = 1; // 1 up, 0 down
       c.on = false;
@@ -889,6 +890,7 @@ export class Rail {
         if (a < 700) eta = Math.min(eta, this.eta(t, a - c.half - 1.5));
       }
       c.occ = occ;
+      if (!occ && eta > 6) c.beaten = false; // (that train's been through: the next can be beaten)
       c.eta = occ ? 0 : eta;
       const warn = occ || eta < WARN, down = occ || eta < DOWN;
       c.arm = clamp(c.arm + (down ? -dt / ARM_DOWN : dt / ARM_UP), 0, 1);
@@ -953,7 +955,12 @@ export class Rail {
       if (this.prev) {
         for (const c of this.crossings) {
           if (Math.abs(p.x - c.x) > c.hw + 1 || Math.abs(p.y - c.y) > 4 || Math.abs(p.z - c.zc) > 20) continue;
-          if (Math.sign(this.prev.z - c.zc) !== Math.sign(p.z - c.zc) && !c.occ && c.eta < 3) ev.push({ kind: 'beat', x: p.x, z: p.z });
+          // (once per train: going back and forth over it again before that train has been through
+          // doesn't count again)
+          if (Math.sign(this.prev.z - c.zc) !== Math.sign(p.z - c.zc) && !c.occ && c.eta < 3 && !c.beaten && player.speed > 3) {
+            c.beaten = true;
+            ev.push({ kind: 'beat', x: p.x, z: p.z });
+          }
         }
       }
       this.prev = { x: p.x, z: p.z };

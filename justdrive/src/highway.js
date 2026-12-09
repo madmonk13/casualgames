@@ -31,6 +31,13 @@ const BAR = 0.5, BAR_H = 1.0; // the side barriers: thickness and height
 // south; HL: how far along the hole reaches either side of the street's middle)
 const BREAKS = [{ i: 6, side: 1 }, { i: 7, side: -1 }];
 const BREAK_HL = 9.5;
+// a sawhorse's parts: each a shape, a colour, and where it goes on the sawhorse ([dx, dy] from its foot)
+const HORSE = [
+  { geo: new THREE.BoxGeometry(0.6, 0.25, 0.08), mat: new THREE.MeshLambertMaterial({ color: 0xe8332a }), at: [[-0.3, 0.88], [0.9, 0.88]] },
+  { geo: new THREE.BoxGeometry(0.6, 0.25, 0.08), mat: new THREE.MeshLambertMaterial({ color: 0xf4f4ef }), at: [[-0.9, 0.88], [0.3, 0.88]] },
+  { geo: new THREE.BoxGeometry(0.1, 0.75, 0.7), mat: new THREE.MeshLambertMaterial({ color: 0x9aa0a8 }), at: [[-1.0, 0.375], [1.0, 0.375]] },
+];
+const HM = new THREE.Matrix4();
 const MED = 1.0; // half width of the painted median down the middle (the lamps stand on it)
 const MED_H = 0; // (the lamps' foot, on the median)
 const LANE = 3.5, LANES = 4; // four lanes each way
@@ -284,6 +291,8 @@ export class Highway {
       for (const dx of [-BREAK_HL + 1, 0, BREAK_HL - 1]) this.cones.push([gx + dx, zh - sg * 1.2, hAt(gx + dx) + 0.02]);
     }
 
+    this.drawHorses();
+
     // ---------- meshes ----------
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     B.meshes(this.group, mat, { shadow: true, receive: true });
@@ -292,44 +301,65 @@ export class Highway {
     this.map = pts.filter((p, k) => k % 3 === 0 || k === pts.length - 1);
   }
 
-  // a sawhorse at (x, z) on the deck at height y, along the road: striped boards on two legs. Drive
-  // into it and it smashes (its solid's smash; main.js throws the pieces)
+  // a sawhorse at (x, z) on the deck at height y, along the road: striped boards on two legs. All
+  // of them are drawn as instances of the same few parts (HORSE). Drive into one and it smashes (its
+  // solid's smash: main.js throws pieces made with horsePieces())
   sawhorse(city, x, z, y) {
-    const g = new THREE.Group(), RED = new THREE.MeshLambertMaterial({ color: 0xe8332a }), WHITE = new THREE.MeshLambertMaterial({ color: 0xf4f4ef });
-    const GREY = new THREE.MeshLambertMaterial({ color: 0x9aa0a8 });
-    for (let k = 0; k < 4; k++) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.25, 0.08), k % 2 ? RED : WHITE);
-      b.position.set(-0.9 + k * 0.6, 0.88, 0);
-      g.add(b);
-    }
-    for (const dx of [-1.0, 1.0]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.75, 0.7), GREY);
-      leg.position.set(dx, 0.375, 0);
-      g.add(leg);
-    }
-    g.position.set(x, y, z);
-    for (const c of g.children) c.castShadow = true;
-    this.group.add(g);
     const s = city.addSolid(x - 1.2, z - 0.3, x + 1.2, z + 0.3, 'barrier', 1);
     s.y0 = y - 0.5;
     s.y1 = y + 1.0;
     s.smash = {
-      kind: 'sawhorse', x, y: y + 0.6, z, group: g,
+      kind: 'sawhorse', x, y: y + 0.6, z, k: this.horses.length,
       hit: () => {
         s.down = true;
-        g.visible = false;
+        this.showHorse(s.smash.k, false);
       },
     };
     return s;
   }
 
+  // once they're all placed: an instanced mesh for each kind of part
+  drawHorses() {
+    this.horseMeshes = HORSE.map(({ geo, mat, at }) => {
+      const im = new THREE.InstancedMesh(geo, mat, this.horses.length * at.length);
+      im.castShadow = true;
+      this.group.add(im);
+      return im;
+    });
+    this.resetHorses();
+  }
+
+  showHorse(k, on) {
+    const sm = this.horses[k].smash;
+    HORSE.forEach(({ at }, n) => {
+      const im = this.horseMeshes[n];
+      at.forEach(([dx, dy], j) => im.setMatrixAt(k * at.length + j, on ? HM.makeTranslation(sm.x + dx, sm.y - 0.6 + dy, sm.z) : HM.makeScale(0, 0, 0)));
+      im.instanceMatrix.needsUpdate = true;
+    });
+  }
+
+  // the pieces of smashed sawhorse k, where they stood, for main.js to throw
+  horsePieces(k) {
+    const sm = this.horses[k].smash, out = [];
+    for (const { geo, mat, at } of HORSE) {
+      for (const [dx, dy] of at) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(sm.x + dx, sm.y - 0.6 + dy, sm.z);
+        m.updateMatrixWorld();
+        out.push(m);
+      }
+    }
+    return out;
+  }
+
   // the sawhorses back up (a new run)
   resetHorses() {
-    for (const s of this.horses) {
+    this.horses.forEach((s, k) => {
       s.down = false;
-      s.smash.group.visible = true;
-    }
+      this.showHorse(k, true);
+    });
   }
+
 
   // the minimap: drawn over the streets, since it's up above them
   drawMap(ctx, tx, tz, k) {

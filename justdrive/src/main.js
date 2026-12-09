@@ -839,7 +839,7 @@ function handleSmashes() {
     const sm = c.smash;
     if (sm.kind === 'sawhorse') {
       // the boards and legs, flying
-      for (const part of sm.group.children) debris.throw(part, { x: body.vel.x * (0.5 + Math.random() * 0.5), z: body.vel.z * (0.5 + Math.random() * 0.5) });
+      for (const part of highway.horsePieces(sm.k)) debris.throw(part, { x: body.vel.x * (0.5 + Math.random() * 0.5), z: body.vel.z * (0.5 + Math.random() * 0.5) });
       sfx.thud('barrier');
       shake = Math.max(shake, 0.15);
       continue;
