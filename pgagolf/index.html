@@ -401,7 +401,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.34 · Updated Dec 7, 2026</div>
+  <div id="ver">Version 0.9.35 · Updated Dec 8, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -2011,9 +2011,12 @@ function buildMaterials(){
   const dt=detailTex(), sg=sandGrain();
   M.detail=toTex(dt.color,{repeat:[1,1]});
   M.cupHole={value:new THREE.Vector3(0,0,-1)};   /* the cup: x, z and radius of the hole cut out of the ground (radius < 0: none) */
-  const detailed=m=>{ m.onBeforeCompile=sh=>{ sh.uniforms.detailMap={value:M.detail}; sh.uniforms.cupHole=M.cupHole;
+  /* the green's height colouring is painted into the turf itself (a texture over the green's box), so it lies on the ground and the cup still cuts through it;
+     it changes the turf's hue but keeps its brightness, so the lighting and mowing stripes still read */
+  M.heatMap={value:new THREE.DataTexture(new Uint8Array(4),1,1)}; M.heatBox={value:new THREE.Vector4(0,0,0,0)}; M.heatOn={value:0};
+  const detailed=m=>{ m.onBeforeCompile=sh=>{ sh.uniforms.detailMap={value:M.detail}; sh.uniforms.cupHole=M.cupHole; sh.uniforms.heatMap=M.heatMap; sh.uniforms.heatBox=M.heatBox; sh.uniforms.heatOn=M.heatOn;
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vWXZ;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWXZ=(modelMatrix*vec4(position,1.0)).xz;');
-      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D detailMap; uniform vec3 cupHole; varying vec2 vWXZ;').replace('#include <clipping_planes_fragment>','if(length(vWXZ-cupHole.xy)<cupHole.z) discard;\n#include <clipping_planes_fragment>')
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D detailMap; uniform vec3 cupHole; uniform sampler2D heatMap; uniform vec4 heatBox; uniform float heatOn; varying vec2 vWXZ;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n if(heatOn>0.0){ vec2 hu=(vWXZ-heatBox.xy)*heatBox.zw; if(hu.x>0.0&&hu.x<1.0&&hu.y>0.0&&hu.y<1.0){ vec4 hc=texture2D(heatMap,hu); vec3 hl=hc.rgb*hc.rgb; float ha=hc.a*heatOn, tl=dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722)), hlL=max(dot(hl,vec3(0.2126,0.7152,0.0722)),0.02); diffuseColor.rgb=mix(diffuseColor.rgb,hl*(tl*1.15/hlL),ha*0.9); } }').replace('#include <clipping_planes_fragment>','if(length(vWXZ-cupHole.xy)<cupHole.z) discard;\n#include <clipping_planes_fragment>')
         .replace('#include <map_fragment>','#include <map_fragment>\n#ifdef USE_MAP\n { float sm=1.0-step(0.75,texelColor.a); float rk=sin(dot(vWXZ,vec2(0.8,0.6))*24.0+sin(vWXZ.x*0.55+vWXZ.y*0.4)*2.5); float fd=clamp(1.0-length(cameraPosition.xz-vWXZ)/45.0,0.0,1.0); diffuseColor.rgb*=1.0-sm*fd*0.17*smoothstep(0.1,1.0,rk); diffuseColor.a=1.0; }\n#endif\n vec3 dd=texture2D(detailMap,vWXZ/1.3).rgb; float dc=texture2D(detailMap,vWXZ/9.0).r; diffuseColor.rgb*=dd*dd*1.22*(0.82+dc*dc*0.3);   // detail is sRGB: square ≈ linear'); }; return m; };
   M.ground=detailed(new THREE.MeshStandardMaterial({roughness:0.95}));            // inner course: crisp surface map
   M.groundFar=detailed(new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.95}));   // beyond it: vertex-coloured rough
@@ -2587,11 +2590,13 @@ function buildOuterLand(gOut){
   envForest(list,holeGroup);
 }
 // putting aids: a grid draped over the green (shows the lay of the land) and dots that drift downhill
+/* the aids leave a clear ring round the cup (it can be drawn up to ~3× size from afar), so the hole always shows */
+function nearCup(x,z){ return Math.hypot(x-H.pin[0],z-H.pin[1])<0.3; }
 function buildGreenAids(){
   const G=H.green, R=Math.max(G.rx,G.rz)*1.3, [cx,cz]=G.c, sp=0.6, st=0.2, pts=[];
   const on=(x,z)=>ellR(G,x,z)<1.12;
   for(let k=-R;k<=R;k+=sp) for(const dirX of [true,false]) for(let t=-R;t<R;t+=st){ const x0=dirX?cx+t:cx+k, z0=dirX?cz+k:cz+t, x1=dirX?x0+st:x0, z1=dirX?z0:z0+st;
-    if(on(x0,z0)&&on(x1,z1)) pts.push(x0,hAt(x0,z0)+0.012,z0,x1,hAt(x1,z1)+0.012,z1); }
+    if(on(x0,z0)&&on(x1,z1)&&!nearCup((x0+x1)/2,(z0+z1)/2)) pts.push(x0,hAt(x0,z0)+0.012,z0,x1,hAt(x1,z1)+0.012,z1); }
   const gg=new THREE.BufferGeometry(); gg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
   greenGrid=new THREE.LineSegments(gg,new THREE.LineBasicMaterial({color:settings.tod===3?0x9fd8ff:0x0b3a9e,transparent:true,opacity:settings.tod===3?0.8:0.7,depthWrite:false,toneMapped:false,fog:false})); greenGrid.visible=false; holeGroup.add(greenGrid);
   buildContourAids(G,on);
@@ -2623,10 +2628,10 @@ function buildContourAids(G,on){
       const ed=(h1,h2,x1,z1,x2,z2)=>{ if((h1-v)*(h2-v)<0){ const t=(v-h1)/(h2-h1); p.push(x1+(x2-x1)*t,z1+(z2-z1)*t); } };
       ed(ha,hb,X,Z,X+s,Z); ed(hb,he,X+s,Z,X+s,Z+s); ed(he,hd,X+s,Z+s,X,Z+s); ed(hd,ha,X,Z+s,X,Z);
       for(let q=0;q+3<p.length;q+=4) fn(p[q],p[q+1],p[q+2],p[q+3],L,v); } } };
-  march(dh,(ax,az,bx,bz,L,v)=>{ const mx2=(ax+bx)/2, mz=(az+bz)/2, [gx,gz]=grad(mx2,mz), g=Math.hypot(gx,gz);
+  march(dh,(ax,az,bx,bz,L,v)=>{ const mx2=(ax+bx)/2, mz=(az+bz)/2, [gx,gz]=grad(mx2,mz), g=Math.hypot(gx,gz); if(nearCup(mx2,mz)) return;
         slopeCol(g,c); pos.push(ax,y(ax,az),az,bx,y(bx,bz),bz); col.push(c.r,c.g,c.b,c.r,c.g,c.b); if(g>0.004) segs.push(mx2,mz,v);
         const key=L+':'+Math.floor(mx2/1.3)+','+Math.floor(mz/1.3);
-        if(g>0.004&&!seen.has(key)){ seen.add(key); const l=Math.min(0.42,dh/g*0.45), ex=mx2-gx/g*l, ez=mz-gz/g*l;
+        if(g>0.004&&!seen.has(key)){ seen.add(key); const l=Math.min(0.42,dh/g*0.45), ex=mx2-gx/g*l, ez=mz-gz/g*l; if(nearCup(ex,ez)) return;
           tpos.push(mx2,y(mx2,mz),mz,ex,y(ex,ez),ez); tcol.push(c.r,c.g,c.b,c.r,c.g,c.b); } });
   const mk=(P,C)=>{ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(C,3));
     const o=new THREE.LineSegments(g,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:0.95,depthWrite:false,toneMapped:false,fog:false})); o.visible=false; o.frustumCulled=false; holeGroup.add(o); return o; };
@@ -2637,21 +2642,16 @@ function buildContourAids(G,on){
     return new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:0.95,depthWrite:false,toneMapped:false,fog:false})); };
   greenLines=mk(pos,col); greenTicks=mk(tpos,tcol); greenLines.add(rib(pos,col,0.025)); greenTicks.add(rib(tpos,tcol,0.02));
   { const dk=tcol.map((v,i)=>[0.03,0.08,0.03][i%3]); greenTicksDark=mk(tpos,dk); greenTicksDark.material.opacity=0.8; const r=rib(tpos,dk,0.014); r.material.opacity=0.8; greenTicksDark.add(r); }   /* (dark arrows over the colouring) */
-  /* elevation map: the green tinted by height (green low, through yellow and orange, to red high), with thin dark contour lines.
+  /* elevation map: the turf itself tinted by height (green low, through yellow and orange, to red high), with thin dark contour lines.
      The colour range runs over the middle 94% of the green's heights, so a steep bank at the edge doesn't wash the rest out */
   { const hv=[]; for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const k=j*n+i; if(In[k]&&ellR(G,x0+i*s,z0+j*s)<0.95) hv.push(Hh[k]); } hv.sort((a,b)=>a-b);
-    const hLo=hv.length?hv[(hv.length*0.03)|0]:lo, hHi=hv.length?hv[(hv.length*0.97)|0]:hi, span=Math.max(0.02,hHi-hLo), V=[], C=[], I=[]; elevKeySpan=span; elevKeyShown=null;
-    /* laid out in the green's own outline (rings out from the middle), so the colouring ends exactly at the green's edge, smooth, not in steps */
-    { const K=36, M=Math.round(clamp((G.rx+G.rz)*5,96,180)), co=Math.cos(G.rot||0), si=Math.sin(G.rot||0), at=(r,t)=>{ r*=(G.shape?shapeR(G.shape,t):1)*(1+0.09*Math.sin(t*3+G.c[0])+0.06*Math.sin(t*5+G.c[1])); const u=Math.cos(t)*r*G.rx, w=Math.sin(t)*r*G.rz;   /* (the same wobbly edge as ellR) */ return [G.c[0]+co*u+si*w, G.c[1]-si*u+co*w]; };
-      const put=(x,z)=>{ const h=hAt(x,z); V.push(x,h+0.01,z); elevCol((h-hLo)/span,c); C.push(c.r,c.g,c.b); };
-      put(G.c[0],G.c[1]); for(let k=1;k<=K;k++) for(let m=0;m<M;m++){ const [x,z]=at(k/K*0.998,m/M*Math.PI*2); put(x,z); }
-      const vi=(k,m)=>k===0?0:1+(k-1)*M+(m%M);
-      for(let m=0;m<M;m++) I.push(0,vi(1,m),vi(1,m+1));
-      for(let k=1;k<K;k++) for(let m=0;m<M;m++){ const a=vi(k,m), b=vi(k,m+1), d=vi(k+1,m), e=vi(k+1,m+1); I.push(a,d,b,b,d,e); } }
-    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(V,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(C,3)); g.setIndex(I);
-    greenHeat=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0.85,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,fog:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}));
-    greenHeat.visible=false; greenHeat.frustumCulled=false; greenHeat.renderOrder=1; holeGroup.add(greenHeat);   /* (drawn first: the grid, lines, arrows and dots go on top) */
-    const dp=[], dc=[]; march(dh/2,(ax,az,bx,bz)=>{ if(ellR(G,(ax+bx)/2,(az+bz)/2)<1.0){ dp.push(ax,y(ax,az),az,bx,y(bx,bz),bz); dc.push(0.03,0.08,0.03,0.03,0.08,0.03); } });   /* twice as many lines as the other modes */
+    const hLo=hv.length?hv[(hv.length*0.03)|0]:lo, hHi=hv.length?hv[(hv.length*0.97)|0]:hi, span=Math.max(0.02,hHi-hLo); elevKeySpan=span; elevKeyShown=null;
+    { const NT=PERF?96:160, sz=2*R, cv=document.createElement('canvas'); cv.width=cv.height=NT; const cx2=cv.getContext('2d'), im=cx2.createImageData(NT,NT), D=im.data;
+      for(let jj=0;jj<NT;jj++) for(let ii=0;ii<NT;ii++){ const x=x0+(ii+0.5)/NT*sz, z=z0+(jj+0.5)/NT*sz, e=ellR(G,x,z), q=(jj*NT+ii)*4; if(e>=1.0) continue;
+        elevCol((hAt(x,z)-hLo)/span,c); D[q]=c.r*255; D[q+1]=c.g*255; D[q+2]=c.b*255; D[q+3]=255*clamp((1-e)/0.03,0,1); }
+      cx2.putImageData(im,0,0); const tx=new THREE.CanvasTexture(cv); tx.flipY=false; tx.wrapS=tx.wrapT=THREE.ClampToEdgeWrapping;
+      if(M.heatMap.value&&M.heatMap.value.image&&M.heatMap.value.image.width>1) M.heatMap.value.dispose(); M.heatMap.value=tx; M.heatBox.value.set(x0,z0,1/sz,1/sz); M.heatOn.value=0; }
+    const dp=[], dc=[]; march(dh/2,(ax,az,bx,bz)=>{ if(ellR(G,(ax+bx)/2,(az+bz)/2)<1.0&&!nearCup((ax+bx)/2,(az+bz)/2)){ dp.push(ax,y(ax,az),az,bx,y(bx,bz),bz); dc.push(0.03,0.08,0.03,0.03,0.08,0.03); } });   /* twice as many lines as the other modes */
     greenDark=mk(dp,dc); greenDark.material.opacity=0.75; const dr=rib(dp,dc,0.009); dr.material.opacity=0.75; greenDark.add(dr); }   /* (the contour lines over the colouring) */
   const N=PERF?110:Math.round(clamp(G.rx*G.rz*0.9,130,260)), lp=new Float32Array(N*3), lc=new Float32Array(N*3).fill(1), lf=new Float32Array(N);
   const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.BufferAttribute(lp,3)); lg.setAttribute('color',new THREE.BufferAttribute(lc,3)); lg.setAttribute('aFade',new THREE.BufferAttribute(lf,1));
@@ -2660,20 +2660,20 @@ function buildContourAids(G,on){
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFade;').replace('#include <alphatest_fragment>','diffuseColor.a*=vFade;\n#include <alphatest_fragment>'); };
   lineDots=new THREE.Points(lg,lm); lineDots.visible=false; lineDots.frustumCulled=false; for(const o of [greenGrid,greenLines,greenTicks,greenTicksDark,greenDark,lineDots]) o.traverse(c=>c.renderOrder=2);
   lineDots.userData={segs,dh,age:new Float32Array(N),life:new Float32Array(N),stop:new Float32Array(N),done:new Uint8Array(N)}; holeGroup.add(lineDots);
-  for(let i=0;i<N;i++){ lineDotSpawn(i); lineDots.userData.age[i]=-Math.random()*2.5; }   /* (staggered starts) */
+  for(let i=0;i<N;i++){ lineDotSpawn(i); lineDots.userData.age[i]=-Math.random()*2.4; }   /* (staggered starts) */
 }
-function lineDotSpawn(i){ const U=lineDots.userData, S=U.segs, p=lineDots.geometry.attributes.position;
-  if(!S.length){ U.life[i]=1e9; p.setXYZ(i,0,-999,0); return; }
-  const k=((Math.random()*S.length/3)|0)*3, x=S[k], z=S[k+1]; p.setXYZ(i,x,hAt(x,z)+0.02,z); U.stop[i]=S[k+2]-U.dh; U.age[i]=0; U.life[i]=4; U.done[i]=0; }
-// each dot starts on a line and slides straight downhill (faster where it's steeper) until it reaches the next line down, then fades
+function lineDotSpawn(i){ const U=lineDots.userData, G=H.green, p=lineDots.geometry.attributes.position, R=Math.max(G.rx,G.rz)*1.35;
+  let x=G.c[0], z=G.c[1]; for(let k=0;k<24;k++){ const ax=G.c[0]+(Math.random()*2-1)*R, az=G.c[1]+(Math.random()*2-1)*R; if(ellR(G,ax,az)<0.97){ x=ax; z=az; break; } }
+  p.setXYZ(i,x,hAt(x,z)+0.02,z); U.age[i]=0; U.life[i]=2.4; }
+// dots are scattered evenly over the whole green and each slides downhill for a couple of seconds, its speed set by the slope
+// (about 0.4 m/s at 1%, 0.8 at 2%), so gentle breaks still show as slow drift and only truly flat spots sit still
 function stepLineDots(dt){ const U=lineDots.userData, p=lineDots.geometry.attributes.position, f=lineDots.geometry.attributes.aFade, cl=lineDots.geometry.attributes.color, G=H.green;
   for(let i=0;i<p.count;i++){ U.age[i]+=dt; if(U.age[i]<0){ f.setX(i,0); continue; }
     let x=p.getX(i), z=p.getZ(i); const [gx,gz]=grad(x,z), g=Math.hypot(gx,gz);
-    if(g>0.002&&!U.done[i]){ const v=clamp(45*g,0.45,2.2)*dt; x-=gx/g*v; z-=gz/g*v; }
-    const h=hAt(x,z); if(!U.done[i]&&(h<=U.stop[i]||g<=0.002)){ U.done[i]=1; U.life[i]=Math.min(U.life[i],U.age[i]+0.35); }
+    if(g>0.0015){ const v=Math.min(40*g,1.8)*dt; x-=gx/g*v; z-=gz/g*v; }
     if(U.age[i]>=U.life[i]||ellR(G,x,z)>1.04){ lineDotSpawn(i); f.setX(i,0); continue; }
     slopeCol(g,_ldc); cl.setXYZ(i,_ldc.r,_ldc.g,_ldc.b);
-    f.setX(i,Math.min(1,U.age[i]/0.3,(U.life[i]-U.age[i])/0.35)); p.setXYZ(i,x,h+0.02,z); }
+    f.setX(i,nearCup(x,z)?0:Math.min(1,U.age[i]/0.3,(U.life[i]-U.age[i])/0.4)); p.setXYZ(i,x,hAt(x,z)+0.02,z); }
   p.needsUpdate=true; f.needsUpdate=true; cl.needsUpdate=true; }
 function stepGreenAids(dt){
   const G0=H.green, near=phase==='aim'&&(toPin()-Math.max(G0.rx,G0.rz))*YD<=40;   /* chips and pitches: read the green from here too */
@@ -2682,7 +2682,7 @@ function stepGreenAids(dt){
      Over the colouring, the lines are denser and dark and the arrows dark; without it, both are coloured by steepness */
   const m=settings.slopeMask, gOn=!!(m&1), dOn=!!(m&2), aOn=!!(m&4), cOn=!!(m&8);
   greenGrid.visible=show&&gOn; greenLines.visible=show&&gOn&&!cOn; greenDark.visible=show&&gOn&&cOn; greenTicks.visible=show&&aOn&&!cOn; greenTicksDark.visible=show&&aOn&&cOn;
-  lineDots.visible=show&&dOn; greenHeat.visible=show&&cOn; showElevKey(show&&cOn); if(!show) return;
+  lineDots.visible=show&&dOn; M.heatOn.value=(show&&cOn)?1:0; showElevKey(show&&cOn); if(!show) return;
   greenGrid.material.opacity=(settings.tod===3?0.8:0.7)*(cOn?0.3:0.4);
   if(dOn) stepLineDots(dt);
 }
