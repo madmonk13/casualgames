@@ -81,7 +81,7 @@ const PALETTE = [
 
 export class UI {
   constructor(handlers) {
-    this.h = handlers; // { play(mode), endRun, pause, reset, style(id), colors(colors), sensitivity(k), intros(), view(v), start(where) }
+    this.h = handlers; // { play(mode), endRun, pause, reset, style(id), colors(colors), sensitivity(k), intros(), view(v), start(where), bulletTime() }
     this.prefsOpen = false; // the preferences panel is up; main.js frames the car close-up
     this.tour = { open: false, steps: [], i: 0, mode: null, done: null };
     this.buildTour();
@@ -163,6 +163,13 @@ export class UI {
         this.refreshPrefs();
       };
     }
+    for (const b of document.querySelectorAll('#bt-chips .side-chip')) {
+      b.onclick = () => {
+        this.save.bulletTime = b.dataset.bt === 'on';
+        this.h.bulletTime();
+        this.refreshPrefs();
+      };
+    }
     for (const b of document.querySelectorAll('#start-chips .side-chip')) {
       b.onclick = () => {
         this.save.start = b.dataset.start;
@@ -190,6 +197,8 @@ export class UI {
       this.h.view('chase');
       this.save.start = 'fixed';
       this.h.start('fixed');
+      this.save.bulletTime = true;
+      this.h.bulletTime();
       this.refreshPrefs();
     };
     const sens = $('sens');
@@ -230,6 +239,7 @@ export class UI {
     this.showSensitivity();
     for (const b of document.querySelectorAll('#view-chips .side-chip')) b.classList.toggle('selected', b.dataset.view === this.save.view);
     for (const b of document.querySelectorAll('#start-chips .side-chip')) b.classList.toggle('selected', b.dataset.start === this.save.start);
+    for (const b of document.querySelectorAll('#bt-chips .side-chip')) b.classList.toggle('selected', (b.dataset.bt === 'on') === this.save.bulletTime);
     for (const b of document.querySelectorAll('#gfx-chips .side-chip')) b.classList.toggle('selected', b.dataset.gfx === this.save.graphics);
     const intros = Object.values(this.save.intros).filter(Boolean).length;
     $('btn-intros').textContent = intros === Object.keys(this.save.intros).length ? 'On' : intros === 0 ? 'Off' : 'On for some modes';

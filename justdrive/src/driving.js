@@ -29,7 +29,7 @@ const GRIP = 11; // how fast the tyres kill sideways slip
 const SLIDE_GRIP = 2.2; // braking hard into a turn: the back lets go
 const BUMP = 0.25; // bounce off walls
 const AXES = ['x', 'z'], NO_AXES = []; // (for collide(), every frame)
-const GRAVITY = 14;
+export const GRAVITY = 14;
 const AIR_STEER = 0.25; // a little steering in the air
 const LAND_FREE = 4; // landing harder than this (m/s into the ground) rattles the food
 export const CAR_HW = 0.92; // half width and half length of the car's footprint

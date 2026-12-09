@@ -1,5 +1,5 @@
 // Bits knocked off things: off the player's car (a wing mirror, a bumper, the spoiler), or the
-// bricks of a chimney. A copy of the part tumbles off from where it was, bounces and skids to a
+// bricks of a chimney, a fruit stand. A copy of the part tumbles off from where it was, bounces and skids to a
 // stop, and lies there a while before it's cleared away. A few dozen at most, so they cost next
 // to nothing.
 
@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 const GRAVITY = 14;
 const LIE = 20; // s a part lies in the road
-const MAX = 30; // (the oldest goes when there'd be more)
+const MAX = 50; // (the oldest goes when there'd be more: a smashed fruit stand is about 30 on its own)
 const BOX = new THREE.Box3(), C = new THREE.Vector3(), SZ = new THREE.Vector3(), M = new THREE.Matrix4(), DQ = new THREE.Quaternion(), E = new THREE.Euler();
 
 export class Debris {

@@ -10,7 +10,7 @@ import { buildCar } from './car.js';
 import { damageLook, steamPoint } from './vehicles.js';
 import { Debris } from './debris.js';
 import { setNight } from './nightlights.js';
-import { Car, CAR_HW, CAR_HL, MAX_HEALTH, boxOverlap } from './driving.js';
+import { Car, CAR_HW, CAR_HL, MAX_HEALTH, GRAVITY, boxOverlap } from './driving.js';
 import { Traffic } from './traffic.js';
 import { setBumpCity, setBumpPeers, setScarLook, WRECK } from './bump.js';
 import { Signals } from './signals.js';
@@ -23,6 +23,7 @@ import { Highway } from './highway.js';
 import { LoopTraffic, loopRoute } from './looptraffic.js';
 import { Suburb } from './suburb.js';
 import { Ring } from './ring.js';
+import { FruitStand, pickSpot } from './fruitstand.js';
 import { HarborRoad } from './harborroad.js';
 import { Relay, AREA_NAMES } from './relay.js';
 import { Countryside } from './countryside.js';
@@ -62,6 +63,7 @@ const ROADBLOCK_BONUS = 150; // per star, for getting past a roadblock
 // Joyride stunts: points per second in the air, per second of drift, and per near miss
 const AIR_POINTS = 100, DRIFT_POINTS = 80, NEAR_MISS_POINTS = 50;
 const CHIMNEY_POINTS = 150; // knocking a chimney off a roof (Joyride's stunt points, Getaway's score)
+const FRUIT_POINTS = 250; // driving through the fruit stand (the same)
 const OVER_TRAIN_POINTS = 300, OVER_LINE_POINTS = 120, PLATFORM_POINTS = 100;
 // stunts within COMBO_WINDOW seconds of each other chain into a combo: each one in it is worth
 // COMBO_STEP more of itself than the last, up to COMBO_MAX times
@@ -155,6 +157,7 @@ const countryside = new Countryside(scene, highway); // the farmland, beach and 
 await loadStep('Laying out Maple Grove', 0.7);
 const suburb = new Suburb(scene, city, countryside); // Maple Grove, out west
 const ring = new Ring(scene, { city, countryside }); // and the bank round town, drivable all the way round
+const fruitStand = new FruitStand(scene, city, pickSpot(city)); // downtown somewhere (a new spot each load), waiting for a car chase
 police.river = suburb.river; // (a cop that follows you into the river is out of the chase)
 const ball = new Ball(suburb.group, suburb.field); // (on the school's pitch: push it into a goal)
 const harborRoad = new HarborRoad(scene, city); // the fork from the harbor out to it
@@ -294,6 +297,7 @@ const ui = new UI({
   intros: () => writeSave(save),
   view: () => writeSave(save),
   start: () => writeSave(save),
+  bulletTime: () => writeSave(save),
   // a new graphics setting builds a new renderer: start again with it
   graphics: (mode) => {
     save.graphics = mode;
@@ -374,6 +378,7 @@ function startRun(mode, resume = null) {
   police.reset();
   city.resetKnocks();
   suburb.resetChimneys();
+  fruitStand.reset();
   highway.resetHorses();
   suburb.parked.reset();
   if (mode === 'delivery') deliveries.reset(body.pos);
@@ -844,6 +849,22 @@ function handleSmashes() {
       shake = Math.max(shake, 0.15);
       continue;
     }
+    if (sm.kind === 'fruit') {
+      // crates, awning and fruit, everywhere
+      for (const part of fruitStand.pieces()) {
+        const k = 0.4 + Math.random() * 0.7;
+        debris.throw(part, { x: body.vel.x * k + (Math.random() - 0.5) * 6, z: body.vel.z * k + (Math.random() - 0.5) * 6 });
+      }
+      sfx.thud('crate');
+      sfx.crash(Math.min(10, body.speed));
+      shake = Math.max(shake, 0.25);
+      if (run.mode === 'joyride') stunt('Fruit Salad! 🍉', FRUIT_POINTS);
+      else if (run.mode === 'getaway') {
+        run.score += FRUIT_POINTS;
+        ui.toast(`Fruit Salad! 🍉 +${FRUIT_POINTS}`);
+      } else ui.toast('Fruit Salad! 🍉');
+      continue;
+    }
     for (let k = 0; k < 7; k++) {
       const b = new THREE.Mesh(BRICK, suburb.brickMat);
       b.position.set(sm.x + (Math.random() - 0.5) * 0.9, sm.y + (Math.random() - 0.3) * 2.4, sm.z + (Math.random() - 0.5) * 0.9);
@@ -1125,9 +1146,57 @@ function setView(v) {
   ui.toast(v === 'car' ? 'In the car' : 'Behind the car');
 }
 
+// never inside a building: slide the camera in toward the car (at p) until it's clear
+function clearOfBuildings(c, p) {
+  for (let k = 0; k < 8 && city.insideBuilding(c.x, c.z, 0.8, c.y); k++) {
+    c.x += (p.x - c.x) * 0.2;
+    c.z += (p.z - c.z) * 0.2;
+    c.y += 0.6;
+  }
+}
+
+// Bullet time: on a big jump (one that climbs for BT_CLIMB s of game time or more, going by how
+// fast it's still rising) the world slows right down (to BT_SLOW of normal) for the rest of the way
+// up, and the camera swings up over the car and back down behind it. It's all over by the top: from just past it
+// the world's back to normal speed, with the camera behind the car again, so you can steer for the
+// landing as on any other jump. Black bars top and bottom while it lasts. Once a jump. (Unless it's
+// switched off in Settings)
+const BT_CLIMB = 0.5; // (seconds of climb, all told)
+const BT_FROM = 0.3; // (starting once it's been climbing this long)
+const BT_SLOW = 0.2, BT_MAX = 3, BT_RISE = 1.0; // (how far up over the car it swings, radians: to about 73°, looking down)
+const BT_PAST = 1.2; // (it's over once it's falling this fast, m/s: just past the top)
+const bt = { on: false, used: false, climb: 0, t: 0, game: 0, rise: 1, k: 1 };
+const btBars = document.getElementById('bullet-time');
+function updateBulletTime(real) {
+  const flying = state === 'run' && body.airborne;
+  if (!flying) {
+    bt.climb = 0;
+    bt.used = false;
+  } else if (body.vy > 0) bt.climb += real * bt.k;
+  // (how much longer it'll be rising: vy / GRAVITY)
+  if (!bt.on && save.bulletTime && flying && !bt.used && body.vy > 0 && bt.climb >= BT_FROM && bt.climb + body.vy / GRAVITY >= BT_CLIMB) {
+    bt.on = bt.used = true;
+    bt.t = bt.game = 0;
+    bt.rise = body.vy / GRAVITY + BT_PAST / GRAVITY; // (game seconds till it's over)
+    btBars.classList.add('on');
+  }
+  if (bt.on) {
+    bt.t += real;
+    bt.game += real * bt.k;
+    if (!flying || body.vy < -BT_PAST || bt.t > BT_MAX) {
+      bt.on = false;
+      btBars.classList.remove('on');
+    }
+  }
+  // (easing into the slow-down quickly, and out of it quickly too: the drop's at full speed)
+  const want = bt.on ? BT_SLOW : 1;
+  bt.k += (want - bt.k) * Math.min(1, real * 12);
+  if (!bt.on && (bt.k > 0.98 || state !== 'run')) bt.k = 1;
+}
+
 function updateCamera(dt, snap = false) {
   const p = view.pos;
-  const inside = save.view === 'car' && (state === 'run' || state === 'ready');
+  const inside = save.view === 'car' && (state === 'run' || state === 'ready') && !bt.on;
   if (inside !== carInside) {
     car.setInside((carInside = inside));
     deliveries.inside = relay.inside = inside; // (their guide arrows go out in front of the windscreen)
@@ -1148,6 +1217,21 @@ function updateCamera(dt, snap = false) {
     const r = busted ? 12 : 9;
     camTarget.set(p.x + Math.sin(a) * r, p.y + (busted ? 6 : 3.4), p.z + Math.cos(a) * r);
     lookTarget.set(p.x, p.y + 1.2, p.z);
+  } else if (bt.on) {
+    // bullet time: rising from behind up over the car, looking down on it as it hangs there, and
+    // back down behind by the top of the jump. (Still following the car round as it turns in the
+    // air, as the chase cam does, so behind is behind where it's heading now; and never quite
+    // straight over it, so there's always a way that's up on the screen)
+    let d = view.facing - camYaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    camYaw += d * Math.min(1, dt * 3.2);
+    const e = Math.min(1, bt.game / bt.rise), s = Math.sin(e * Math.PI);
+    const a = camYaw + Math.PI, el = 0.28 + s * BT_RISE; // (how far up, as an angle: from the chase cam's to nearly overhead)
+    const r = 8.5 + s * 1.5;
+    camTarget.set(p.x + Math.sin(a) * Math.cos(el) * r, p.y + 0.6 + Math.sin(el) * r, p.z + Math.cos(a) * Math.cos(el) * r);
+    clearOfBuildings(camTarget, p);
+    camTarget.y = Math.max(camTarget.y, city.surfaceAt(camTarget.x, camTarget.z, p.y) + 1.2);
+    lookTarget.set(p.x, p.y + 0.5, p.z);
   } else if (inside) {
     driverView();
     camYaw = view.facing; // (so switching back to the chase view starts square behind)
@@ -1160,12 +1244,7 @@ function updateCamera(dt, snap = false) {
     const back = 8 + Math.min(2.5, sp * 0.06), up = 3.9 + Math.min(1.2, sp * 0.03);
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     camTarget.set(p.x - fx * back, p.y + up, p.z - fz * back);
-    // never inside a building: slide in toward the car until clear
-    for (let k = 0; k < 8 && city.insideBuilding(camTarget.x, camTarget.z, 0.8, camTarget.y); k++) {
-      camTarget.x += (p.x - camTarget.x) * 0.2;
-      camTarget.z += (p.z - camTarget.z) * 0.2;
-      camTarget.y += 0.6;
-    }
+    clearOfBuildings(camTarget, p);
     // never under a hill either
     camTarget.y = Math.max(camTarget.y, city.surfaceAt(camTarget.x, camTarget.z, p.y) + 1.6);
     // and in a garage, under the deck above (the one over the car or over the camera, whichever's lower)
@@ -1197,7 +1276,7 @@ function updateCamera(dt, snap = false) {
     camera.position.y += (Math.random() - 0.5) * a;
   }
 
-  const fov = state === 'run' ? 60 + Math.min(14, body.speed * 0.35) : 60;
+  const fov = bt.on ? 50 : state === 'run' ? 60 + Math.min(14, body.speed * 0.35) : 60;
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov += (fov - camera.fov) * Math.min(1, dt * 3);
     camera.updateProjectionMatrix();
@@ -1309,7 +1388,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   noteRefresh(now);
   if (now - last < frameGap(paused || state === 'menu' || state === 'results')) return;
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const real = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (paused) {
     sfx.update({ running: false, idle: false, speed: 0, contact: false, slip: 0, airborne: false, boosting: false, health: 1 });
@@ -1318,6 +1397,9 @@ function frame(now) {
     renderer.render(scene, camera);
     return;
   }
+  // (in bullet time the world runs slow: everything but the camera takes the slowed time)
+  updateBulletTime(real);
+  const dt = real * bt.k;
   time += dt;
 
   if (state === 'ready') updateReady(dt);
@@ -1377,14 +1459,14 @@ function frame(now) {
   // a damaged car trails smoke: grey and thin at first, thick and dark near the end
   if (state === 'run' && body.health < MAX_HEALTH * 0.5) smoke.damaged(body, 1 - body.health / (MAX_HEALTH * 0.5), dt);
   updateCarVisual(dt);
-  updateCamera(dt);
+  updateCamera(real);
   // (the minimap's a lot of canvas drawing: a dozen or so times a second is plenty)
   mapClock -= dt;
   if ((state === 'intro' || state === 'ready' || playing) && mapClock <= 0) {
     mapClock = LOW ? 1 / 10 : 1 / 15;
     ui.drawMap(body, allTraffic, run.mode === 'delivery' ? deliveries : null, run.mode === 'getaway' ? police : null);
   }
-  if (playing) adaptResolution(dt);
+  if (playing) adaptResolution(real);
   updateBlobs();
   renderer.render(scene, camera);
   loadDone();
@@ -1414,4 +1496,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, suburb, suburbTraffic, harborRoad, harborRoadTraffic, relay, rail, stunts, ball };
+window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, suburb, suburbTraffic, harborRoad, harborRoadTraffic, relay, rail, stunts, ball, fruitStand, get bt() { return bt; } };

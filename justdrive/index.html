@@ -34,6 +34,7 @@
     <div id="load-text">Loading</div>
   </div>
   <canvas id="game"></canvas>
+  <div id="bullet-time"></div>
 
   <!-- In-run HUD: the three stats change with the mode -->
   <div id="hud" class="hidden">
@@ -142,6 +143,13 @@
             <button class="side-chip" data-view="chase">Behind</button>
             <button class="side-chip" data-view="car">In the car</button>
           </div>
+          </div>
+          <div class="pref pref-inline">
+            <div class="pref-label"><i class="svc-icon">🎬</i>Bullet time</div>
+            <div class="styles" id="bt-chips">
+              <button class="side-chip" data-bt="on">On</button>
+              <button class="side-chip" data-bt="off">Off</button>
+            </div>
           </div>
           <div class="pref pref-inline">
             <div class="pref-label"><i class="svc-icon">📍</i>Start</div>

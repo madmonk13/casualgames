@@ -315,6 +315,23 @@ body:has(#results:not(.hidden)) #btn-mute { display: none; }
   66% { transform: rotate(-1.2deg) scale(1.01); }
 }
 
+/* bullet time: black bars sliding in top and bottom (main.js adds .on) */
+#bullet-time::before,
+#bullet-time::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #000;
+  pointer-events: none;
+  transition: height 0.25s ease-out;
+}
+#bullet-time::before { top: 0; }
+#bullet-time::after { bottom: 0; }
+#bullet-time.on::before,
+#bullet-time.on::after { height: 9vh; }
+
 #zone-hint {
   position: fixed;
   left: 50%;
