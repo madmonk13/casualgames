@@ -1161,12 +1161,14 @@ function clearOfBuildings(c, p) {
 // the world's back to normal speed, with the camera behind the car again, so you can steer for the
 // landing as on any other jump. Black bars top and bottom while it lasts. Once a jump. (Unless it's
 // switched off in Settings)
+const BULLET_TIME = false; // (switched off for now, setting and all: true brings it back)
 const BT_CLIMB = 0.5; // (seconds of climb, all told)
 const BT_FROM = 0.3; // (starting once it's been climbing this long)
 const BT_SLOW = 0.2, BT_MAX = 3, BT_RISE = 1.0; // (how far up over the car it swings, radians: to about 73°, looking down)
 const BT_PAST = 1.2; // (it's over once it's falling this fast, m/s: just past the top)
 const bt = { on: false, used: false, climb: 0, t: 0, game: 0, rise: 1, k: 1 };
 const btBars = document.getElementById('bullet-time');
+if (!BULLET_TIME) document.getElementById('pref-bullet-time').style.display = 'none';
 function updateBulletTime(real) {
   const flying = state === 'run' && body.airborne;
   if (!flying) {
@@ -1174,7 +1176,7 @@ function updateBulletTime(real) {
     bt.used = false;
   } else if (body.vy > 0) bt.climb += real * bt.k;
   // (how much longer it'll be rising: vy / GRAVITY)
-  if (!bt.on && save.bulletTime && flying && !bt.used && body.vy > 0 && bt.climb >= BT_FROM && bt.climb + body.vy / GRAVITY >= BT_CLIMB) {
+  if (!bt.on && BULLET_TIME && save.bulletTime && flying && !bt.used && body.vy > 0 && bt.climb >= BT_FROM && bt.climb + body.vy / GRAVITY >= BT_CLIMB) {
     bt.on = bt.used = true;
     bt.t = bt.game = 0;
     bt.rise = body.vy / GRAVITY + BT_PAST / GRAVITY; // (game seconds till it's over)
