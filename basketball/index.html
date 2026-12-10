@@ -33,6 +33,9 @@ html,body{width:100dvw;height:100dvh;background:#08060e;font-family:'Segoe UI',A
 @media (max-width:420px){
   .fr .fh{font-size:.56rem;} .fr .tot{font-size:1rem;line-height:24px;}
 }
+#flickPow{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:14px;
+  background:rgba(8,6,14,.72);color:#fff;font-size:.82rem;font-weight:700;pointer-events:none;opacity:0;transition:opacity .25s;z-index:6;white-space:nowrap;}
+#flickPow.show{opacity:1;} #flickPow span{width:90px;height:7px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden;} #flickPow i{display:block;height:100%;background:#ffd54a;} #flickPow b{min-width:2.6em;text-align:right;}
 #msg{position:absolute;top:42%;left:0;right:0;text-align:center;font-size:clamp(1.4rem,5.5vw,2.4rem);font-weight:800;color:#ffd54a;
   text-shadow:0 2px 14px #000;pointer-events:none;letter-spacing:1px;z-index:5;}
 #celebrate{position:fixed;left:0;right:0;top:30%;text-align:center;z-index:15;pointer-events:none;opacity:0;
@@ -157,9 +160,9 @@ html,body{width:100dvw;height:100dvh;background:#08060e;font-family:'Segoe UI',A
     </div>
     <div class="sec"><div class="sec-label" id="sensLbl">Sensitivity</div>
       <div class="seg" role="radiogroup" aria-labelledby="sensLbl">
-        <label><input type="radio" name="sens" value="1.1"><span>Low<small>110%</small></span></label>
-        <label><input type="radio" name="sens" value="1.2"><span>Medium<small>120%</small></span></label>
-        <label><input type="radio" name="sens" value="1.3"><span>High<small>130%</small></span></label>
+        <label><input type="radio" name="sens" value="low"><span>Low</span></label>
+        <label><input type="radio" name="sens" value="medium"><span>Medium</span></label>
+        <label><input type="radio" name="sens" value="high"><span>High</span></label>
       </div>
     </div>
     <button class="toggle" id="setBonus"></button>
@@ -179,6 +182,7 @@ html,body{width:100dvw;height:100dvh;background:#08060e;font-family:'Segoe UI',A
 </div>
 <div id="stage"></div>
 
+<div id="flickPow">Power <span><i></i></span><b></b></div>
 <div id="fps"></div><div id="gfxNote"></div><div id="busy"><div class="spin"></div><small>LOADING</small></div>
 <div id="loader"><h1>🏀 JUST HOOP</h1><div class="spin"></div><small>LOADING</small></div>
 <div id="ov">
@@ -232,7 +236,7 @@ window.missHint=(function(){
   };
 })();
 </script>
-<script>missHint.setup('justhoop','Your last few shots have missed.<br><b>Swipe sensitivity</b> can be adjusted in <b>Settings</b> — if shots come up short, try a higher setting; if they fly long, try a lower one.');</script>
+<script>missHint.setup('justhoop','Your last few shots have missed.<br><b>Sensitivity</b> can be adjusted in <b>Settings</b> — if shots come up short, try a higher setting; if they fly long, try a lower one.');</script>
 <script src="lib/three.min.js"></script>
 <script>
 // ═══════════════════════════════════════════════════════
@@ -276,7 +280,7 @@ const rampN=V3(0,COS_R,-SIN_R), rampD=V3(0,SIN_R,COS_R), RAMP_O=V3(0,RAMP_Y0,RAM
 const rampY=z=>RAMP_Y0+(z-RAMP_Z0)*TAN_R;
 
 // live settings
-const settings={ theme:'classic', ball:'classic', power:1.1, bonus:true, guide:true, muted:false, optimized:false, gfx:'auto', gfxAuto:null, fps:false };
+const settings={ theme:'classic', ball:'classic', flick:'medium', bonus:true, guide:true, muted:false, optimized:false, gfx:'auto', gfxAuto:null, fps:false };
 // ── themes: every look-dependent value lives here ──
 const THEMES=[
  {id:'classic',label:'Classic',
@@ -2314,41 +2318,82 @@ function loop(t){
 // ═══════════════════════════════════════════════════════
 const handPlane=new THREE.Plane(new THREE.Vector3(0,0,1),-HAND_Z);
 const _hit=new THREE.Vector3();
-let dragging=false, samples=[], handX=0, handLift=0, dragY0=0, dragX0=null, handX0=0;
-const MIN_HPS=0.35;
+let dragging=false, handX=0, handLift=0, dragY0=0, dragX0=null, handX0=0;
 function canShoot(){ return phase==='play'&&!!hand&&hand.mode==='hand'; }
 function ptrX(e){
   const r=renderer.domElement.getBoundingClientRect();
   raycaster.setFromCamera({x:((e.clientX-r.left)/r.width)*2-1,y:-((e.clientY-r.top)/r.height)*2+1},camera);
   return raycaster.ray.intersectPlane(handPlane,_hit)?_hit.x:null;
 }
-function samp(e){ return {px:e.clientX,py:e.clientY,t:performance.now(),x:ptrX(e)}; }
-function flick(c){
-  let ref=samples[0]; for(let i=samples.length-1;i>=0;i--){ if(c.t-samples[i].t>=70){ ref=samples[i]; break; } }
-  const dt=Math.max(0.025,(c.t-ref.t)/1000), H=stage.clientHeight||600, dy=ref.py-c.py;
-  return {hps:dy/dt/H, dir:-(c.px-ref.px)/Math.max(12,dy)};   // screen-right is world -x
+function flickPoint(e){ return {a:-e.clientX,b:-e.clientY}; }   // screen-right is world -x
+// ── Flick: the same block in Just Roll, Just Hoop and Shuffle Bowl (keep the three copies identical) ──
+// Each game supplies flickPoint(ev) -> {a,b}: sideways and forward position, in any one unit (null if off the surface).
+const FLICK={win:80, peak:160,                      // ms: speed is a line fitted over win; the fastest one in the last peak ms counts
+  touch:[0.35,3.2], mouse:[0.5,4.2],               // softest / hardest flick, in screen heights a second
+  ease:0.4, travel:0.12};                          // how gentle the middle of the range is; share of the screen that lets go
+const FLICK_SENS={low:0.8,medium:1,high:1.25};
+let flickPts=[], flickId=null, flickMouse=false;
+function flickStart(e){ flickId=e.pointerId; flickMouse=e.pointerType==='mouse'; flickPts=[]; flickAdd(e); }
+function flickAdd(e){
+  const list=e.type==='pointermove'&&e.getCoalescedEvents?e.getCoalescedEvents():[];
+  for(const ev of (list.length?list:[e])){
+    const p=flickPoint(ev), n=flickPts.length, t=ev.timeStamp||performance.now();
+    if(n&&t<=flickPts[n-1].t) continue;
+    flickPts.push({t,y:ev.clientY,a:p?p.a:null,b:p?p.b:0});
+  }
+  if(flickPts.length>300) flickPts.splice(0,flickPts.length-300);
 }
+// least-squares slope of key against time over P, per second
+function flickSlope(P,key){ const n=P.length; let st=0,sv=0; for(const p of P){ st+=p.t; sv+=p[key]; } st/=n; sv/=n;
+  let c=0,d=0; for(const p of P){ c+=(p.t-st)*(p[key]-sv); d+=(p.t-st)*(p.t-st); } return d>0?c/d*1000:0; }
+// the flick so far: hps = speed up the screen, pow = strength 0..1, dir = sideways per unit forward, gone = far enough to let go
+function flickRead(){
+  const N=flickPts.length, H=stage.clientHeight||600, out={hps:0,pow:0,dir:0,ok:false,gone:false,up:0}; if(N<2) return out;
+  const now=flickPts[N-1].t; let best=null, low=flickPts[N-1].y;
+  for(let j=N-1;j>0&&flickPts[j].t>=now-FLICK.peak;j--){
+    let i=j; while(i>0&&flickPts[j].t-flickPts[i-1].t<=FLICK.win) i--;
+    if(i===j) i=j-1;
+    const P=flickPts.slice(i,j+1), span=P[P.length-1].t-P[0].t, v=-flickSlope(P,'y')/H*Math.min(1,span/30);
+    if(v>out.hps){ out.hps=v; best=P; }
+  }
+  for(let i=N-1;i>=0&&flickPts[i].t>=now-400;i--) low=Math.max(low,flickPts[i].y);
+  out.up=(low-flickPts[N-1].y)/H; out.gone=out.up>FLICK.travel;
+  if(best){ const Q=best.filter(p=>p.a!=null); if(Q.length>1){ const f=flickSlope(Q,'b'); if(f>0) out.dir=flickSlope(Q,'a')/f; } }
+  const R=flickMouse?FLICK.mouse:FLICK.touch, v=out.hps*(FLICK_SENS[settings.flick]||1);
+  const u=Math.max(-1,Math.min(1,2*(v-R[0])/(R[1]-R[0])-1));
+  out.pow=0.5+0.5*((1-FLICK.ease)*u+FLICK.ease*u*u*u); out.ok=v>=R[0]&&out.up>0.012;
+  return out;
+}
+let flickPowT=0;
+function flickShow(pow){ const el=document.getElementById('flickPow'), pc=Math.round(pow*100);
+  el.querySelector('b').textContent=pc+'%'; el.querySelector('i').style.width=pc+'%'; el.classList.add('show');
+  clearTimeout(flickPowT); flickPowT=setTimeout(()=>el.classList.remove('show'),2500); }
+function flickSettings(){ if(!FLICK_SENS[settings.flick]) settings.flick='medium';
+  document.querySelectorAll('input[name="sens"]').forEach(r=>{ r.checked=r.value===settings.flick;
+    r.addEventListener('change',()=>{ if(r.checked){ settings.flick=r.value; saveSettings(); } }); }); }
+// ── end of flick ──
+const SHOT_V=[170,330];                            // launch speed of the softest and hardest flick, in/s (about 250 goes in)
 function release(f){
   dragging=false; stage.classList.remove('throwing'); handLift=0;
   if(!canShoot()) return;
-  shoot(clamp((170+26*f.hps)*settings.power,130,460),f.dir);
+  flickShow(f.pow); shoot(mix(SHOT_V[0],SHOT_V[1],f.pow),f.dir);
 }
 function pdown(e){
   if(!canShoot()) return; e.preventDefault(); getAC(); initSfx();
   dragging=true; stage.classList.add('throwing'); try{ renderer.domElement.setPointerCapture(e.pointerId); }catch(_){}
-  const s=samp(e); samples=[s]; dragY0=s.py; dragX0=s.x; handX0=handX;
+  flickStart(e); dragY0=e.clientY; dragX0=ptrX(e); handX0=handX;
 }
 function pmove(e){
-  if(!dragging) return; e.preventDefault();
-  const s=samp(e); samples.push(s); if(samples.length>120) samples.shift();
-  if(s.x!=null&&dragX0!=null) handX=clamp(handX0+(s.x-dragX0),-HAND_LIM,HAND_LIM);
-  const H=stage.clientHeight||600; handLift=clamp((dragY0-s.py)/H*24,0,4);
-  if(dragY0-s.py>H*0.12){ const f=flick(s); if(f.hps>=MIN_HPS) release(f); }   // flick carried far enough: let go
+  if(!dragging||e.pointerId!==flickId) return; e.preventDefault();
+  flickAdd(e); const x=ptrX(e);
+  if(x!=null&&dragX0!=null) handX=clamp(handX0+(x-dragX0),-HAND_LIM,HAND_LIM);
+  const H=stage.clientHeight||600; handLift=clamp((dragY0-e.clientY)/H*24,0,4);
+  const f=flickRead(); if(f.gone&&f.ok) release(f);          // flicked far enough: let go
 }
 function pup(e){
-  if(!dragging) return; e.preventDefault(); dragging=false; stage.classList.remove('throwing');
-  const s=samp(e); samples.push(s); const f=flick(s);
-  if(f.hps>=MIN_HPS&&dragY0-s.py>8) release(f); else { handLift=0; if(f.hps>0.12) flash('Flick up faster to shoot'); }
+  if(!dragging||e.pointerId!==flickId) return; e.preventDefault(); dragging=false; stage.classList.remove('throwing');
+  flickAdd(e); const f=flickRead();
+  if(f.ok) release(f); else { handLift=0; if(f.hps>0.12) flash('Flick faster'); }
 }
 function bindInput(){
   const el=renderer.domElement;
@@ -2402,10 +2447,7 @@ function setupSettings(){
   bonusBtn.addEventListener('click',()=>{ settings.bonus=!settings.bonus; saveSettings(); refresh(); buildHUD(); });
   guideBtn.addEventListener('click',()=>{ settings.guide=!settings.guide; saveSettings(); refresh(); });
   optBtn.addEventListener('click',()=>{ settings.fps=!settings.fps; saveSettings(); refresh(); }); gfxRadios();
-  // sensitivity presets (flick → shot speed multiplier); older saved slider values snap to the nearest preset
-  const sens=[...document.querySelectorAll('input[name="sens"]')], SENS=sens.map(r=>+r.value);
-  settings.power=SENS.reduce((a,b)=>Math.abs(b-settings.power)<Math.abs(a-settings.power)?b:a,SENS[0]);
-  sens.forEach(r=>{ r.checked=(+r.value===settings.power); r.addEventListener('change',()=>{ if(r.checked){ settings.power=+r.value; saveSettings(); } }); });
+  flickSettings();
   document.getElementById('newGameBtn').addEventListener('click',()=>{
     if(gfxSwitch()) return; getAC(); initSfx(); modal.classList.remove('open'); document.getElementById('ov').classList.remove('show'); newGame(true); });
 }

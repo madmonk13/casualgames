@@ -35,6 +35,9 @@ html,body{width:100dvw;height:100dvh;background:#120c0a;font-family:'Segoe UI',A
 @media (max-width:420px){    /* very narrow phones: trim fonts so all 10 frames still fit */
   .fr .fh{font-size:.56rem;} .fr .rw{height:16px;} .fr .rb{font-size:.68rem;line-height:16px;} .fr .tot{font-size:.8rem;line-height:18px;}
 }
+#flickPow{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:14px;
+  background:rgba(8,6,14,.72);color:#fff;font-size:.82rem;font-weight:700;pointer-events:none;opacity:0;transition:opacity .25s;z-index:6;white-space:nowrap;}
+#flickPow.show{opacity:1;} #flickPow span{width:90px;height:7px;border-radius:4px;background:rgba(255,255,255,.2);overflow:hidden;} #flickPow i{display:block;height:100%;background:#ffd54a;} #flickPow b{min-width:2.6em;text-align:right;}
 #msg{position:absolute;top:42%;left:0;right:0;text-align:center;font-size:clamp(1.6rem,6vw,2.6rem);font-weight:800;color:#ffd54a;
   text-shadow:0 2px 14px #000;pointer-events:none;letter-spacing:1px;z-index:5;}
 #celebrate{position:fixed;left:0;right:0;top:30%;text-align:center;z-index:15;pointer-events:none;opacity:0;
@@ -160,6 +163,13 @@ a.back:hover{color:#9fb0d8;text-decoration:underline;}
       <div class="modal-head"><h3>Settings</h3><button id="settingsClose" aria-label="Close">✕</button></div>
     </div>
     <div class="sec"><div class="sec-label">Puck</div><div id="puckGrid" class="grid"></div></div>
+    <div class="sec"><div class="sec-label" id="sensLbl">Sensitivity</div>
+      <div class="seg" role="radiogroup" aria-labelledby="sensLbl">
+        <label><input type="radio" name="sens" value="low"><span>Low</span></label>
+        <label><input type="radio" name="sens" value="medium"><span>Medium</span></label>
+        <label><input type="radio" name="sens" value="high"><span>High</span></label>
+      </div>
+    </div>
     <div class="sec"><div class="sec-label" id="waxLbl">Table wax</div>
       <div class="seg" role="radiogroup" aria-labelledby="waxLbl">
         <label><input type="radio" name="wax" value="slick"><span>Slick<small>slides far</small></span></label>
@@ -181,6 +191,7 @@ a.back:hover{color:#9fb0d8;text-decoration:underline;}
 </div>
 <div id="stage"></div>
 
+<div id="flickPow">Power <span><i></i></span><b></b></div>
 <div id="fps"></div><div id="gfxNote"></div><div id="busy"><div class="spin"></div><small>LOADING</small></div>
 <div id="loader"><h1>🎳 SHUFFLE BOWL</h1><div class="spin"></div><small>LOADING</small></div>
 <div id="ov">
@@ -234,7 +245,7 @@ window.missHint=(function(){
   };
 })();
 </script>
-<script>missHint.setup('shufflebowl','Three misses in a row?<br>Flick a little faster, or set the <b>Table wax</b> to <b>Slick</b> in <b>Settings</b> so the puck slides further.');</script>
+<script>missHint.setup('shufflebowl','Three misses in a row?<br>Flick a little faster, raise the <b>Sensitivity</b>, or set the <b>Table wax</b> to <b>Slick</b> in <b>Settings</b> so the puck slides further.');</script>
 <script src="lib/three.min.js"></script>
 <script>
 // ═══════════════════════════════════════════════════════
@@ -275,7 +286,7 @@ const PUCKS=[
 function puckEntry(id){ return PUCKS.find(p=>p.id===id)||PUCKS[0]; }
 const hexCss=n=>'#'+(n>>>0&0xffffff).toString(16).padStart(6,'0');
 
-const settings={ puck:'red', wax:'normal', muted:false, optimized:false, gfx:'auto', gfxAuto:null, fps:false };
+const settings={ puck:'red', flick:'medium', wax:'normal', muted:false, optimized:false, gfx:'auto', gfxAuto:null, fps:false };
 
 // TUNING
 const SLIDE_MIN=62, SLIDE_MAX=175;               // release speed in/s
@@ -295,7 +306,7 @@ const AIM_Y_MIN=-26, AIM_Y_MAX=-2;               // where the puck can be set be
 let pins=[], ball=null, phase='menu';
 let frame=0, ballInFrame=0, rolls=[], standing=[];
 let msgT=0, settleT=0, slideT=0, clattered=false;
-let dragging=false, samples=[], freecam=null;
+let dragging=false, freecam=null;
 function pinLayout(){ const P=[]; let id=0;
   for(let r=0;r<4;r++) for(let j=0;j<=r;j++) P.push({id:id++, ox:(j-r/2)*COLGAP, oy:PIN_BASE+r*ROWGAP});
   return P; }
@@ -536,7 +547,6 @@ function resumeGame(s){
 function rackFull(){ pins=pinLayout().map(p=>({id:p.id,ox:p.ox,oy:p.oy,x:p.ox,y:p.oy,vx:0,vy:0,down:false,fall:0,fdx:1,fdz:0,racked:true})); standing=pins.map(()=>true); }
 function rackStanding(){ pins.forEach((p,i)=>{ if(standing[i]){ p.x=p.ox; p.y=p.oy; p.vx=p.vy=0; p.down=false; p.fall=0; p.racked=true; } else p.racked=false; }); }
 function resetBall(){ ball={x:0,y:-10,vy:0,vx:0,spin:0,w:0,rot:0,rolling:false,pit:false,drop:0}; clattered=false; }
-function mapRange(v,a,b,c,d){ const t=(v-a)/(b-a); return c+(d-c)*Math.max(0,Math.min(1,t)); }
 // release: speed from how fast the flick was, direction from its angle across the table (enough to bank off a rail)
 function launch(speed,slope){ ball.vy=speed; ball.vx=speed*Math.max(-0.3,Math.min(0.3,slope)); ball.w=ball.vx*0.02; ball.rolling=true; phase='rolling'; settleT=0; slideT=0; clattered=false; startSlide(); }
 
@@ -784,35 +794,74 @@ function loop(t){
 // ═══════════════════════════════════════════════════════
 //  INPUT — drag the puck to set it, flick it up the table
 // ═══════════════════════════════════════════════════════
-function ndc(e){ const r=renderer.domElement.getBoundingClientRect(), s=(e.touches&&e.touches[0])||(e.changedTouches&&e.changedTouches[0])||e;
-  return { x:((s.clientX-r.left)/r.width)*2-1, y:-((s.clientY-r.top)/r.height)*2+1, px:s.clientX, py:s.clientY }; }
+function ndc(e){ const r=renderer.domElement.getBoundingClientRect(); return { x:((e.clientX-r.left)/r.width)*2-1, y:-((e.clientY-r.top)/r.height)*2+1 }; }
 const _hit=new THREE.Vector3();
 function groundOf(n){ raycaster.setFromCamera({x:n.x,y:n.y},camera); return raycaster.ray.intersectPlane(groundPlane,_hit)?{x:_hit.x,z:_hit.z}:null; }
 function aimAt(gx,gz){ ball.x=Math.max(-(PLAY-PUCK_R),Math.min(PLAY-PUCK_R,gx)); ball.y=Math.max(AIM_Y_MIN,Math.min(AIM_Y_MAX,gz)); }
-function samp(e){ const n=ndc(e), g=groundOf(n); return {px:n.px,py:n.py,t:performance.now(),gx:g?g.x:0,gz:g?g.z:AIM_Y_MIN}; }
-function down(e){ if(phase!=='aim') return; e.preventDefault(); getAC(); dragging=true; samples=[]; stage.classList.add('throwing'); const s=samp(e); samples.push(s); if(s.gz<0) aimAt(s.gx,s.gz); }
-function move(e){ if(!dragging) return; e.preventDefault(); const prev=samples[samples.length-1], s=samp(e); samples.push(s); if(samples.length>200) samples.shift();
-  if(s.gz<0){ aimAt(s.gx,s.gz); return; }
-  if(prev&&prev.gz<0) release(s); }                                          // crossed the line: it's away
-function release(last){
-  dragging=false; stage.classList.remove('throwing'); const now=last.t;
-  let ref=samples[0]; for(let i=samples.length-1;i>=0;i--){ if(now-samples[i].t>=110){ ref=samples[i]; break; } }
-  const dtv=Math.max(0.03,(now-ref.t)/1000), vyPix=(last.py-ref.py)/dtv;
-  if(-vyPix<180){ flash('Flick it up the table'); return; }
-  const dz=last.gz-ref.gz, dxw=last.gx-ref.gx, slope=dz>0.5?dxw/dz:-(last.px-ref.px)/Math.max(1,ref.py-last.py);
-  launch(mapRange(-vyPix,300,2600,SLIDE_MIN,SLIDE_MAX),slope);
+function flickPoint(e){ const g=groundOf(ndc(e)); return g?{a:g.x,b:g.z}:null; }
+// ── Flick: the same block in Just Roll, Just Hoop and Shuffle Bowl (keep the three copies identical) ──
+// Each game supplies flickPoint(ev) -> {a,b}: sideways and forward position, in any one unit (null if off the surface).
+const FLICK={win:80, peak:160,                      // ms: speed is a line fitted over win; the fastest one in the last peak ms counts
+  touch:[0.35,3.2], mouse:[0.5,4.2],               // softest / hardest flick, in screen heights a second
+  ease:0.4, travel:0.12};                          // how gentle the middle of the range is; share of the screen that lets go
+const FLICK_SENS={low:0.8,medium:1,high:1.25};
+let flickPts=[], flickId=null, flickMouse=false;
+function flickStart(e){ flickId=e.pointerId; flickMouse=e.pointerType==='mouse'; flickPts=[]; flickAdd(e); }
+function flickAdd(e){
+  const list=e.type==='pointermove'&&e.getCoalescedEvents?e.getCoalescedEvents():[];
+  for(const ev of (list.length?list:[e])){
+    const p=flickPoint(ev), n=flickPts.length, t=ev.timeStamp||performance.now();
+    if(n&&t<=flickPts[n-1].t) continue;
+    flickPts.push({t,y:ev.clientY,a:p?p.a:null,b:p?p.b:0});
+  }
+  if(flickPts.length>300) flickPts.splice(0,flickPts.length-300);
 }
-function up(e){ if(!dragging) return; e.preventDefault(); samples.push(samp(e)); release(samples[samples.length-1]); }
+// least-squares slope of key against time over P, per second
+function flickSlope(P,key){ const n=P.length; let st=0,sv=0; for(const p of P){ st+=p.t; sv+=p[key]; } st/=n; sv/=n;
+  let c=0,d=0; for(const p of P){ c+=(p.t-st)*(p[key]-sv); d+=(p.t-st)*(p.t-st); } return d>0?c/d*1000:0; }
+// the flick so far: hps = speed up the screen, pow = strength 0..1, dir = sideways per unit forward, gone = far enough to let go
+function flickRead(){
+  const N=flickPts.length, H=stage.clientHeight||600, out={hps:0,pow:0,dir:0,ok:false,gone:false,up:0}; if(N<2) return out;
+  const now=flickPts[N-1].t; let best=null, low=flickPts[N-1].y;
+  for(let j=N-1;j>0&&flickPts[j].t>=now-FLICK.peak;j--){
+    let i=j; while(i>0&&flickPts[j].t-flickPts[i-1].t<=FLICK.win) i--;
+    if(i===j) i=j-1;
+    const P=flickPts.slice(i,j+1), span=P[P.length-1].t-P[0].t, v=-flickSlope(P,'y')/H*Math.min(1,span/30);
+    if(v>out.hps){ out.hps=v; best=P; }
+  }
+  for(let i=N-1;i>=0&&flickPts[i].t>=now-400;i--) low=Math.max(low,flickPts[i].y);
+  out.up=(low-flickPts[N-1].y)/H; out.gone=out.up>FLICK.travel;
+  if(best){ const Q=best.filter(p=>p.a!=null); if(Q.length>1){ const f=flickSlope(Q,'b'); if(f>0) out.dir=flickSlope(Q,'a')/f; } }
+  const R=flickMouse?FLICK.mouse:FLICK.touch, v=out.hps*(FLICK_SENS[settings.flick]||1);
+  const u=Math.max(-1,Math.min(1,2*(v-R[0])/(R[1]-R[0])-1));
+  out.pow=0.5+0.5*((1-FLICK.ease)*u+FLICK.ease*u*u*u); out.ok=v>=R[0]&&out.up>0.012;
+  return out;
+}
+let flickPowT=0;
+function flickShow(pow){ const el=document.getElementById('flickPow'), pc=Math.round(pow*100);
+  el.querySelector('b').textContent=pc+'%'; el.querySelector('i').style.width=pc+'%'; el.classList.add('show');
+  clearTimeout(flickPowT); flickPowT=setTimeout(()=>el.classList.remove('show'),2500); }
+function flickSettings(){ if(!FLICK_SENS[settings.flick]) settings.flick='medium';
+  document.querySelectorAll('input[name="sens"]').forEach(r=>{ r.checked=r.value===settings.flick;
+    r.addEventListener('change',()=>{ if(r.checked){ settings.flick=r.value; saveSettings(); } }); }); }
+// ── end of flick ──
+function dragPuck(e){ const g=groundOf(ndc(e)); if(g&&g.z<0) aimAt(g.x,g.z); }
+function down(e){ if(phase!=='aim') return; e.preventDefault(); getAC(); dragging=true; stage.classList.add('throwing');
+  try{ renderer.domElement.setPointerCapture(e.pointerId); }catch(_){} flickStart(e); dragPuck(e); }
+function move(e){ if(!dragging||e.pointerId!==flickId) return; e.preventDefault(); flickAdd(e); dragPuck(e);
+  const f=flickRead(); if(f.gone&&f.ok) release(f); }                        // flicked far enough: let go
+function release(f){ dragging=false; stage.classList.remove('throwing'); flickShow(f.pow); launch(SLIDE_MIN+(SLIDE_MAX-SLIDE_MIN)*f.pow,f.dir); }
+function up(e){ if(!dragging||e.pointerId!==flickId) return; e.preventDefault(); dragging=false; stage.classList.remove('throwing');
+  flickAdd(e); const f=flickRead(); if(f.ok) release(f); else if(f.hps>0.12) flash('Flick faster'); }
 function bindInput(){ const el=renderer.domElement;
-  el.addEventListener('mousedown',down); el.addEventListener('mousemove',move); window.addEventListener('mouseup',up);
-  el.addEventListener('touchstart',down,{passive:false}); el.addEventListener('touchmove',move,{passive:false}); el.addEventListener('touchend',up,{passive:false}); }
+  el.addEventListener('pointerdown',down); el.addEventListener('pointermove',move); el.addEventListener('pointerup',up); el.addEventListener('pointercancel',up); }
 
 // ═══════════════════════════════════════════════════════
 //  SETTINGS
 // ═══════════════════════════════════════════════════════
 function applyPuck(id){ settings.puck=id; saveSettings(); if(puckCap){ puckCap.color.setHex(puckEntry(id).col); } document.querySelectorAll('#puckGrid .tile').forEach(t=>t.classList.toggle('selected',t.dataset.key===id)); }
 function applyQuality(){ if(!renderer) return; const dpr=window.devicePixelRatio||1; renderer.setPixelRatio(Math.min(GFX===2?1.5:1,dpr)*RES_SCALE); lastW=lastH=0; resize(); }
-function saveSettings(){ try{ localStorage.setItem('shufflebowl',JSON.stringify({puck:settings.puck,wax:settings.wax,muted:settings.muted,optimized:settings.optimized,gfx:settings.gfx,gfxAuto:settings.gfxAuto,fps:settings.fps})); }catch(e){} }
+function saveSettings(){ try{ localStorage.setItem('shufflebowl',JSON.stringify({puck:settings.puck,flick:settings.flick,wax:settings.wax,muted:settings.muted,optimized:settings.optimized,gfx:settings.gfx,gfxAuto:settings.gfxAuto,fps:settings.fps})); }catch(e){} }
 function loadSettings(){ try{ Object.assign(settings,JSON.parse(localStorage.getItem('shufflebowl')||'{}')); }catch(e){} if(!WAX[settings.wax]) settings.wax='normal'; }
 function setupSettings(){
   loadSettings();
@@ -821,6 +870,7 @@ function setupSettings(){
     t.innerHTML=`<div class="thumb" style="background:radial-gradient(circle,${hexCss(p.col)} 0 58%,#dfe3e8 61%,#8d939c 100%)"></div><div class="label">${p.label}</div>`;
     t.addEventListener('click',()=>applyPuck(p.id)); pg.appendChild(t); }
   applyPuck(settings.puck);
+  flickSettings();
   document.querySelectorAll('input[name="wax"]').forEach(r=>{ r.checked=r.value===settings.wax; r.addEventListener('change',()=>{ if(r.checked){ settings.wax=r.value; saveSettings(); } }); });
   _muted=!!settings.muted; const muteBtn=document.getElementById('mute'); muteBtn.innerHTML=muteIcon(_muted); muteBtn.title=_muted?'Unmute':'Mute';
   muteBtn.addEventListener('click',()=>{ applyMute(!_muted); if(_muted) stopSlide(); });
