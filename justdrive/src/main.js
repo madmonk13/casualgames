@@ -173,19 +173,33 @@ const harborRoadTraffic = new LoopTraffic(scene, harborRoad.trafficRoute((x, z) 
 await loadStep('Running the metro', 0.85);
 const rail = new Rail(scene, { city, suburb, countryside });
 for (const t of [traffic, loopTraffic, suburbTraffic, harborRoadTraffic, police]) t.rail = rail;
-// kickers, landing ramps and the harbor's stunt yard
+// kickers, landing ramps and the stunt yard
 await loadStep('Calling in the traffic', 0.93);
 const stunts = new Stunts(scene, { city, harbor });
 const allTraffic = { vehicles: [], honks: traffic.honks, shove: (v, ...a) => (v.owner || traffic).shove(v, ...a) };
 // (a knocked vehicle can be knocked into any other, parked ones too; and shows its dents)
 setBumpPeers(allTraffic.vehicles, traffic.honks);
 setScarLook((v) => damageLook(v, WRECK));
-suburb.parked.honks = traffic.honks; // (their alarms)
+suburb.parked.honks = stunts.parked.honks = traffic.honks; // (their alarms)
 // contact shadows under everything that moves: traffic, trains, the police and you
 const carBlobs = new Blobs(scene, 220, 0.5);
+// vehicles lost in the fog aren't drawn (a vehicle's several parts, and there are a lot of them). By
+// layers, not visible, which means more than that to the rest of the game: whether it's in play
+const FAR_OFF = 470;
+function hideFar() {
+  const p = body.pos;
+  for (const v of allTraffic.vehicles) {
+    if (v.parked || !v.group.isObject3D) continue;
+    const far = Math.hypot(v.group.position.x - p.x, v.group.position.z - p.z) > FAR_OFF;
+    if (far === (v.farOff ?? false)) continue;
+    v.farOff = far;
+    v.group.traverse((o) => o.layers.set(far ? 1 : 0));
+  }
+}
 function updateBlobs() {
   carBlobs.begin();
-  for (const v of allTraffic.vehicles) if (v.path && v.group.visible) carBlobs.under(v.group, v.spec.W * 1.25, v.spec.L * 1.12);
+  hideFar();
+  for (const v of allTraffic.vehicles) if (v.path && v.group.visible && !v.farOff) carBlobs.under(v.group, v.spec.W * 1.25, v.spec.L * 1.12);
   for (const c of police.cops) if (c.active) carBlobs.under(c.model.group, 2.2, 5.0);
   if (car.group.visible) carBlobs.under(car.group, body.box.hw * 2.6, body.box.hl * 2.3);
   if (suburb.group.visible) carBlobs.add(ball.x, suburb.field.y, ball.z, 1.5, 1.5);
@@ -199,6 +213,7 @@ function gatherTraffic() {
   for (const v of harborRoadTraffic.vehicles) allTraffic.vehicles.push(v);
   for (const v of rail.pool) allTraffic.vehicles.push(v);
   for (const v of suburb.parked.cars) allTraffic.vehicles.push(v);
+  for (const v of stunts.parked.cars) allTraffic.vehicles.push(v); // (on the ferry)
 }
 // steam out of the wrecks near you
 function steamWrecks(dt) {
@@ -381,6 +396,7 @@ function startRun(mode, resume = null) {
   fruitStand.reset();
   highway.resetHorses();
   suburb.parked.reset();
+  stunts.parked.reset();
   if (mode === 'delivery') deliveries.reset(body.pos);
   else deliveries.hide();
   if (mode === 'relay') relay.reset(body.pos, startArea(body.pos));
@@ -970,7 +986,7 @@ const comboMult = () => Math.min(COMBO_MAX, 1 + COMBO_STEP * (combo - 1));
 function stunt(what, points) {
   scoreStunts([[what, points]]);
 }
-// into the harbor off the water jump (or off the barge): a splash, and you're back on the quay;
+// into the harbor off the water jump (or off the ferry): a splash, and you're back on the quay;
 // into the river short of the far side of the bridge: back on the bank you came from
 function handleWater() {
   const river = suburb.river.inWater(body.pos.x, body.pos.z, body.pos.y);
@@ -1335,6 +1351,12 @@ function noteRefresh(now) {
 // low next time.
 let mapClock = 0, frameAvg = 1 / 60, adaptClock = 0, slowChecks = 0;
 function adaptResolution(dt) {
+  // (not in a window that's behind another: browsers slow those down, which says nothing about this machine)
+  if (document.hidden || !document.hasFocus()) {
+    frameAvg = 1 / 60;
+    adaptClock = slowChecks = 0;
+    return;
+  }
   frameAvg += (dt - frameAvg) * 0.05;
   adaptClock += dt;
   if (adaptClock < 2) return;
@@ -1353,6 +1375,7 @@ function adaptResolution(dt) {
       renderer.shadowMap.enabled = false;
       scene.traverse((o) => o.material && [].concat(o.material).forEach((m) => (m.needsUpdate = true)));
       save.autoLow = true;
+      save.autoLowAt = Date.now();
       writeSave(save);
       ui.toast('Lighter graphics on (see Settings)');
     }
@@ -1381,7 +1404,15 @@ function coneMovers() {
   }
   for (const c of police.cops) if (c.active) movers.push(c.mover || (c.mover = { box: null, vx: 0, vz: 0, car: c.body }));
   for (const c of police.cops) if (c.active) Object.assign(c.mover, { box: c.body.box, vx: c.body.vel.x, vz: c.body.vel.z });
-  for (const v of allTraffic.vehicles) movers.push(v.mover ? Object.assign(v.mover, { box: v.box, vx: v.vx, vz: v.vz, y: v.y }) : (v.mover = { box: v.box, vx: v.vx, vz: v.vz, y: v.y }));
+  for (const v of allTraffic.vehicles) {
+    if (!v.vx && !v.vz) continue; // (stopped, or parked)
+    const m = v.mover || (v.mover = { box: v.box, vx: 0, vz: 0, y: undefined });
+    m.box = v.box;
+    m.vx = v.vx;
+    m.vz = v.vz;
+    m.y = v.y;
+    movers.push(m);
+  }
   return movers;
 }
 
@@ -1417,7 +1448,8 @@ function frame(now) {
   suburb.update(player);
   suburb.spin(dt, body);
   harborRoad.update(player);
-  countryside.update(dt);
+  countryside.update(dt, camera.position);
+  fruitStand.update(body.pos);
   const away = player.z < harbor.mid || player.x < -(LIMIT + EDGE_DEPTH) - 40; // (or out at the suburb)
   if (away !== trafficAway) {
     trafficAway = away;
@@ -1428,6 +1460,7 @@ function frame(now) {
   suburbTraffic.update(dt, body, camera);
   harborRoadTraffic.update(dt, body, camera);
   if (suburb.group.visible) suburb.parked.update(dt);
+  if (harbor.group.visible) stunts.parked.update(dt);
   handleRail(rail.update(dt, { player: body, cops: police.cops, sfx }));
   gatherTraffic();
   signals.update(traffic.clock);

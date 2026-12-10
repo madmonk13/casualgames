@@ -22,6 +22,7 @@ import { addWings } from './wings.js';
 import { HR_HW, HR_FENCE } from './harborroad.js';
 import { mulberry32 } from './rng.js';
 import { ParkedCars } from './parked.js';
+import { YARD } from './stunts.js';
 import { River, RIVER_BAND, SPAN0, riverX, channelY } from './river.js';
 
 const PLAIN = -0.4; // the plain's height
@@ -1006,7 +1007,10 @@ export class Suburb {
   }
 
   update(player) {
-    this.group.visible = player.x < 0 || player.z < -LIMIT || this.entryZ.some((z) => Math.abs(player.z - z) < ROAD_W);
+    // (and not from further off than you can see through the fog)
+    const dx = Math.max(0, player.x + LIMIT), dz = Math.max(0, Math.abs(player.z) - WEST.z1);
+    const seen = dx * dx + dz * dz < 540 * 540;
+    this.group.visible = seen && (player.x < 0 || player.z < -LIMIT || this.entryZ.some((z) => Math.abs(player.z - z) < ROAD_W));
   }
 
   // the minimap: lawns, the park, the streets, the houses
@@ -1017,6 +1021,9 @@ export class Suburb {
     rect(WEST.x0, WEST.z0, -A, WEST.z1);
     rect(WEST.x0 - VERGE, WEST.z0 - VERGE, FOOT, WEST.z1 + VERGE);
     const { PARK, SCHOOL, PLAZA } = this.places;
+    ctx.fillStyle = '#b8976a';
+    for (const z of [YARD.out, YARD.back]) rect(YARD.x0, z - 7.5, YARD.x1, z + 7.5);
+    for (const x of [YARD.x0 - 15, YARD.x1]) rect(x, YARD.out - 7.5, x + 15, YARD.back + 7.5);
     ctx.fillStyle = '#5fa646';
     rect(PARK.x0, PARK.z0, PARK.x1, PARK.z1);
     ctx.fillStyle = '#b5553f';
@@ -1062,6 +1069,7 @@ export class Suburb {
     ctx.textBaseline = 'middle';
     ctx.fillText('🏫', tx((SCHOOL.x0 + SCHOOL.x1) / 2 - 20), tz(SCHOOL.z1 - 36));
     ctx.fillText('🛒', tx((PLAZA.x0 + PLAZA.x1) / 2), tz(PLAZA.z0 + 8));
+    ctx.fillText('🏁', tx((YARD.x0 + YARD.x1) / 2), tz((YARD.out + YARD.back) / 2));
     ctx.fillText('🦆', tx(POND.x), tz(POND.z));
   }
 }

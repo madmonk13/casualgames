@@ -163,8 +163,9 @@ export class Construction {
     for (const c of this.cones) {
       if (c.state === 'fly') this.flyCone(c, dt);
       for (const m of movers) {
+        if (Math.abs(m.box.x - c.x) > 6 || Math.abs(m.box.z - c.z) > 6) continue;
         const sp = Math.hypot(m.vx, m.vz);
-        if (sp < 1.5 || Math.abs(m.box.x - c.x) > 6 || Math.abs(m.box.z - c.z) > 6) continue;
+        if (sp < 1.5) continue;
         // into the mover's own frame: across and along it
         const b = m.box, s = Math.sin(b.rot), co = Math.cos(b.rot), dx = c.x - b.x, dz = c.z - b.z;
         const along = dx * s + dz * co, across = dx * co - dz * s;

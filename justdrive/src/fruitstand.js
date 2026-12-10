@@ -108,7 +108,7 @@ export class FruitStand {
       kind: 'fruit', x, y: y + TABLE_H, z,
       hit: () => {
         s.down = true;
-        g.visible = false;
+        this.update(null);
       },
     };
   }
@@ -134,5 +134,10 @@ export class FruitStand {
   reset() {
     this.solid.down = false;
     this.group.visible = true;
+  }
+
+  // (only drawn when you're near enough to make it out: it's a lot of small parts)
+  update(at) {
+    this.group.visible = !this.solid.down && (!at || Math.hypot(at.x - this.x, at.z - this.z) < 220);
   }
 }

@@ -92,6 +92,9 @@ export class Signals {
   }
 
   update(clock) {
+    // (a few times a second is plenty)
+    if (Math.abs(clock - this.drawn) < 0.1) return;
+    this.drawn = clock;
     let changed = false;
     this.heads.forEach((h, k) => {
       const s = this.state(h.i, h.j, h.d, clock);

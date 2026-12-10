@@ -31,7 +31,8 @@ export function defaultSave() {
     view: 'chase', // preference: the camera while driving, 'chase' (behind the car) or 'car' (the driver's seat)
     bulletTime: true, // preference: slow motion and a swing round the car on the way up a big jump
     graphics: 'auto', // preference: 'auto' (sharp, easing off if it's slow), 'high' or 'low' (for older phones and tablets)
-    autoLow: false, // on 'auto', it was too slow here last time: start light
+    autoLow: false, // on 'auto', it was too slow here last time: start light...
+    autoLowAt: 0, // ...for a week from then (Date.now()), and then try again
   };
 }
 
@@ -53,7 +54,7 @@ export function loadSave() {
     if (save.start !== 'random') save.start = 'fixed';
     save.bulletTime = save.bulletTime !== false;
     if (!['auto', 'high', 'low'].includes(save.graphics)) save.graphics = 'auto';
-    save.autoLow = save.autoLow === true;
+    save.autoLow = save.autoLow === true && Date.now() - save.autoLowAt < 7 * 24 * 3600e3;
     save.intros = { ...defaultSave().intros, ...(typeof save.intros === 'object' ? save.intros : {}) };
     const sens = Number(save.steerSensitivity ?? save.touchSensitivity); // (it was touch-only, and called that, before)
     delete save.touchSensitivity;

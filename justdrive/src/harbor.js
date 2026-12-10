@@ -413,9 +413,15 @@ export class Harbor {
     rect(m.tx - 2000, m.qz0 - 3000, m.tx + 2000, m.qz0);
     ctx.fillStyle = '#7cbf5e';
     rect(m.tx - HX - 60, m.qz0 - 260, m.tx + HX + 60, m.zH + 40);
+    ctx.fillStyle = '#4a86b8';
+    rect(m.tx - HX, m.qz0 - 260, m.tx + HX, m.qz0); // (the bay, between the headlands)
     ctx.fillStyle = '#9a9ea6';
     rect(m.tx - HX, m.qz0, m.tx + HX, m.zH);
     for (const p of PIERS) rect(m.tx + p.x - PIER_HW, m.qz0 - p.len, m.tx + p.x + PIER_HW, m.qz0);
+    if (m.ferry) {
+      ctx.fillStyle = '#eef0f2';
+      rect(...m.ferry); // (stunts.js)
+    }
     ctx.fillStyle = '#5b5f68';
     rect(m.tx - ROAD_W / 2, m.qz0 + 14, m.tx + ROAD_W / 2, m.zEnd);
     ctx.fillStyle = '#6e737c';

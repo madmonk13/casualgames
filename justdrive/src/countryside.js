@@ -16,6 +16,8 @@ import { RIVER_BAND, riverFieldPieces } from './river.js';
 import { mulberry32 } from './rng.js';
 import { HILL } from './ring.js';
 
+const TILE = 160; // the trees are drawn in squares this big...
+const TREES_SEEN = 540; // ...as far off as this (the fog's solid by 520)
 const PLAIN = -0.4; // the plain's height (the highway's PLAIN)
 const SEA_Y = -0.8; // just under the harbor's water, so the two don't fight where they overlap
 const RUN = BANK_RUN; // how far the bank round the town reaches out
@@ -246,23 +248,40 @@ export class Countryside {
     const onHill = (x, z) => x > HILL.x0 - 25 && x < HILL.x1 + 3 && Math.abs(z - HILL.z) < HILL.hw + HILL.sh + 3; // (the hump, and the way down to it)
     const kept = trees.filter(([x, z]) => clear(x, z, 0) && !onHill(x, z) && (Math.max(Math.abs(x), Math.abs(z)) > RING || n++ % 3 === 0));
     this.trees = kept; // (on the ring they're solid: ring.js)
-    const trunkGeo = new THREE.CylinderGeometry(0.15, 0.22, 2.4, 5).translate(0, 1.0, 0);
-    const crownGeo = new THREE.IcosahedronGeometry(1.6, 0).translate(0, 3.4, 0);
-    const trunk = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x6b4a32 }), kept.length);
-    const crown = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), kept.length);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
-    kept.forEach(([x, z, sc], k) => {
+    // a trunk and its crown as one shape (the trunk's colour undoes the crown's tint, near enough),
+    // in tiles TILE metres square, an instanced mesh each: the ones out of view, or out in the fog
+    // (update), aren't drawn
+    const treeGeo = mergeBoxes([
+      new THREE.CylinderGeometry(0.15, 0.22, 2.4, 5, 1, true).translate(0, 1.0, 0),
+      new THREE.IcosahedronGeometry(1.6, 0).translate(0, 3.4, 0),
+    ]);
+    {
+      const pos = treeGeo.getAttribute('position'), col = new Float32Array(pos.count * 3);
+      const trunkEnd = 5 * 2 * 3; // the trunk's vertices come first
+      for (let k = 0; k < pos.count; k++) col.set(k < trunkEnd ? [1.1, 0.35, 0.65] : [1, 1, 1], k * 3);
+      treeGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    }
+    const treeMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, flatShading: true });
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    const tiles = new Map();
+    for (const [x, z, sc] of kept) {
       q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, r() * Math.PI * 2);
       m.compose(p.set(x, (this.bankAt(x, z) ?? PLAIN) - 0.1, z), q, s.set(sc, sc * (0.85 + r() * 0.4), sc));
-      trunk.setMatrixAt(k, m);
-      crown.setMatrixAt(k, m);
-      crown.setColorAt(k, c.setHSL(0.25 + r() * 0.1, 0.45, 0.26 + r() * 0.1));
-    });
-    for (const im of [trunk, crown]) {
+      const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
+      if (!tiles.has(key)) tiles.set(key, []);
+      tiles.get(key).push({ m: m.clone(), c: new THREE.Color().setHSL(0.25 + r() * 0.1, 0.45, 0.26 + r() * 0.1) });
+    }
+    this.treeTiles = [...tiles.values()].map((list) => {
+      const im = new THREE.InstancedMesh(treeGeo, treeMat, list.length);
+      list.forEach((t, k) => {
+        im.setMatrixAt(k, t.m);
+        im.setColorAt(k, t.c);
+      });
       im.castShadow = true;
       im.computeBoundingSphere();
       this.group.add(im);
-    }
+      return im;
+    });
     this.treeCount = kept.length;
 
     // ---------- wind turbines out at sea ----------
@@ -292,7 +311,7 @@ export class Countryside {
       im.frustumCulled = false;
       this.group.add(im);
     }
-    this.update(0);
+    this.update(0, null);
   }
 
   // the bank's height at (x, z), or null inside the town or the harbor's land; PLAIN past its foot
@@ -310,9 +329,15 @@ export class Countryside {
     return lerp(top, PLAIN, ease(d / RUN));
   }
 
-  // the turbines turn
-  update(dt) {
-    const m = new THREE.Matrix4(), r = new THREE.Matrix4();
+  // the turbines turn, and the trees round at (the camera) show
+  update(dt, at) {
+    if (at) {
+      for (const t of this.treeTiles) {
+        const b = t.boundingSphere;
+        t.visible = Math.hypot(b.center.x - at.x, b.center.z - at.z) - b.radius < TREES_SEEN;
+      }
+    }
+    const m = TM, r = TR;
     this.turbines.forEach((t, k) => {
       t.a += dt * t.w;
       // the hub sits at the nacelle's west end, the rotor turning in the north-south plane
@@ -322,6 +347,8 @@ export class Countryside {
     this.rotors.instanceMatrix.needsUpdate = true;
   }
 }
+
+const TM = new THREE.Matrix4(), TR = new THREE.Matrix4();
 
 // several geometries as one (position and normal only)
 function mergeBoxes(geos) {
