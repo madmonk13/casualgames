@@ -56,7 +56,7 @@ export class Highway {
     // out of town it's over the plain: let the car (and its physics) be there
     // (the first one starts a little inside the edge, so the car's let through before it's turned
     // back; there it's the town's own sidewalk)
-    const outside = (x, z) => (x < LIMIT && z > HRZ + 100 ? heightAt(x, z) + (x > HALF + ROAD_W / 2 ? CURB : 0) : x < HX + HEADLAND && z < HRZ + 60 ? QUAY_Y - 0.06 : PLAIN);
+    const outside = (x, z) => (x < LIMIT + 1 && z > HRZ + 100 ? heightAt(x, z) + (x > HALF + ROAD_W / 2 ? CURB : 0) : x < HX + HEADLAND && z < HRZ + 60 ? QUAY_Y - 0.06 : PLAIN);
     city.addArea({ x0: LIMIT - 3, x1: XC + 25, z0: Z - 60, z1: Z + 25, height: outside });
     city.addArea({ x0: XC - 60, x1: XC + 25, z0: HRZ - 25, z1: Z + 25, height: outside });
     city.addArea({ x0: HX, x1: XC + 25, z0: HRZ - 25, z1: HRZ + 60, height: outside });
@@ -111,7 +111,8 @@ export class Highway {
       p.rx = -p.fz; // its right
       p.rz = p.fx;
       // the underside: down to the ground on the ramp and wherever it's low out on the plain
-      p.bottom = p.ramp ? p.g - 0.3 : !p.town && p.h - p.g < 4.5 ? p.g - 0.5 : p.h - THICK;
+      p.low = !p.ramp && !p.town && p.h - p.g < 4.5;
+      p.bottom = p.ramp ? p.g - 0.3 : p.low ? p.g - 0.5 : p.h - THICK;
     });
     this.pts = pts;
     // which side's barrier is missing along each piece (0: neither)
@@ -147,6 +148,9 @@ export class Highway {
       sweep(B, p, q, -W, -W, (r) => r.bottom, upTo(-1), out(-1), SIDE);
       sweep(B, p, q, W, W, (r) => r.bottom, upTo(1), out(1), SIDE);
       if (p.bottom === p.h - THICK && q.bottom === q.h - THICK) sweep(B, p, q, -W, W, (r) => r.h - THICK, (r) => r.h - THICK, DOWN, UNDER);
+      // where the embankment starts: its sloping face, across under the deck
+      const face = !p.low && q.low;
+      if (face) sweep(B, p, q, -W, W, (r) => r.bottom, (r) => r.bottom, DOWN, SIDE);
       // the barriers along both edges, and the median
       if (p.broken !== -1) {
         sweep(B, p, q, -W + BAR, -W + BAR, top, (r) => r.h + BAR_H, out(1), BARRIER);
@@ -172,16 +176,24 @@ export class Highway {
 
       // ---------- to drive on ----------
       const len = Math.hypot(q.x - p.x, q.z - p.z), ux = (q.x - p.x) / len, uz = (q.z - p.z) / len, slope = (q.h - p.h) / len;
-      city.addDeck({ cx: p.x, cz: p.z, ux, uz, vx: -uz, vz: ux, u0: -0.4, u1: len + 0.4, v0: -W, v1: W, h0: p.h - slope * 0.4, h1: q.h + slope * 0.4, thick: THICK });
+      // (each reaches a little past its ends; further on the corners, where they fan apart at the outer edge)
+      const lap = Math.abs(p.fx * q.fz - p.fz * q.fx) > 0.01 ? 1 : 0.4;
+      city.addDeck({ cx: p.x, cz: p.z, ux, uz, vx: -uz, vz: ux, u0: -lap, u1: len + lap, v0: -W, v1: W, h0: p.h - slope * lap, h1: q.h + slope * lap, thick: THICK });
       // the barriers stand only at the deck's height (on the ramp, all the way down, so nothing
-      // drives in under it from the side)
+      // drives in under it from the side; the same where it's an embankment, out on the plain)
       const rot = Math.atan2(ux, uz), mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2;
-      const y0 = p.ramp ? Math.min(p.g, q.g) - 1 : Math.min(p.h, q.h) - 0.6, y1 = Math.max(p.h, q.h);
+      const y0 = p.ramp || p.low || q.low ? Math.min(p.g, q.g) - 1 : Math.min(p.h, q.h) - 0.6, y1 = Math.max(p.h, q.h);
       for (const off of [-W + BAR / 2, W - BAR / 2]) {
         if (p.broken === Math.sign(off)) continue; // (nothing there to stop you)
         const sld = city.addSolidRotated(mx - uz * off, mz + ux * off, BAR / 2, len / 2 + 0.3, rot, 'wall', BAR_H);
         sld.y0 = y0;
         sld.y1 = y1 + BAR_H;
+      }
+      // and across the embankment's face, so nothing drives in under the deck head on
+      if (face) {
+        const fs = city.addSolidRotated(q.x - ux * 1.2, q.z - uz * 1.2, W, 1.2, rot, 'wall', 4);
+        fs.y0 = p.g - 1;
+        fs.y1 = p.h - THICK;
       }
     }
     // the ramp's top end: a wall across under it, where it lifts clear of the street
@@ -216,6 +228,9 @@ export class Highway {
       const p = pts[k];
       if (p.town || p.bottom !== p.h - THICK) continue;
       cols.push({ x: p.x, z: p.z, y0: p.g - 0.5, y1: p.h - THICK, w: 2.4 });
+      const c = city.addSolid(p.x - 1.2, p.z - 1.2, p.x + 1.2, p.z + 1.2, 'wall', p.h - p.g);
+      c.y0 = p.g - 1;
+      c.y1 = p.h - THICK;
     }
     const colMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0xb9b6ad }), cols.length);
     const m = new THREE.Matrix4(), q4 = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();

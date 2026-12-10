@@ -53,6 +53,7 @@ const GARAGE_SIDES = [[0, -1, 's'], [0, 1, 'n'], [-1, 0, 'w'], [1, 0, 'e']]; // 
 const KN_UP = new THREE.Vector3(0, 1, 0), KN_V = new THREE.Vector3(), KN_Q = new THREE.Quaternion();
 const KN_M = new THREE.Matrix4(), KN_R = new THREE.Matrix4(), KN_T = new THREE.Matrix4(), KN_W = new THREE.Matrix4();
 const SHORT_SOLIDS = new Set(['tree', 'lamp', 'barrier']);
+const CLIFF = 2.2; // ground rising more than this per metre is a step, not a slope
 const STEP_UP = 0.6; // how far up a surface can be and still be driven onto (kerbs, ramp joins)
 // The tunnel to the harbor: north-south street TUNNEL_STREET carries on south out of town
 // through a portal in the wall of buildings (see harbor.js)
@@ -920,7 +921,10 @@ export class City {
     const a = this.areaAt(x, z);
     if (!a) return normalAt(x, z, out);
     const e = 0.5, h = (u, v) => (a.slope ? a.slope(u, v) : a.height(u, v));
-    return out.set(-(h(x + e, z) - h(x - e, z)) / (2 * e), 1, -(h(x, z + e) - h(x, z - e)) / (2 * e)).normalize();
+    // (steeper than anything you can drive up is a step at the edge of something, not a slope: taken
+    // as one, it'd fling the car into the sky)
+    const grade = (d) => (Math.abs(d) > CLIFF * 2 * e ? 0 : d / (2 * e));
+    return out.set(-grade(h(x + e, z) - h(x - e, z)), 1, -grade(h(x, z + e) - h(x, z - e))).normalize();
   }
 
   // The surface a car at height y stands on at (x, z): the ground, or in a garage the highest deck
