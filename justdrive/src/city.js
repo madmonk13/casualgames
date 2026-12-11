@@ -83,6 +83,9 @@ export const BANK_RUN = 60;
 // and a strip of fields round it, inside its fence: room to come down in, off a jump over the houses
 export const VERGE = 70; // (in line with the ring's fence, ring.js)
 export const WEST = { x0: -1040, x1: -(LIMIT - 3), z0: -(LIMIT + EDGE_DEPTH), z1: LIMIT + EDGE_DEPTH };
+// and the stunt yard's field (stunts.js), carrying on north from that verge (short of Maple Brook):
+// far enough out that nothing launched on the course comes down past the fence
+export const YARD_FIELD = { x0: WEST.x0 - VERGE, x1: -472, z0: WEST.z1 + VERGE, z1: 560 };
 export const suburbRoadAt = (z) => SUBURB_STREETS.some((j) => Math.abs(z - (j * BLOCK - HALF)) < ROAD_W / 2);
 // The railway (see rail.js): east-west through the middle of block row RAIL_ROW in its own fenced
 // corridor, the blocks either side backing onto it, with a level crossing on every north-south

@@ -63,6 +63,7 @@ const ROADBLOCK_BONUS = 150; // per star, for getting past a roadblock
 // Joyride stunts: points per second in the air, per second of drift, and per near miss
 const AIR_POINTS = 100, DRIFT_POINTS = 80, NEAR_MISS_POINTS = 50;
 const CHIMNEY_POINTS = 150; // knocking a chimney off a roof (Joyride's stunt points, Getaway's score)
+const RING_POINTS = 250, CARS_POINTS = 200, CRATE_POINTS = 100; // the stunt yard: through the ring of fire, over the parked cars, through the crates
 const FRUIT_POINTS = 250; // driving through the fruit stand (the same)
 const OVER_TRAIN_POINTS = 300, OVER_LINE_POINTS = 120, PLATFORM_POINTS = 100;
 // stunts within COMBO_WINDOW seconds of each other chain into a combo: each one in it is worth
@@ -180,7 +181,7 @@ const allTraffic = { vehicles: [], honks: traffic.honks, shove: (v, ...a) => (v.
 // (a knocked vehicle can be knocked into any other, parked ones too; and shows its dents)
 setBumpPeers(allTraffic.vehicles, traffic.honks);
 setScarLook((v) => damageLook(v, WRECK));
-suburb.parked.honks = stunts.parked.honks = traffic.honks; // (their alarms)
+suburb.parked.honks = stunts.parked.honks = stunts.yardCars.honks = traffic.honks; // (their alarms)
 // contact shadows under everything that moves: traffic, trains, the police and you
 const carBlobs = new Blobs(scene, 220, 0.5);
 // vehicles lost in the fog aren't drawn (a vehicle's several parts, and there are a lot of them). By
@@ -214,6 +215,7 @@ function gatherTraffic() {
   for (const v of rail.pool) allTraffic.vehicles.push(v);
   for (const v of suburb.parked.cars) allTraffic.vehicles.push(v);
   for (const v of stunts.parked.cars) allTraffic.vehicles.push(v); // (on the ferry)
+  for (const v of stunts.yardCars.cars) allTraffic.vehicles.push(v); // (to jump over)
 }
 // steam out of the wrecks near you
 function steamWrecks(dt) {
@@ -396,7 +398,7 @@ function startRun(mode, resume = null) {
   fruitStand.reset();
   highway.resetHorses();
   suburb.parked.reset();
-  stunts.parked.reset();
+  stunts.reset();
   if (mode === 'delivery') deliveries.reset(body.pos);
   else deliveries.hide();
   if (mode === 'relay') relay.reset(body.pos, startArea(body.pos));
@@ -881,6 +883,18 @@ function handleSmashes() {
       } else ui.toast('Fruit Salad! 🍉');
       continue;
     }
+    if (sm.kind === 'crates') {
+      for (const part of stunts.cratePieces()) {
+        const k = 0.4 + Math.random() * 0.7;
+        debris.throw(part, { x: body.vel.x * k + (Math.random() - 0.5) * 6, z: body.vel.z * k + (Math.random() - 0.5) * 6 });
+      }
+      sfx.thud('crate');
+      sfx.crash(Math.min(10, body.speed));
+      shake = Math.max(shake, 0.25);
+      if (run.mode === 'joyride') stunt('Special delivery! 📦', CRATE_POINTS);
+      else ui.toast('Special delivery! 📦');
+      continue;
+    }
     for (let k = 0; k < 7; k++) {
       const b = new THREE.Mesh(BRICK, suburb.brickMat);
       b.position.set(sm.x + (Math.random() - 0.5) * 0.9, sm.y + (Math.random() - 0.3) * 2.4, sm.z + (Math.random() - 0.5) * 0.9);
@@ -938,7 +952,8 @@ function handleHits() {
 // Airtime: a toast for a good jump; a hard landing rattles the food like a bump does
 // (and, while you're up there, whether you went over the metro, or a train on it, and whether you
 // took off from a station platform)
-let airOver = null, airFrom = null, airWater = false;
+let airOver = null, airFrom = null, airWater = false, airRing = false, airCars = false;
+const airAt = new THREE.Vector3(); // (where you were last frame)
 const WATER_JUMP_POINTS = 200;
 const RIVER_JUMP_POINTS = 300; // over the gap where the bridge is out (river.js)
 function handleAir(dt) {
@@ -948,6 +963,8 @@ function handleAir(dt) {
     const o = rail.overLine(body.pos.x, body.pos.z, body.pos.y);
     if (o === 'train' || (o && !airOver)) airOver = o;
     if (stunts.overWater(body.pos.x, body.pos.z)) airWater = true;
+    if (stunts.overCars(body.pos.x, body.pos.z)) airCars = true;
+    if (stunts.throughRing(airAt, body.pos)) airRing = true;
     if (suburb.river.overGap(body.pos.x, body.pos.z)) airOver = 'river';
   } else {
     if (airClock > 0) {
@@ -960,17 +977,20 @@ function handleAir(dt) {
           else if (airOver === 'river') list.push(['Bridge out', RIVER_JUMP_POINTS]);
           else if (airOver === 'line') list.push(['Over the line', OVER_LINE_POINTS]);
           if (airFrom === 'platform') list.push(['Platform leap', PLATFORM_POINTS]);
+          if (airRing) list.push(['Ring of fire 🔥', RING_POINTS]);
+          if (airCars && !stunts.overCars(body.pos.x, body.pos.z)) list.push(['Over the cars', CARS_POINTS]);
           if (airWater) list.push(['Water jump', WATER_JUMP_POINTS]);
           scoreStunts(list);
-        } else ui.toast(airOver === 'train' ? 'Over the train!' : airOver === 'river' ? 'Over the river!' : `Airtime ${airClock.toFixed(1)}s!`);
+        } else ui.toast(airRing ? 'Ring of fire! 🔥' : airOver === 'train' ? 'Over the train!' : airOver === 'river' ? 'Over the river!' : `Airtime ${airClock.toFixed(1)}s!`);
         sfx.chime();
       }
       airClock = 0;
       airOver = airFrom = null;
-      airWater = false;
+      airWater = airRing = airCars = false;
     }
     if (body.contact) lastGround = { x: body.pos.x, z: body.pos.z };
   }
+  airAt.copy(body.pos);
   if (body.landing > 0) {
     sfx.landing(body.landing * 2);
     shake = Math.max(shake, Math.min(0.6, body.landing * 0.05));
@@ -1000,7 +1020,7 @@ function handleWater() {
   prevFacing = body.facing;
   airClock = 0;
   airOver = airFrom = null;
-  airWater = false;
+  airWater = airRing = airCars = false;
   updateCamera(0, true);
 }
 
@@ -1461,6 +1481,7 @@ function frame(now) {
   harborRoadTraffic.update(dt, body, camera);
   if (suburb.group.visible) suburb.parked.update(dt);
   if (harbor.group.visible) stunts.parked.update(dt);
+  stunts.update(dt, time, body.pos);
   handleRail(rail.update(dt, { player: body, cops: police.cops, sfx }));
   gatherTraffic();
   signals.update(traffic.clock);

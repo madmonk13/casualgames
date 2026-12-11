@@ -14,7 +14,7 @@
 
 import * as THREE from 'three';
 import { worldDetail } from './look.js';
-import { Builder, ChunkedBuilder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, streetAt, heightAt, SUBURB_STREETS, BANK_RUN, WEST, VERGE, RAIL_Z, RAIL_HW, RAIL_ST_HW, groundAO } from './city.js';
+import { Builder, ChunkedBuilder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, streetAt, heightAt, SUBURB_STREETS, BANK_RUN, WEST, VERGE, YARD_FIELD, RAIL_Z, RAIL_HW, RAIL_ST_HW, groundAO } from './city.js';
 import { Blobs } from './shadows.js';
 import { addLamp } from './nightlights.js';
 import { signMesh } from './harbor.js';
@@ -71,6 +71,8 @@ export class Suburb {
     // come down in a field, not out of the world. (Not where Harbor Road comes in: that's its own)
     city.addArea({ x0: WEST.x0 - VERGE, x1: FOOT, z0: WEST.z0 - VERGE, z1: WEST.z1 + VERGE, height: (x, z) => this.ground(x, z),
       contains: (x, z) => !(z < WEST.z0 && Math.abs(x - CX) < HR_FENCE + 1.5) });
+
+    city.addArea({ ...YARD_FIELD, height: (x, z) => this.ground(x, z) });
 
     // ---------- the streets ----------
     const streets = [];
@@ -824,7 +826,11 @@ export class Suburb {
     run(X0, Z0, X0, Z1);
     run(X0, Z0, CX - HR_FENCE, Z0); // (open where Harbor Road comes in)
     run(CX + HR_FENCE, Z0, FOOT, Z0);
-    run(X0, Z1, FOOT, Z1);
+    const F = YARD_FIELD; // (and out round the stunt yard's field)
+    run(F.x1, Z1, FOOT, Z1);
+    run(F.x1, Z1, F.x1, F.z1);
+    run(X0, F.z1, F.x1, F.z1);
+    run(X0, Z1, X0, F.z1);
     const parts = [
       new THREE.BoxGeometry(0.2, 1.4, 0.2).translate(0, 0.7, 2),
       new THREE.BoxGeometry(0.08, 0.16, 4).translate(0, 1.15, 0),
@@ -1020,10 +1026,11 @@ export class Suburb {
     ctx.fillStyle = '#86b86a';
     rect(WEST.x0, WEST.z0, -A, WEST.z1);
     rect(WEST.x0 - VERGE, WEST.z0 - VERGE, FOOT, WEST.z1 + VERGE);
+    rect(YARD_FIELD.x0, YARD_FIELD.z0, YARD_FIELD.x1, YARD_FIELD.z1);
     const { PARK, SCHOOL, PLAZA } = this.places;
     ctx.fillStyle = '#b8976a';
     for (const z of [YARD.out, YARD.back]) rect(YARD.x0, z - 7.5, YARD.x1, z + 7.5);
-    for (const x of [YARD.x0 - 15, YARD.x1]) rect(x, YARD.out - 7.5, x + 15, YARD.back + 7.5);
+    for (const x of [YARD.x0 - 22, YARD.x1]) rect(x, YARD.out - 7.5, x + 22, YARD.back + 7.5);
     ctx.fillStyle = '#5fa646';
     rect(PARK.x0, PARK.z0, PARK.x1, PARK.z1);
     ctx.fillStyle = '#b5553f';

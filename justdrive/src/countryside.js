@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { worldDetail } from './look.js';
-import { Builder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BLOCKS, streetAt, heightAt, BANK_RUN, WEST, VERGE, RAIL_Z, RAIL_HW, groundAO } from './city.js';
+import { Builder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BLOCKS, streetAt, heightAt, BANK_RUN, WEST, VERGE, YARD_FIELD, RAIL_Z, RAIL_HW, groundAO } from './city.js';
 import { railDist } from './rail.js';
 import { HX, HEADLAND, HARBOR_ROAD_Z } from './harbor.js';
 import { harborRoadDist } from './harborroad.js';
@@ -164,6 +164,7 @@ export class Countryside {
       const t = m ? A + RUN + m : A; // (farms keep off the bank too)
       if (Math.abs(x) < t && Math.abs(z) < t) return false; // the town
       if (x > WEST.x0 - VERGE - 12 - m && x < WEST.x1 && z > WEST.z0 - VERGE - 12 - m && z < WEST.z1 + VERGE + 12 + m) return false; // the suburb's land (and the fields inside its fence)
+      if (x > YARD_FIELD.x0 - 12 - m && x < YARD_FIELD.x1 + 12 + m && z > 0 && z < YARD_FIELD.z1 + 12 + m) return false; // the stunt yard's field
       if (Math.abs(x) < HARBOR_HW + 10 + m && z < -A + 4) return false; // the harbor and its land
       if (x > COAST - BEACH - m || z < SHORE_S + BEACH + m || Math.abs(x) > LAND - 20 || z > LAND - 20) return false; // the beach
       for (const p of route) if (Math.abs(p.x - x) < 30 + m && Math.abs(p.z - z) < 30 + m) return false; // the highway

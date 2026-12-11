@@ -10,7 +10,7 @@
 // Scoring happens in main.js (airtime, and over the metro: rail.js says when you're over it).
 
 import * as THREE from 'three';
-import { ChunkedBuilder, RAIL_Z, WEST, VERGE } from './city.js';
+import { ChunkedBuilder, RAIL_Z } from './city.js';
 import { worldDetail } from './look.js';
 import { signMesh, QUAY_Y, WATER_Y, JUMP_GAP } from './harbor.js';
 import { addWings } from './wings.js';
@@ -23,7 +23,9 @@ const UNDER = 0.6; // pieces are solid this high from the ground (you drive over
 const SIDE_FROM = 0.5; // and walled along their sides wherever they're higher than this (you can step up onto lower)
 
 // the stunt yard's two lanes, along x (out: the one heading west, back: the one heading east)
-export const YARD = { x0: -880, x1: -640, out: 383, back: 409 };
+export const YARD = { x0: -960, x1: -620, out: 380, back: 412 };
+
+const UP = new THREE.Vector3(0, 1, 0), FP = new THREE.Vector3(), FD = new THREE.Vector3(), FS = new THREE.Vector3(), FQ = new THREE.Quaternion(), FM = new THREE.Matrix4();
 
 export class Stunts {
   constructor(scene, { city, harbor }) {
@@ -53,33 +55,60 @@ export class Stunts {
 
   // ---------- the stunt yard: a dirt course in the field north of Maple Grove ----------
   // two lanes side by side, out west and back east, so nothing launches at the fence along the
-  // field's north edge; and a tall net in front of that, for anything that goes off the side of one
+  // field's north edge (far enough off, YARD_FIELD, that nothing that goes off the side gets to it
+  // in the air), with a banked turn at each end
   buildYard() {
     const city = this.city, B = this.B, C = (h) => new THREE.Color(h), F = YARD;
-    const G = new ChunkedBuilder(), y = city.groundAt(F.x0, F.out);
+    const G = new ChunkedBuilder(), y = city.groundAt(F.x0, F.out), mid = (F.out + F.back) / 2;
+    this.yard = new THREE.Group(); // (what moves: the flames, crates and cars. Hidden from far off)
+    this.group.add(this.yard);
     // the dirt: a loop, round both lanes
     const dirt = C(0xa58458), hw = 7.5;
     for (const z of [F.out, F.back]) for (let x = F.x0; x < F.x1 - 1e-6; x += 10) G.flat(x, z - hw, x + 10, z + hw, y + 0.02, dirt);
-    for (const x of [F.x0 - 15, F.x1]) for (let z = F.out - hw; z < F.back + hw - 1e-6; z += 6.5) G.flat(x, z, x + 15, z + 6.5, y + 0.02, dirt);
+    for (const x of [F.x0 - 18, F.x1]) G.flat(x, F.out - hw, x + 18, F.back + hw, y + 0.02, dirt);
     G.meshes(this.group, worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 0.5), { shadow: false, receive: true });
-    // out, heading west: a kicker, a gap, a landing, then a table top
-    this.piece(-690, F.out, -1, 0, 6, [[0, 0], [6, 1.0], [10, 2.3]], { lip: true, style: 'steel', wings: 4 });
-    this.piece(-717, F.out, -1, 0, 9, [[0, 2.2], [13, 0]], { back: true, style: 'steel', wings: 4 });
-    this.piece(-775, F.out, -1, 0, 7, [[0, 0], [8, 2.4], [18, 2.4], [26, 0]], { style: 'wood', wings: 4 });
-    // back, heading east: a kicker, a landing, then a spine
-    this.piece(-830, F.back, 1, 0, 6, [[0, 0], [6, 1.0], [10, 2.3]], { lip: true, style: 'steel', wings: 4 });
-    this.piece(-803, F.back, 1, 0, 9, [[0, 2.2], [13, 0]], { back: true, style: 'steel', wings: 4 });
-    this.piece(-745, F.back, 1, 0, 7, [[0, 0], [7, 1.7], [14, 0]], { style: 'wood', wings: 4 });
+    this.berm(F.x0, mid, -1, y);
+    this.berm(F.x1, mid, 1, y);
+
+    // out, heading west: through the ring of fire onto a landing...
+    this.piece(-690, F.out, -1, 0, 6, [[0, 0], [7, 1.2], [12, 2.9]], { lip: true, style: 'steel' });
+    this.piece(-717, F.out, -1, 0, 9, [[0, 1.9], [14, 0]], { back: true, style: 'steel' });
+    this.buildRing(-710, F.out, y);
+    // ...a wall of crates to smash, and a table top
+    this.buildCrates(-810, F.out, y);
+    this.piece(-865, F.out, -1, 0, 7, [[0, 0], [8, 2.4], [18, 2.4], [26, 0]], { style: 'wood' });
+
+    // back, heading east: over a row of parked cars...
+    this.piece(-905, F.back, 1, 0, 6, [[0, 0], [8, 1.5], [13, 3.2]], { lip: true, style: 'steel' });
+    this.piece(-877, F.back, 1, 0, 9, [[0, 2.0], [15, 0]], { back: true, style: 'steel' });
+    const TYPES = ['sedan', 'suv', 'hatch'];
+    this.yardCars = new ParkedCars([0, 1, 2].map((k) => ({ x: -887.5 + k * 3, z: F.back, rot: 0, type: TYPES[k % 3] })), this.yard, (x, z) => city.groundAt(x, z));
+    this.carRow = { x0: -889, x1: -880, z0: F.back - 6, z1: F.back + 6 };
+    // ...the rollers...
+    const roll = [[0, 0]];
+    for (let k = 0; k < 4; k++) for (const [u, h] of [[2.5, 0.5], [4, 0.6], [5.5, 0.5], [8, 0]]) roll.push([k * 9 + u, h], ...(h || k === 3 ? [] : [[k * 9 + 9, 0]]));
+    this.piece(-815, F.back, 1, 0, 8, roll, { style: 'wood', wings: 1.5 });
+    // ...up onto the containers, over the gap between them and down again, and a spine
+    this.piece(-750, F.back, 1, 0, 7.3, [[0, 0], [10, 2.6], [16, 2.6], [22.2, 3.2]], { lip: true, style: 'steel', wings: 0 });
+    this.piece(-720, F.back, 1, 0, 7.3, [[0, 1.9], [12.2, 1.9], [21, 0]], { back: true, style: 'steel', wings: 0 });
+    for (const [x, c, h] of [[-740, 0xc0392b, 2.58], [-720, 0x2f6fbf, 1.88]]) for (const s of [-1, 1]) {
+      // (a container's side, over the plain steel one, with its ribs)
+      const z = F.back + s * 3.66;
+      B.box(x, y, z - 0.06, x + 12.2, y + h, z + 0.06, { color: C(c) });
+      for (let k = 0.4; k < 12; k += 0.8) B.box(x + k, y + 0.15, z - 0.1, x + k + 0.25, y + h - 0.13, z + 0.1, { color: C(c).multiplyScalar(0.8) });
+    }
+    this.piece(-672, F.back, 1, 0, 7, [[0, 0], [7, 1.7], [14, 0]], { style: 'wood' });
+
     // a sign at the way in, from Maple Grove's side
-    const post = C(0x3b4048), sx = F.x1 + 7.5, sz = F.out - hw - 2;
+    const post = C(0x3b4048), sx = -645, sz = F.out - hw - 2;
     const sign = signMesh('🏁  STUNT YARD');
     sign.position.set(sx, y + 4.6, sz);
     sign.rotation.y = Math.PI; // (facing south)
     this.group.add(sign);
     for (const x of [sx - 3.4, sx + 3.4]) B.box(x - 0.12, y, sz + 0.05, x + 0.12, y + 5.3, sz + 0.3, { color: post });
-    // a few container stacks between the lanes and round the ends
-    const CONT = [0xc0392b, 0x2f6fbf, 0x2e8b57, 0xe0a33a], mid = (F.out + F.back) / 2;
-    [[-760, mid, 1], [-700, mid, 2], [-820, mid, 1], [F.x0 - 24, mid, 2]].forEach(([x, z, n], k) => {
+    // a few container stacks between the lanes
+    const CONT = [0xc0392b, 0x2f6fbf, 0x2e8b57, 0xe0a33a];
+    [[-770, mid, 1], [-685, mid, 2], [-840, mid, 1], [-915, mid, 2]].forEach(([x, z, n], k) => {
       for (let h = 0; h < n; h++) B.box(x - 6.1, y + h * 2.6, z - 1.22, x + 6.1, y + (h + 1) * 2.6 - 0.04, z + 1.22, { color: C(CONT[(k + h) % CONT.length]) });
       // solid only to its top, which you can land on (fly over a stack and you clear it)
       const top = y + n * 2.6 - 0.04;
@@ -88,25 +117,155 @@ export class Stunts {
       s.y1 = top;
       city.addDeck({ cx: x, cz: z, ux: 1, uz: 0, vx: 0, vz: 1, u0: -6.1, u1: 6.1, v0: -1.22, v1: 1.22, h0: top, h1: top, thick: 1 });
     });
-    // the net (it stops you however high you are)
-    const nx0 = F.x0 - 90, nx1 = F.x1 + 90, nz = WEST.z1 + VERGE - 4, NH = 10;
-    for (let x = nx0; x <= nx1 + 1e-6; x += 15) B.box(x - 0.15, y - 0.2, nz - 0.15, x + 0.15, y + NH, nz + 0.15, { color: post });
-    for (const h of [0.3, NH / 2, NH - 0.1]) B.box(nx0, y + h, nz - 0.04, nx1, y + h + 0.08, nz + 0.04, { color: post });
-    const c = document.createElement('canvas');
-    c.width = c.height = 32;
+  }
+
+  // a banked turn round (cx, cz), bulging toward sx (±1 along x): slices of sloping deck, shallow
+  // then steep, from r = R0 out to R2, tapering away at both ends, with a wall round the back
+  berm(cx, cz, sx, y) {
+    const city = this.city, B = this.B, R0 = 15, R1 = 20, R2 = 25, H1 = 1.0, H2 = 3.2, A = 1.2, N = 28;
+    const col = new THREE.Color(0xa07e52), dark = new THREE.Color(0x7d6140);
+    const tall = (a) => Math.sin(Math.min(1, Math.max(0, (A - Math.abs(a)) / 0.5)) * (Math.PI / 2)); // (0..1)
+    const P = (a, r, h) => [cx + sx * Math.cos(a) * r, y + h, cz + Math.sin(a) * r];
+    const rise = (r) => (r < R0 ? 0 : r < R1 ? (H1 * (r - R0)) / (R1 - R0) : H1 + ((H2 - H1) * (r - R1)) / (R2 - R1));
+    const over = (px, pz) => {
+      const dx = (px - cx) * sx, dz = pz - cz, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx);
+      return r < R0 || r > R2 || Math.abs(a) > A ? null : y + rise(r) * tall(a);
+    };
+    for (let k = 0; k < N; k++) {
+      const a0 = -A + (2 * A * k) / N, a1 = -A + (2 * A * (k + 1)) / N, a = (a0 + a1) / 2, t = tall(a), t0 = tall(a0), t1 = tall(a1);
+      const ux = sx * Math.cos(a), uz = Math.sin(a), half = Math.tan(A / N);
+      for (const [ra, rb] of [[R0, R1], [R1, R2]]) {
+        city.addDeck({ cx, cz, ux, uz, vx: -uz, vz: ux, u0: ra, u1: rb, v0: -half * rb, v1: half * rb, h0: y + rise(ra) * t, h1: y + rise(rb) * t, thick: 1 });
+        B.face(P(a0, ra, rise(ra) * t0 + 0.03), P(a1, ra, rise(ra) * t1 + 0.03), P(a1, rb, rise(rb) * t1 + 0.03), P(a0, rb, rise(rb) * t0 + 0.03), [0, 1, 0], k % 2 ? col : col.clone().multiplyScalar(0.96));
+      }
+      B.face(P(a0, R2, -0.2), P(a1, R2, -0.2), P(a1, R2, H2 * t1 + 0.03), P(a0, R2, H2 * t0 + 0.03), [ux, 0, uz], dark);
+      if (H2 * t < SIDE_FROM) continue;
+      const [wx, , wz] = P(a, R2 - 0.1, 0);
+      const s = city.addSolidRotated(wx, wz, half * R2 + 0.02, 0.1, Math.atan2(ux, uz), 'wall', 4);
+      s.y0 = y - 2;
+      s.y1 = y + H2 * Math.min(t0, t1) - 0.1;
+      s.over = over;
+    }
+  }
+
+  // the ring of fire: a steel hoop across the lane at (x, z), on a post either side (solid: the
+  // hoop itself isn't), with flames all round it
+  buildRing(x, z, y) {
+    const B = this.B, city = this.city, R = 3.7, cy = y + 5.1;
+    this.ring = { x, y: cy, z, r: R, flare: 0, on: 0 };
+    const steel = new THREE.Color(0x4a4f57);
+    for (const s of [-1, 1]) {
+      const pz = z + s * (R + 0.35);
+      B.box(x - 0.2, y - 0.2, pz - 0.2, x + 0.2, cy + 1.2, pz + 0.2, { color: steel });
+      B.box(x - 1.2, y - 0.2, pz - 0.35, x + 1.2, y + 0.3, pz + 0.35, { color: steel });
+      const c = city.addSolid(x - 0.2, pz - 0.2, x + 0.2, pz + 0.2, 'wall', 6);
+      c.y0 = y - 2;
+      c.y1 = cy + 1.2;
+    }
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(R, 0.2, 8, 40).rotateY(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xd8402a, emissive: 0x8a2408 }));
+    hoop.position.set(x, cy, z);
+    hoop.castShadow = true;
+    this.yard.add(hoop);
+    // (a flame: a little cone; two to a place, orange with yellow inside it)
+    const N = 30, geo = new THREE.ConeGeometry(0.34, 1, 6).translate(0, 0.42, 0);
+    this.flames = [[0xff6a14, 1], [0xffd23c, 0.6]].map(([color, size]) => {
+      const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }), N);
+      im.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, cy + 0.5, z), R + 4); // (they flicker: near enough, always)
+      im.renderOrder = size < 1 ? 4 : 3;
+      this.yard.add(im);
+      return { im, size };
+    });
+    this.flicker(0);
+  }
+
+  // the flames, t seconds in
+  flicker(t) {
+    const g = this.ring;
+    for (const { im, size } of this.flames) {
+      for (let k = 0; k < im.count; k++) {
+        const a = (k / im.count) * Math.PI * 2, f = 0.8 + 0.3 * Math.sin(t * 11 + k * 2.4) + 0.2 * Math.sin(t * 17 + k * 5.1);
+        const h = f * size * (1.1 + g.flare * 2);
+        FP.set(g.x, g.y + Math.sin(a) * g.r, g.z + Math.cos(a) * g.r);
+        // (they lick outward from the hoop, and up)
+        FD.set(Math.sin(t * 5 + k) * 0.12, Math.sin(a) * 0.5 + 0.9, Math.cos(a) * 0.5).normalize();
+        im.setMatrixAt(k, FM.compose(FP, FQ.setFromUnitVectors(UP, FD), FS.set(size + g.flare * 0.4, h, size + g.flare * 0.4)));
+      }
+      im.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  // a wall of crates across the lane at (x, z): touch it and it goes everywhere (main.js throws them)
+  buildCrates(x, z, y) {
+    const S = 1.3, c = document.createElement('canvas');
+    c.width = c.height = 64;
     const ctx = c.getContext('2d');
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(0, 0, 32, 32);
+    ctx.fillStyle = '#c8985a';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.strokeStyle = '#8a6234';
+    ctx.lineWidth = 2;
+    for (let k = 16; k < 64; k += 16) { ctx.beginPath(); ctx.moveTo(0, k); ctx.lineTo(64, k); ctx.stroke(); }
+    ctx.lineWidth = 9;
+    ctx.strokeRect(3, 3, 58, 58);
+    ctx.beginPath();
+    ctx.moveTo(4, 60);
+    ctx.lineTo(60, 4);
+    ctx.stroke();
     const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set((nx1 - nx0) / 0.8, NH / 0.8);
-    const net = new THREE.Mesh(new THREE.PlaneGeometry(nx1 - nx0, NH), new THREE.MeshBasicMaterial({ map: tex, color: 0x2b2f36, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
-    net.position.set((nx0 + nx1) / 2, y + NH / 2, nz);
-    this.group.add(net);
-    const ns = city.addSolid(nx0, nz - 0.4, nx1, nz + 0.4, 'wall', NH);
-    ns.y0 = y - 2;
-    ns.y1 = y + 200;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const at = [];
+    [5, 4, 3].forEach((n, row) => { for (let k = 0; k < n; k++) at.push([x + Math.sin(k * 3 + row) * 0.12, y + (row + 0.5) * S, z + (k - (n - 1) / 2) * (S + 0.06)]); });
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(S, S, S), new THREE.MeshLambertMaterial({ map: tex }), at.length);
+    at.forEach((p, k) => im.setMatrixAt(k, FM.makeTranslation(...p)));
+    im.castShadow = true;
+    this.yard.add(im);
+    const s = this.city.addSolid(x - S / 2 - 0.1, z - 3.4, x + S / 2 + 0.1, z + 3.4, 'barrier', 3 * S);
+    s.y0 = y - 0.5;
+    s.smash = { kind: 'crates', x, y: y + 1.5, z, hit: () => { s.down = true; im.visible = false; } };
+    this.crates = { im, at, solid: s };
+  }
+
+  // the crates where they stood, for main.js to throw
+  cratePieces() {
+    const { im, at } = this.crates;
+    return at.map((p) => {
+      const m = new THREE.Mesh(im.geometry, im.material);
+      m.position.set(...p);
+      return m;
+    });
+  }
+
+  // was the car's middle inside the ring as it went from a to b this frame? (and up go the flames)
+  throughRing(a, b) {
+    const g = this.ring;
+    if ((a.x - g.x) * (b.x - g.x) > 0 || a.x === b.x) return false;
+    const t = (g.x - a.x) / (b.x - a.x), y = a.y + (b.y - a.y) * t + 0.7, z = a.z + (b.z - a.z) * t;
+    if (Math.hypot(y - g.y, z - g.z) > g.r) return false;
+    g.flare = 1;
+    return true;
+  }
+
+  // over (or among) the yard's row of parked cars
+  overCars(x, z) {
+    const r = this.carRow;
+    return x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
+  }
+
+  // everything knocked about back where it was, for a new run
+  reset() {
+    this.parked.reset();
+    this.yardCars.reset();
+    this.crates.solid.down = false;
+    this.crates.im.visible = true;
+  }
+
+  // at: where the car is
+  update(dt, time, at) {
+    const g = this.ring;
+    this.yard.visible = Math.hypot(at.x - g.x, at.z - g.z) < 540;
+    if (!this.yard.visible) return;
+    this.yardCars.update(dt);
+    g.flare = Math.max(0, g.flare - dt * 1.2);
+    this.flicker(time);
   }
 
   // ---------- the water jump: off the quay, over the water, onto a car ferry (and back) ----------
@@ -183,17 +342,18 @@ export class Stunts {
     this.group.add(name);
 
     // ---------- the cars parked on it ----------
-    // three lanes down its west side, a few places empty; the rest of the deck's clear, to land
-    // on, and to turn round in front of the cabin
+    // dotted about: a lane and a half of them down its west side, a lane down its east side (short
+    // of the kicker back), and a few nose-in to the cabin. The middle's clear, to land on, and to
+    // turn round in
     const cars = [], TYPES = ['sedan', 'suv', 'hatch'], r = mulberry32(61);
-    const LANES = [BX0 + 3.2, BX0 + 6.9, BX0 + 10.6], z0 = BZ1 - 14, z1 = BZ1 - 58;
-    for (let k = 0; k <= LANES.length; k++) {
-      const x = LANES[0] - 1.85 + k * 3.7;
-      B.flat(x - 0.07, z1, x + 0.07, z0, DECK + 0.02, STRIPE);
+    const park = (x, z, rot) => cars.push({ x: x + (r() - 0.5) * 0.3, z: z + (r() - 0.5) * 0.6, rot, type: TYPES[Math.floor(r() * 3)] });
+    const line = (x, z0, z1) => B.flat(x - 0.07, Math.min(z0, z1), x + 0.07, Math.max(z0, z1), DECK + 0.02, STRIPE);
+    // [the lane's middle, where along it from the bow]
+    for (const [x, from] of [[BX0 + 2.4, [12, 19, 34, 48, 55, 69]], [BX0 + 6.3, [27, 41, 62]], [BX1 - 2.4, [32, 39, 53, 68]]]) {
+      for (const d of from) park(x, BZ1 - d, r() < 0.8 ? Math.PI : 0);
+      line(x + (x < mx ? 1.95 : -1.95), BZ1 - Math.min(...from) + 4, BZ1 - Math.max(...from) - 4);
     }
-    LANES.forEach((x) => {
-      for (let z = z0 - 3.2; z > z1; z -= 6.2) if (r() > 0.22) cars.push({ x: x + (r() - 0.5) * 0.3, z: z + (r() - 0.5) * 0.6, rot: Math.PI, type: TYPES[Math.floor(r() * 3)] });
-    });
+    for (const x of [mx - 7.5, mx - 4.6, mx + 5.5, mx + 18 - 10.5]) park(x, HOUSE + 3.6, Math.PI);
     const f = this.ferry;
     this.parked = new ParkedCars(cars, harbor.group, (x, z) => (x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1 ? DECK : WATER_Y - 4)); // (knocked over the bow, it sinks)
 
@@ -253,6 +413,7 @@ export class Stunts {
         B.face(P(end.u - 0.35, v, end.y - 0.05 + 0.02), P(end.u, v, end.y + 0.02), P(end.u, v1, end.y + 0.02), P(end.u - 0.35, v1, end.y - 0.05 + 0.02), [0, 1, 0], n % 2 ? blk : yel);
       }
     }
+    const backWall = back && start.h > 1;
     if (back && start.h > 0.1) B.face(P(start.u, w / 2, start.g - 0.2), P(start.u, -w / 2, start.g - 0.2), P(start.u, -w / 2, start.y), P(start.u, w / 2, start.y), [-fx, 0, -fz], side);
     // the deck's height at (px, pz), or null off it: a car whose middle is on (or over) the deck is on
     // the ramp, and its own sides and core don't stop it (its corners reach past segments that stand
@@ -284,6 +445,15 @@ export class Stunts {
       const g = gAt((ua + ub) / 2);
       s.y0 = g - 2;
       s.y1 = g + UNDER;
+      s.over = over;
+    }
+    // a landing's sheer back, to just under its edge: come up short and you hit it, rather than flying
+    // in underneath
+    if (backWall) {
+      const [cx, cz] = at(start.u + 0.3, 0);
+      const s = city.addSolidRotated(cx, cz, w / 2, 0.3, Math.atan2(fx, fz), 'wall', 4);
+      s.y0 = start.g - 2;
+      s.y1 = start.y - 0.7;
       s.over = over;
     }
     // and its sides, wherever it's too high to step up onto from beside it: thin walls along both
