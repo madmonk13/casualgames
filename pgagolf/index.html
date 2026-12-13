@@ -350,7 +350,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="sec"><div class="sec-label" id="skinLbl">Course theme</div>
       <select id="skinSel" class="dd" aria-labelledby="skinLbl">
       <option value="default">Default</option><option value="8bit">8 Bit</option><option value="autumn">Autumn</option><option value="canyon">Canyon</option><option value="city">City Park</option><option value="cyber">Cyber</option><option value="desert">Desert</option>
-      <option value="dunes">Dunes</option><option value="farm">Farmland</option><option value="jungle">Jungle</option><option value="ocean">Lake Side</option><option value="oceanside">Ocean Side</option><option value="apoc">Post-Apocalypse</option><option value="scifi">Sci-Fi</option><option value="wine">Wine Country</option><option value="winter">Winter</option>
+      <option value="dunes">Dunes</option><option value="farm">Farmland</option><option value="jungle">Jungle</option><option value="ocean">Lake Side</option><option value="oceanside">Ocean Side</option><option value="apoc">Post-Apocalypse</option><option value="scifi">Sci-Fi</option><option value="volcano">Volcano</option><option value="wine">Wine Country</option><option value="winter">Winter</option>
       </select>
     </div>
     <button class="toggle" id="setLefty"></button>
@@ -401,7 +401,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.35 · Updated Dec 8, 2026</div>
+  <div id="ver">Version 0.9.36 · Updated Dec 13, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -1290,7 +1290,7 @@ const PALMCREST={id:'palmcrest',name:'Palmcrest Bay',theme:'oceanside',holes:[
   {name:'Surf Break Run',par:5,kind:'dogleg',tee:[0,0],pin:[100.2431,495.0879],fair:[[0,28],[-2.6867,144.8893],[4.9955,261.7786],[42.8463,367.588],[90.1801,474.5708]],fw:[29.7143,30.4828,28.9788,31.3109,21.4066],green:{c:[99.8936,494.3104],rx:11.9631,rz:9.2109,rot:0.1807,tilt:[0.0031,0.0122]},bunkers:[{c:[86.9978,495.6611],rx:6.4202,rz:2.8395,rot:4.9354},{c:[98.2942,481.7658],rx:5.0711,rz:3.2934,rot:3.3724}],water:[],ob:59.3927,hills:1.5856,mounds:1.4999,ter:[5563.1411,2699.2348],dense:0.9232,wind:1.7},
   {name:'Surf Break Point',par:4,kind:'chute',tee:[0,0],pin:[-6.9272,410.2448],fair:[[0,28],[-0.3069,148.1394],[-3.1548,268.2039],[-7.0896,388.2809]],fw:[18.2211,16.6574,16.6073,21.9531],green:{c:[-7.9409,410.2645],rx:12.2063,rz:9.1485,rot:0.0905,tilt:[-0.0081,0.0113]},bunkers:[{c:[5.9238,409.6804],rx:6.2331,rz:2.7463,rot:1.6306},{c:[3.8712,405.4649],rx:5.3172,rz:2.5308,rot:2.0308},{c:[-18.6521,419.021],rx:5.5226,rz:3.559,rot:5.5204},{c:[12.4463,195.7635],rx:5.4086,rz:3.6107,rot:0},{c:[11.7463,242.9347],rx:8.2426,rz:4.4163,rot:-0.0387}],water:[],ob:62.8369,hills:1.6852,mounds:1.1354,ter:[2885.7982,-5600.9967],dense:1.8,wind:1.7},
   {name:'Coral Corner',par:5,kind:'sbend',tee:[0,0],pin:[-51.6638,556.0866],fair:[[0,28],[1.1377,132.4091],[-20.1478,232.57],[-55.7661,330.7917],[-71.2793,429.6195],[-55.9841,532.9034]],fw:[28.3031,28.33,27.5344,26.9207,24.7147,19.3633],green:{c:[-52.6594,554.6507],rx:9.8569,rz:9.1809,rot:0.2553,tilt:[0.0012,0.0125]},bunkers:[{c:[-40.3851,554.3494],rx:4.2872,rz:3.5228,rot:1.5177},{c:[3.1693,231.6893],rx:6.6575,rz:3.8289,rot:-0.3848}],water:[],ob:61.3005,hills:1.262,mounds:1.7253,ter:[3345.2221,646.8654],dense:0.6168,wind:1.7},
-  {name:'Coral Rise',par:3,kind:'carry',tee:[0,0],pin:[1.4456,194.3114],fair:[[1.7136,153.8847],[2.173,168.8776]],fw:[15,13],green:{c:[2.9999,195.865],rx:9.858,rz:7.7074,rot:0.0616,tilt:[0.0045,0.0104],lift:1.9104},bunkers:[{c:[14.3333,194.4811],rx:6.0837,rz:2.9703,rot:1.5559},{c:[-9.0164,194.9373],rx:5.6462,rz:2.7522,rot:4.7081}],water:[{c:[0.1726,103.5903],rx:26.5342,rz:22.862,rot:0.0306}],ob:58.4065,hills:1.5877,mounds:0.7543,rise:-0.0265,ter:[5601.8329,-5624.4802],dense:0.6391,wind:1.7},
+  {name:'Coral Rise',par:3,kind:'carry',tee:[0,0],pin:[1.4456,165.3114],fair:[[1.7136,134],[2.173,144]],fw:[15,13],green:{c:[2.9999,166.865],rx:12.4,rz:10.4,rot:0.0616,tilt:[0.0045,0.0104],lift:1.9104},bunkers:[{c:[18.2,165.5],rx:6.0837,rz:2.9703,rot:1.5559},{c:[-12.2,166],rx:5.6462,rz:2.7522,rot:4.7081}],water:[{c:[0.1726,103.5903],rx:26.5342,rz:22.862,rot:0.0306}],ob:58.4065,hills:1.5877,mounds:0.7543,rise:-0.0265,ter:[5601.8329,-5624.4802],dense:0.6391,wind:1.7},
   {name:'Coral Bend',par:4,kind:'crossbunk',tee:[0,0],pin:[14.0241,465.6908],fair:[[0,28],[3.1337,131.8731],[3.2988,235.544],[6.3443,339.4316],[13.2805,443.0737]],fw:[25.1915,25.3766,27.1155,25.1134,18.1851],green:{c:[14.6668,465.0299],rx:10.5205,rz:8.5185,rot:-0.4162,tilt:[-0.0035,0.0133]},bunkers:[{c:[25.2081,460.2587],rx:4.5455,rz:2.8875,rot:1.7559},{c:[11.068,453.9625],rx:4.8108,rz:3.5645,rot:3.6785},{c:[4.9091,471.2734],rx:4.0905,rz:2.6158,rot:5.2882},{c:[17.313,231.7478],rx:6.0974,rz:3.8401,rot:0.0631},{c:[9.3492,204.8958],rx:7.6466,rz:2.9293,rot:0},{c:[0,204.8958],rx:6.4401,rz:2.7979,rot:0},{c:[-9.0031,204.8958],rx:7.5797,rz:2.6663,rot:0}],water:[],ob:58.7175,hills:1.9184,mounds:0.6555,ter:[5629.1884,-3752.4718],dense:0.6014,wind:1.7},
   {name:'Outrigger Reach',par:4,kind:'chute',tee:[0,0],pin:[15.3889,446.9906],fair:[[0,28],[0.7031,127.6941],[-4.0942,227.6734],[2.9888,327.1161],[13.7228,426.3107]],fw:[18.591,17.8571,17.4148,15.2466,18.3036],green:{c:[15.2145,448.2601],rx:12.0732,rz:9.0453,rot:0.2433,tilt:[0.0084,0.0129]},bunkers:[{c:[26.0647,441.5813],rx:4.1733,rz:2.654,rot:2.2845},{c:[28.6216,452.3465],rx:6.234,rz:2.5494,rot:1.4224},{c:[1.8318,447.6028],rx:5.6043,rz:3.2197,rot:4.9425},{c:[-10.4454,252.0288],rx:8.511,rz:3.8145,rot:0.0679}],water:[],ob:61.1824,hills:1.8795,mounds:1.5674,ter:[2306.4195,3160.9832],dense:1.8,wind:1.7},
   {name:'Coconut Turn',par:3,kind:'guarded',tee:[0,0],pin:[2.4264,174.4173],fair:[[1.2053,130.9769],[1.6116,145.9714]],fw:[15,13],green:{c:[2.343,172.9615],rx:8.2903,rz:8.0876,rot:-0.4681,tilt:[0.0028,0.0083]},bunkers:[{c:[11.2372,178.4328],rx:4.2545,rz:2.4918,rot:0.955},{c:[6.1146,162.5147],rx:5.8353,rz:3.4175,rot:2.6336},{c:[6.8663,163.791],rx:4.5638,rz:3.1605,rot:3.0086},{c:[-8.5423,172.8754],rx:4.9921,rz:3.3012,rot:4.5026},{c:[9.624,163.7826],rx:5.0515,rz:3.4671,rot:2.5413}],water:[],ob:65.3387,hills:1.9633,mounds:1.4752,rise:0.001,ter:[-4952.0801,484.4444],dense:0.6923,wind:1.7},
@@ -1373,8 +1373,39 @@ const ASHFIELD={id:'ashfield',name:'Ashfield Ridge',theme:'apoc',holes:[
   {name:'Rust Point',par:3,kind:'guarded',tee:[0,0],pin:[-0.71,148.0663],fair:[[-0.2494,104.858],[-0.3684,119.8575]],fw:[15,13],green:{c:[-0.5826,146.8567],rx:9.4017,rz:7.2825,rot:-0.0948,tilt:[0.0058,0.019]},bunkers:[{c:[10.5821,148.8121],rx:4.5169,rz:2.6095,rot:1.4199},{c:[-2.3761,135.958],rx:5.22,rz:2.6613,rot:3.2633},{c:[8.17,140.5791],rx:5.6976,rz:2.8386,rot:2.4284},{c:[4.7594,137.4998],rx:5.4846,rz:3.3852,rot:2.7495},{c:[11.4063,145.0432],rx:5.8929,rz:3.1537,rot:1.7209}],water:[],ob:61.984,hills:2.7038,mounds:2.6142,rise:-0.012,ter:[2646.8949,5693.1495],dense:0.564,wind:2.04}
 ]};
 ASHFIELD.holes.forEach(h=>{ h.theme=ASHFIELD.theme; prepHole(h); });
+// ── island holes: the ground is rock islands in a sea (lava, under the Volcano theme) — off every island is a hazard. isles: the rock, each an
+//    ellipse; the tee and the green get one of their own. A hole is: fairway points + widths, the green [x,z,rx,rz,rot,tiltX,tiltZ], the islands ──
+const LAVA_REL=-2.6, LAVA_BED=-4.1;
+function isleKH(h,x,z){ let r=9; for(const I of h.isles) r=Math.min(r,ellR(I,x,z)); r+=(NZ.n2(x*0.09+7,z*0.09+1)-0.5)*0.12; return 1-smooth(clamp((r-0.9)/0.2,0,1)); }   // 1 on the rock, 0 out in the sea (the edge: about 0.5)
+const isleK=(x,z)=>H&&H.isles?isleKH(H,x,z):1, lavaY=()=>LAVA_REL+((H&&H.base)||0);
+function isleHole(name,par,fair,fw,g,isles,o){ const {pin:po,gm,bunkers,...rest}=o||{}, [gx,gz,grx,grz,grot,tx,tz]=g, m=gm||10;
+  return Object.assign({name,par,kind:'isles',tee:[0,0],pin:po?[gx+po[0],gz+po[1]]:[gx,gz],fair,fw,green:{c:[gx,gz],rx:grx,rz:grz,rot:grot,tilt:[tx,tz]},
+    bunkers:(bunkers||[]).map(b=>E(...b)),water:[],ob:52,hills:1,mounds:0.8,dense:0.5,wind:0.9,
+    isles:[E(0,-1,13,17,0),...isles.map(a=>E(...a)),E(gx,gz,grx+m,grz+m,grot)]},rest); }
+const CINDER={id:'cinder',name:'Cinder Isles',theme:'volcano',holes:[
+  isleHole('Ember Gate',4,[[0,160],[2,235]],[32,28],[6,318,11,10,0.1,0.004,0.015],[[0,198,27,64,0]],{pin:[2,2],ter:[311,-907]}),
+  isleHole('Cinder Walk',4,[[2,165],[14,240]],[30,26],[70,350,10.5,9.5,0.4,0.006,0.014],[[8,200,26,58,0.08],[40,292,7,42,0.52]],{pin:[-3,1],ter:[1207,433]}),
+  isleHole('Glass Rock',3,[[0,132],[0,138]],[14,12],[0,150,10,9,0.2,0.003,0.016],[],{pin:[2,-2],ter:[-805,1661]}),
+  isleHole('Long Flow',5,[[0,175],[3,230],[-28,320],[-30,360]],[30,28,26,24],[-18,470,11,10,-0.1,-0.004,0.015],[[0,202,27,56,0],[-29,342,23,42,-0.18]],{pin:[3,2],ter:[2213,-1290]}),
+  isleHole('Basalt Shelf',4,[[0,120],[0,250]],[30,26],[-8,330,11.5,9.5,0,-0.003,0.016],[[0,170,30,100,0]],{pin:[-3,-2],ter:[-1712,-388]}),
+  isleHole('Fumarole',4,[[4,170],[-2,240]],[30,26],[-58,355,10.5,10,-0.5,-0.006,0.014],[[4,208,28,56,0],[-30,292,13,15,0]],{pin:[2,3],ter:[3301,2120]}),
+  isleHole('Obsidian Eye',3,[[0,140],[0,146]],[14,12],[0,162,11,10,0,0.004,0.015],[],{pin:[-3,2],gm:12,ter:[-2650,3104],bunkers:[[-15,158,4.5,2.6,1.5],[13,170,4.8,2.6,1.9]]}),
+  isleHole('Sulfur Run',4,[[0,150],[0,195]],[26,24],[4,312,10,9,0,0.005,0.016],[[0,172,22,48,0],[34,248,16,18,0]],{pin:[2,-1],ter:[4120,-2244]}),
+  isleHole('Caldera Rim',5,[[0,175],[2,240],[22,345],[28,385]],[30,28,26,24],[32,495,11.5,10,0.15,0.004,0.015],[[0,206,28,58,0],[24,365,24,46,0.22]],{pin:[-2,2],ter:[-3907,-3010]}),
+  isleHole('Ash Plain',4,[[0,150],[4,250]],[32,26],[12,340,11,10,0.2,0.006,0.015],[[0,195,32,72,0]],{pin:[-2,-2],ter:[5011,1408],water:[E(15,212,7,13,0.1)]}),
+  isleHole('Lava Lens',3,[[0,114],[0,120]],[12,11],[0,132,9.5,8.5,0.3,-0.004,0.017],[],{pin:[1,1],gm:9,ter:[-4433,602]}),
+  isleHole('Twin Spires',4,[[0,180],[-6,282]],[30,26],[6,375,11,10,0.1,0.004,0.015],[[0,178,28,42,0],[-6,284,24,32,-0.1]],{pin:[-2,2],ter:[1733,4417]}),
+  isleHole('Magma Bend',5,[[-4,180],[-4,235],[50,320],[70,335]],[30,26,26,24],[128,405,11,10,0.7,0.006,0.014],[[-4,208,28,56,0],[60,328,28,34,0.8]],{pin:[2,-2],ter:[-1120,-4433]}),
+  isleHole('Pumice Flat',4,[[0,150],[0,230]],[34,28],[-6,322,10.5,9.5,-0.15,-0.005,0.015],[[0,188,34,62,0]],{pin:[2,1],ter:[2890,-3555],water:[E(11,205,7,12,0)]}),
+  isleHole('Vent Field',4,[[0,175],[0,215],[0,282]],[30,26,16],[0,365,11,10,0,0.004,0.016],[[0,200,30,50,0],[0,282,13,14,0]],{pin:[-2,1],ter:[-3301,4012]}),
+  isleHole('Red Tide',3,[[0,145],[0,150]],[12,11],[-6,166,10,9,-0.3,0.004,0.016],[],{pin:[2,-1],gm:9,ter:[4777,3388]}),
+  isleHole('Smoke Ridge',4,[[0,165],[-14,235]],[30,26],[-56,328,11,10,-0.6,-0.006,0.015],[[0,195,28,55,-0.1],[-34,272,7,36,-0.6]],{pin:[2,2],ter:[-5120,-1777]}),
+  isleHole('The Crater',5,[[0,180],[0,245],[-18,360],[-20,400]],[32,28,26,24],[-10,512,12,10.5,0,0.003,0.016],[[0,212,30,60,0],[-18,378,26,46,-0.12],[-14,450,7,30,0.08]],{pin:[3,-2],ter:[611,-5500]})
+]};
+CINDER.holes.forEach(h=>{ h.theme=CINDER.theme; prepHole(h); h.bunkers=h.bunkers.filter(B=>[[0,0],[1,0],[-1,0],[0,1],[0,-1]].every(([a,b])=>{ const c=Math.cos(B.rot), s=Math.sin(B.rot), u=a*B.rx*1.2, w=b*B.rz*1.2;   /* (the sand added to every hole: only where it sits wholly on the rock) */
+  return isleKH(h,B.c[0]+u*c+w*s,B.c[1]-u*s+w*c)>0.97; })); });
 // the built-in courses, in the order they're listed. Kestrel Hills keeps its original keys ('front', 'back', 'all'); the others are 'id:part'
-const KESTREL={id:'kestrel',name:'Kestrel Hills',theme:'default',holes:HOLES}, COURSES=[KESTREL,FOUNDERS,AMBERLEAF,PALMCREST,VINERIDGE,LOONLAKE,ASHFIELD];
+const KESTREL={id:'kestrel',name:'Kestrel Hills',theme:'default',holes:HOLES}, COURSES=[KESTREL,FOUNDERS,AMBERLEAF,PALMCREST,VINERIDGE,LOONLAKE,ASHFIELD,CINDER];
 function courseOf(c){ if(c==='front'||c==='back'||c==='all') return {C:KESTREL,part:c}; const m=/^([a-z]+):(front|back|all)$/.exec(c||''), C=m&&COURSES.find(x=>x.id===m[1]); return C?{C,part:m[2]}:null; }
 // ═══════════════════════════════════════════════════════
 //  COURSE GENERATOR: 18 holes (or the first 3, 6 or 9 of them) from a seed, dressed in a theme. The same seed + theme always gives the same course
@@ -1396,6 +1427,8 @@ const THEMES={
   scifi:{name:'Sci-Fi',hills:[0.5,1.2],mounds:[0,0.9],dense:0.6,water:0.4,wind:0.6,bunk:0.9,space:true,trees:{bulbstalk:0.36,parasol:0.34,coral:0.3},haze:0xbccbe6,   // a biodome under glass on a platform in orbit: alien plants, a deck walkway round the turf
     surf:{fairway:[92,194,96],tee:[106,202,108],fringe:[80,180,86],green:[98,212,108],rough:[70,158,78],deep:[58,136,68],ob:[104,112,124],sand:[226,230,238]}},
   sketch:{name:'Sketch',hills:[0.9,2.0],mounds:[0,1.4],dense:0.9,water:0.5,wind:1,bunk:1,sketch:true},   // pencil on paper
+  volcano:{name:'Volcano',hills:[0.8,1.4],mounds:[0.4,1.2],dense:0.3,water:0.35,wind:0.9,bunk:0.8,apoc:true,volcano:true,trees:{ashbush:0.75,dead:0.25},haze:0x4a1a0c,   // black rock, moss and black sand under a smoking cone; water is lava
+    surf:{fairway:[72,94,58],tee:[78,100,62],fringe:[64,88,54],green:[78,116,66],rough:[64,60,58],deep:[46,42,42],ob:[38,34,34],sand:[104,100,104]}},
   apoc:{name:'Post-Apocalypse',hills:[1.2,2.3],mounds:[0.6,1.8],dense:0.35,water:0.65,wind:1.2,bunk:0.9,apoc:true,trees:{dead:0.7,ashbush:0.3},haze:0x5a1808,   // scorched wasteland; water is lava
     surf:{fairway:[98,84,74],tee:[106,90,78],fringe:[84,66,58],green:[112,58,48],rough:[62,48,42],deep:[46,34,30],ob:[40,30,26],sand:[150,142,132]}},
   autumn:{name:'Autumn',hills:[0.9,2.0],mounds:[0.2,1.3],dense:1.1,water:0.5,wind:1.1,bunk:1,autumn:true,leaves:true,trees:{fallred:0.3,fallorange:0.3,fallgold:0.25,pine:0.15},haze:0xe6cfa8,   // fall colours, leaves drifting down
@@ -1726,8 +1759,10 @@ function lineInfo(P,W,x,z){                       // distance from a centre line
 }
 const fairInfo=(x,z)=>lineInfo(H.fair,H.fw,x,z), routeInfo=(x,z)=>lineInfo(H.route,null,x,z);
 function routePoint(s){ const P=H.route; for(let i=0;i<P.length-1;i++){ const L=Math.hypot(P[i+1][0]-P[i][0],P[i+1][1]-P[i][1]); if(s<=L||i===P.length-2){ const t=clamp(s/L,0,1); return [mix(P[i][0],P[i+1][0],t),mix(P[i][1],P[i+1][1],t),(P[i+1][0]-P[i][0])/L,(P[i+1][1]-P[i][1])/L]; } s-=L; } }
+const bunkerLip=(x,z)=>{ for(const B of H.bunkers) if(ellR(B,x,z)<1.08) return true; return false; };   // in a bunker or on its steep face (hAt digs it from 1.08 in)
 function surfAt(x,z){
-  const gr=ellR(H.green,x,z); if(gr<1) return 'green';
+  const gr=ellR(H.green,x,z); if(gr<1) return bunkerLip(x,z)?'sand':'green';               // a bunker that bites into the green is sand right up its face
+  if(H.isles&&isleK(x,z)<0.5) return 'water';                                              // island holes: off the rock is the sea
   for(const B of H.bunkers) if(ellR(B,x,z)<1) return 'sand';
   if(gr<1.22) return 'fringe';
   for(const W of H.water) if(ellR(W,x,z)<1) return 'water';
@@ -1816,6 +1851,7 @@ function baseH(x,z){ const x0=x, z0=z, o=H&&H.ter; if(o){ x+=o[0]; z+=o[1]; }
   if(H&&(H.rise||H.walls)){ const R=routeInfo(x0,z0);
     if(H.rise){ const L=H.len, sr=clamp(R.s,0,L), k=1-smooth(clamp((R.d-(H.ob+20))/90,0,1)); h+=H.rise*(H.rise<0?sr-L:sr)*k; }
     if(H.walls) h+=26*smooth(clamp((R.d-(H.ob+4))/45,0,1))*(0.75+0.5*NZ.n2(x*0.012,z*0.012)); }   // canyon: rock walls rise beyond out of bounds
+  if(H&&H.isles){ const k=isleK(x0,z0); h=mix(LAVA_BED,Math.max(h*0.5+2.2,LAVA_REL+2.6),smooth(clamp((k-0.15)/0.7,0,1))); }   // island holes: rock tops (gentler than usual), cliffs down into the sea
   if(H&&H._dome){ const D=H._dome, d=domeD(x0,z0); if(d>D.R-30) h=mix(h,D.deck,smooth(clamp((d-(D.R-30))/22,0,1))); }   // Sci-Fi: the deck walkway levels off toward the rim
   if(H&&H._sea){ if(H._sea.beach){ const q=coastQ(x0,z0); if(q>0) h=beachH(h,q); } else { const k=seaK(x0,z0); if(k>0) h=mix(h,SEA_REL-5,k); } }   // Ocean Side: down the beach; Lake Side: down the cliff to the lake bed
   return h+((H&&H.base)||0); }
@@ -1890,6 +1926,8 @@ function surfPixel(x,z,out){                      // sRGB surface colour for the
   if(H.city&&s==='ob'){ const cc=cityTint(c,[0,0,0],x,z), n=1+(NZ.n2(x*3.1,z*3.1)-0.5)*0.04; out[0]=clamp(cc[0]*n,0,255); out[1]=clamp(cc[1]*n,0,255); out[2]=clamp(cc[2]*n,0,255); out[3]=255; return out; }
   if(H._sea&&s==='ob'){ const cc=coastTint(x,z,c,[0,0,0]), n=1+(NZ.n2(x*3.1,z*3.1)-0.5)*0.05; out[0]=clamp(cc[0]*k*n,0,255); out[1]=clamp(cc[1]*k*n,0,255); out[2]=clamp(cc[2]*k*n,0,255); out[3]=255; return out; }
   const n=1+(NZ.n2(x*3.1,z*3.1)-0.5)*0.05; out[0]=clamp(c[0]*k*n,0,255); out[1]=clamp(c[1]*k*n,0,255); out[2]=clamp(c[2]*k*n,0,255); out[3]=s==='sand'?128:255;
+  if(H.isles&&s!=='green'){ const ik=isleK(x,z); if(ik<0.9){ const t=smooth(clamp((0.9-ik)/0.35,0,1)), g=H.apoc?smooth(clamp((0.6-ik)/0.35,0,1)):0, n=0.8+NZ.n2(x*0.6,z*0.6)*0.4;   // island holes: bare rock at the edge, down the cliff, glowing where it meets the lava
+      const R=[mix(44,190,g)*n,mix(40,64,g)*n,mix(40,24,g)*n]; for(let i=0;i<3;i++) out[i]=clamp(mix(out[i],R[i],t),0,255); out[3]=255; } }
   if(H.autumn&&(s==='deep'||s==='ob'||s==='rough')){ const n2=NZ.n2(x*1.9+7,z*1.9+3); if(n2>(s==='rough'?0.8:0.68)){ const L=n2>0.84?[204,150,50]:n2>0.76?[186,96,38]:[150,62,30]; out[0]=L[0]; out[1]=L[1]; out[2]=L[2]; } }   // fallen leaves in the rough
   return out;
 }
@@ -2325,7 +2363,7 @@ function flagPixTex(){ if(flagPixTex.t) return flagPixTex.t; const c=mkCanvas(10
   const t=toTex(c); t.magFilter=THREE.NearestFilter; t.minFilter=THREE.NearestFilter; t.generateMipmaps=false; return flagPixTex.t=t; }
 function buildHole(){
   { const SK=THEMES[roundSkin()]||THEMES.default, own=THEMES[H.theme]||THEMES.default;          // dress the hole in the round's theme (its layout stays as made)
-    H.surf=SK.surf; H.trees=SK.trees; H.walls=SK.walls; H.haze=SK.haze; H.pixel=!!SK.pixel; H.cyber=!!SK.cyber; H.apoc=!!SK.apoc; H.snow=!!SK.snow; H.sketch=!!SK.sketch; H.space=!!SK.space; H.denseK=SK.dense/own.dense; H.sea=!!SK.sea; H.mtn=!!SK.mtn; H.city=!!SK.city; H.autumn=!!SK.autumn; H.garden=!!SK.garden; H.fields=SK.fields||null; H.falling=SK.leaves?'leaf':SK.petals?'petal':null; H._grid=H.city||H.fields?gridSetup():null; H._special=H.fields?fieldSpecials():null; H.wood=SK.wood; H.land=SK.land; H.farCol=SK.far; H._sea=H.sea?seaSetup(!!SK.beach):null; H._dome=H.space?domeSetup():null; }
+    H.surf=SK.surf; H.trees=SK.trees; H.walls=SK.walls; H.haze=SK.haze; H.pixel=!!SK.pixel; H.cyber=!!SK.cyber; H.apoc=!!SK.apoc; H.volcano=!!SK.volcano; H.snow=!!SK.snow; H.sketch=!!SK.sketch; H.space=!!SK.space; H.denseK=SK.dense/own.dense; H.sea=!!SK.sea; H.mtn=!!SK.mtn; H.city=!!SK.city; H.autumn=!!SK.autumn; H.garden=!!SK.garden; H.fields=SK.fields||null; H.falling=SK.leaves?'leaf':SK.petals?'petal':null; H._grid=H.city||H.fields?gridSetup():null; H._special=H.fields?fieldSpecials():null; H.wood=SK.wood; H.land=SK.land; H.farCol=SK.far; H._sea=H.sea?seaSetup(!!SK.beach):null; H._dome=H.space?domeSetup():null; }
   SURF_COL=H.surf?Object.assign({},SURF_BASE,H.surf):SURF_BASE;
   pixelLook(!!H.pixel); postLook(H.cyber?0:H.sketch?1:-1); themeSky();
   if(holeGroup) disposeGroup(holeGroup);
@@ -2380,13 +2418,13 @@ function buildHole(){
   for(const [geo,m] of [[gIn,M.ground],[gOut,M.groundFar]]){ const o=new THREE.Mesh(geo,m); o.receiveShadow=!PERF; holeGroup.add(o); }
   if(H.space) buildDome(); else buildOuterLand(gOut);
   // far fields so the horizon isn't empty
-  if(!H.space&&!H.sea){ const far=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshBasicMaterial({color:H.apoc?0x2a1410:H.snow?0xdfe6ee:H.farCol||0x2f5a26})); far.rotation.x=-Math.PI/2; far.position.y=-6; holeGroup.add(far); }   // hazed like the backdrop's base
+  if(H.volcano) buildLavaSea(); else if(H.isles) seaPlane(lavaY()); else if(!H.space&&!H.sea){ const far=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshBasicMaterial({color:H.apoc?0x2a1410:H.snow?0xdfe6ee:H.farCol||0x2f5a26})); far.rotation.x=-Math.PI/2; far.position.y=-6; holeGroup.add(far); }   // hazed like the backdrop's base
   if(H.sea) buildSea();
   // water
   for(const W of H.water){ const w=new THREE.Mesh(waterGeo(W),H.apoc?M.lava:H.snow?M.ice:H.space?M.plasma:M.water); w.position.set(W.c[0],waterLevel(W),W.c[1]); holeGroup.add(w); w.updateMatrixWorld(); if(!(H.apoc||H.snow||H.space)) envAddWater(w,waterLevel(W)); }
   // tee markers, yardage posts, OB stakes
   const [tx,tz]=H.tee; buildFurniture();
-  if(!H.space) for(let s=0;s<H.len+20;s+=22) for(const side of [-1,1]){ const [px,pz,dx,dz]=routePoint(s), o=H.ob+NZ.n2(s*0.02,1)*4, x=px-dz*o*side, z=pz+dx*o*side; if(Math.hypot(x-H.tee[0],z-H.tee[1])<30) continue; const st=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,1,6),M.stake); st.position.set(x,hAt(x,z)+0.5,z); holeGroup.add(st); }
+  if(!H.space&&!H.isles) for(let s=0;s<H.len+20;s+=22) for(const side of [-1,1]){ const [px,pz,dx,dz]=routePoint(s), o=H.ob+NZ.n2(s*0.02,1)*4, x=px-dz*o*side, z=pz+dx*o*side; if(Math.hypot(x-H.tee[0],z-H.tee[1])<30) continue; const st=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,1,6),M.stake); st.position.set(x,hAt(x,z)+0.5,z); holeGroup.add(st); }
   if(H.range){ pinMesh=null; flagCloth=null; cupMeshes=[]; M.cupHole.value.set(0,0,-1); buildTrees(); buildGreenAids(); buildTargets(); return; }
   // pin, cup and flag
   const [px,pz]=H.pin, py=hAt(px,pz);
@@ -2414,6 +2452,39 @@ function buildSea(){ const S=H._sea;
   const g=new THREE.PlaneGeometry(9000,9000); g.rotateX(-Math.PI/2); g.translate(4500,0,0);                  // local +x = out to sea
   const m=new THREE.Mesh(g,M.sea); m.rotation.y=Math.atan2(-S.nz,S.nx); const st=S.beach?S.coast+S.W-20:S.coast-8; m.position.set(S.tx+S.nx*st,seaY(),S.tz+S.nz*st); holeGroup.add(m);   // (Ocean Side: from under the lower beach, so low ground inland never shows water)
   const ring=new THREE.Mesh(new THREE.RingGeometry(1900,9000,48,1),M.sea); ring.rotation.x=-Math.PI/2; ring.position.set(S.tx,seaY()-0.05,S.tz); holeGroup.add(ring); }
+// Volcano: a sea of lava where other themes have far fields (at the islands' level on island holes), and a smoking cone off beyond the green
+function buildLavaSea(){ seaPlane(H.isles?lavaY():-5.5); buildVolcano(); }
+// the sea round island holes, in the theme's own liquid (lava, ice, plasma or water), its texture tiled finely over the whole plane
+function seaPlane(y){ const base=H.apoc?M.lava:H.snow?M.ice:H.space?M.plasma:M.water, key=H.apoc?'lavaSea':'isleSea'+(H.snow?'I':H.space?'P':'W');
+  if(!M[key]){ const m=base.clone(); if(m.map){ m.map=m.map.clone(); m.map.needsUpdate=true; m.map.repeat.set(160,160); } M[key]=m; }
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),M[key]); m.rotation.x=-Math.PI/2; m.position.set(H.tee[0],y,H.tee[1]+200); holeGroup.add(m); }
+function glowTex(){ if(glowTex.t) return glowTex.t; const S=64, c=mkCanvas(S,S), g=c.getContext('2d'), gr=g.createRadialGradient(S/2,S/2,0,S/2,S/2,S/2); gr.addColorStop(0,'rgba(255,255,255,1)'); gr.addColorStop(0.35,'rgba(255,255,255,0.35)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,S,S); return glowTex.t=toTex(c); }
+function smokeTex(){ if(smokeTex.t) return smokeTex.t; const S=128, c=mkCanvas(S,S), g=c.getContext('2d');
+  for(let i=0;i<14;i++){ const x=S/2+(Math.random()-0.5)*S*0.36, y=S/2+(Math.random()-0.5)*S*0.36, r=S*(0.16+Math.random()*0.16), gr=g.createRadialGradient(x,y,0,x,y,r);
+    gr.addColorStop(0,'rgba(255,255,255,0.55)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,0,S,S); }
+  return smokeTex.t=toTex(c); }
+function buildVolcano(){ const [tx,tz]=H.tee, [gx,gz]=H.green.c, l=Math.hypot(gx-tx,gz-tz)||1, ax=(gx-tx)/l, az=(gz-tz)/l, side=(seedNum(H.name||'v')&1)?1:-1;
+  const cx=gx+ax*1500-az*520*side, cz=gz+az*1500+ax*520*side, base=(H.isles?lavaY():-5.5)-2, R=900, Ht=520, rim=130, N=PERF?64:110, prof=[];
+  for(let i=0;i<=14;i++){ const t=i/14, r=mix(R,rim,t); prof.push([r,base+Ht*Math.pow(t,1.6)]); }   // concave flanks, steepening to the rim
+  prof.push([rim*0.8,base+Ht-6],[rim*0.55,base+Ht-34]);                                                     // and down into the crater
+  const pos=[], col=[], idx=[], P=prof.length, sun=0.6;
+  for(let a=0;a<=N;a++){ const th=a/N*Math.PI*2, ca=Math.cos(th), sa=Math.sin(th), lit=0.55+0.45*Math.max(0,Math.cos(th-sun));
+    for(let k=0;k<P;k++){ const [r,y]=prof[k], wob=1+(NZ.n2(Math.cos(th)*3+5,Math.sin(th)*3+k*0.22)-0.5)*0.22+(NZ.n2(th*9,k*0.9)-0.5)*0.06; pos.push(cx+ca*r*wob,y,cz+sa*r*wob);
+      const t=k/(P-3), n=0.75+NZ.n2(th*3,k*0.7)*0.5, flow=Math.pow(Math.max(0,Math.sin(th*6+NZ.n2(th*2,1)*4+k*0.12)),7)*smooth(clamp((t-0.12)/0.5,0,1))*(0.6+0.4*NZ.n2(th*5,k*0.5));   // lava running down from the rim in a few channels
+      const v=0.07*n*lit, rimGlow=smooth(clamp((t-0.85)/0.15,0,1))*0.5; col.push(mix(v,1.0,Math.max(flow,rimGlow)),mix(v*0.92,0.3,Math.max(flow,rimGlow)),mix(v*0.9,0.05,Math.max(flow,rimGlow))); } }
+  for(let a=0;a<N;a++) for(let k=0;k<P-1;k++){ const i=a*P+k, j=(a+1)*P+k; idx.push(i,i+1,j,j,i+1,j+1); }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); g.setIndex(idx);
+  holeGroup.add(new THREE.Mesh(g,M.volcano||(M.volcano=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}))));
+  const glow=new THREE.Mesh(new THREE.CircleGeometry(rim*0.6,24),M.lava); glow.rotation.x=-Math.PI/2; glow.position.set(cx,base+Ht-30,cz); holeGroup.add(glow);   // the crater's molten floor
+  const halo=new THREE.Sprite(M.volcGlow||(M.volcGlow=new THREE.SpriteMaterial({map:glowTex(),color:0xff6a1a,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0.8}))); halo.position.set(cx,base+Ht+30,cz); halo.scale.set(520,300,1); holeGroup.add(halo);   // its light on the smoke above
+  const top=base+Ht-20, plume=[], np=PERF?7:12; if(!M.smoke) M.smoke=Array.from({length:12},()=>new THREE.SpriteMaterial({map:smokeTex(),transparent:true,depthWrite:false,opacity:0,fog:false}));   // (one material per puff, kept from hole to hole)
+  for(let i=0;i<np;i++){ const sp=new THREE.Sprite(M.smoke[i]); holeGroup.add(sp); plume.push({sp,t:i/np}); }
+  VOLC={cx,cz,top,plume}; stepVolcano(0); }
+let VOLC=null;
+function stepVolcano(dt){ const V=VOLC; if(!V) return; const wx=wind.x||0.4, wz=wind.z||0.15;
+  for(const p of V.plume){ p.t=(p.t+dt/70)%1; const t=p.t, h=t*1100, s=160+t*700, f=Math.min(1,t*8)*(1-smooth(clamp((t-0.5)/0.5,0,1)));   // each puff rises, spreads and drifts downwind, then fades
+    p.sp.position.set(V.cx+wx*h*0.5,V.top+h,V.cz+wz*h*0.5); p.sp.scale.set(s,s*0.8,1); p.sp.material.opacity=0.95*f;
+    const q=smooth(clamp(t*4,0,1)); p.sp.material.color.setRGB(mix(0.8,0.17,q),mix(0.32,0.13,q),mix(0.12,0.12,q)); } }   // (no fog on the smoke: its colours are already hazed)   // lit orange from the crater, then grey ash
 function seaNoiseTex(){ const S=128, t=toTex(shade(S,S,(x,y,o)=>{ const n=NZ.fbm(x/S*5+11,y/S*5+3,4,5,5); o[0]=o[1]=o[2]=clamp(n*255,0,255); },false).color,{srgb:false});   // soft, tileable fbm (data, not colour)
   t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(1,1); return t; }
 // City Park: blocks of buildings along both sides past the street, a second, taller row behind, and a skyline further out.
@@ -2559,7 +2630,7 @@ function stepDecor(dt){ if(!H) return;
   if(DECOR.mill){ const w=wind.a||0; DECOR.mill.hub.rotation.y+=(((w+Math.PI)-DECOR.mill.hub.rotation.y+Math.PI)%(2*Math.PI)-Math.PI)*Math.min(1,dt*0.5); DECOR.mill.fan.rotation.z+=dt*(0.6+(wind.mph||0)*0.25); }   // turns into the wind and spins with it
   for(const K of DECOR.koi){ K.a+=K.w*dt; K.m.position.x=K.cx+Math.cos(K.a)*K.r; K.m.position.z=K.cz+Math.sin(K.a)*K.r; K.m.rotation.y=-K.a+(K.w>0?0:Math.PI); } }
 // rolling, wooded hills beyond the playing area: rings of terrain grown outward from the course terrain's own edge (so the two meet exactly)
-function hillsAt(x,z,d){ const r=smooth(clamp(d/320,0,1)), A=(16+75*smooth(clamp((d-260)/900,0,1)))*(H&&H.mtn?1+2.2*smooth(clamp((d-200)/700,0,1)):1); return r*A*(0.25+NZ.fbm(x*0.0032+5,z*0.0032+9,4)*0.9)*(H&&H._sea?1-shoreK(x,z):1)*(H&&H.city?0.12:1); }   // (Highlands: mountains; Lake Side: none out on the water; City Park: built-up flat land)
+function hillsAt(x,z,d){ const r=smooth(clamp(d/320,0,1)), A=(16+75*smooth(clamp((d-260)/900,0,1)))*(H&&H.mtn?1+2.2*smooth(clamp((d-200)/700,0,1)):1); return r*A*(0.25+NZ.fbm(x*0.0032+5,z*0.0032+9,4)*0.9)*(H&&H._sea?1-shoreK(x,z):1)*(H&&H.city?0.12:1)*(H&&H.isles?1.5*smooth(clamp((d-380)/520,0,1)):1); }   // (Highlands: mountains; Lake Side: none out on the water; City Park: built-up flat land)
 function buildOuterLand(gOut){
   const {X0,Z0,cs,nx,nz,pos}=TER, X1=X0+(nx-1)*cs, Z1=Z0+(nz-1)*cs, cx=(X0+X1)/2, cz=(Z0+Z1)/2, nIn=gOut.attributes.normal, cIn=gOut.attributes.color;
   const ring=[]; for(let i=0;i<nx;i++) ring.push(i); for(let j=1;j<nz;j++) ring.push(j*nx+nx-1); for(let i=nx-2;i>=0;i--) ring.push((nz-1)*nx+i); for(let j=nz-2;j>=1;j--) ring.push(j*nx);
@@ -2572,6 +2643,7 @@ function buildOuterLand(gOut){
       surfColor(x,z,c3); const f=NZ.fbm(x*0.006+2,z*0.006+7,3), wood=smooth(clamp((f-0.48)/0.12,0,1))*smooth(clamp(dOut/60,0,1)), t=smooth(clamp(dOut/200,0,1));
       const wc=H.apoc?[0.05,0.03,0.025]:H.snow?[0.2,0.26,0.24]:H.wood||[0.035,0.075,0.025], ld=H.land||[0.06,0.12,0.04], sk=H._sea?shoreK(x,z):0, wd=H.city?0:wood*(1-sk);   // (Post-Apocalypse: burnt land, not forest)
       fc.setRGB(mix(c3[0],wc[0],wd*0.85),mix(c3[1],wc[1],wd*0.85),mix(c3[2],wc[2],wd*0.85)); fc.lerp(H.apoc?new THREE.Color(0.09,0.04,0.03):H.snow?new THREE.Color(0.8,0.84,0.88):new THREE.Color(ld[0],ld[1],ld[2]),t*0.25*(1-wd)*(1-sk));
+      if(H.isles){ const n=0.8+NZ.n2(x*0.02,z*0.02)*0.4; fc.setRGB(0.035*n,0.03*n,0.03*n); }   // the caldera's walls: bare black rock
       if(H.mtn){ const up=P[v+1]-baseH(x,z), rk=smooth(clamp((up-60)/90,0,1)), sn=smooth(clamp((up-190)/60,0,1)); fc.lerp(new THREE.Color(0.2,0.19,0.18),rk*0.85); fc.lerp(new THREE.Color(0.75,0.77,0.8),sn*0.7); }   // bare rock up high, a dusting of snow on the tops
       C[v]=fc.r; C[v+1]=fc.g; C[v+2]=fc.b; } }
   const idx=[]; for(let j=0;j<R-1;j++) for(let k=0;k<N;k++){ const k2=(k+1)%N, a=j*N+k, b=j*N+k2, c=(j+1)*N+k, d=(j+1)*N+k2; idx.push(a,b,c,b,d,c); }
@@ -2583,7 +2655,7 @@ function buildOuterLand(gOut){
   const list=[]; for(let i=0;i<4000&&list.length<(PERF?160:260);i++){ const k=(NZ.rnd()*N)|0, j=1+NZ.rnd()*7.5, j0=Math.floor(j), t=j-j0, dd=mix(D[j0],D[j0+1],t), b=base[k];
     let dx=pos[b*3]-cx, dz=pos[b*3+2]-cz; const l=Math.hypot(dx,dz)||1; const x=pos[b*3]+dx/l*dd, z=pos[b*3+2]+dz/l*dd;
     if(NZ.fbm(x*0.006+2,z*0.006+7,3)<0.47&&NZ.rnd()<0.85) continue;
-    const dOut=Math.hypot(Math.max(X0-x,0,x-X1),Math.max(Z0-z,0,z-Z1)); if(dOut<8) continue; if(H._sea&&shoreK(x,z)>0.01||H.city) continue; if(H.fields&&dOut<60) continue;
+    const dOut=Math.hypot(Math.max(X0-x,0,x-X1),Math.max(Z0-z,0,z-Z1)); if(dOut<8) continue; if(H._sea&&shoreK(x,z)>0.01||H.city||H.isles) continue; if(H.fields&&dOut<60) continue;
     const v=(j0*N+k)*3, v2=((j0+1)*N+k)*3, y=mix(P[v+1],P[v2+1],t)-0.6, kk=NZ.rnd();
     let sp=kk<0.45?'pine':kk<0.85?'oak':'poplar'; if(H.trees){ let k2=NZ.rnd(); for(const [name,w] of Object.entries(H.trees)){ sp=name; if((k2-=w)<0) break; } }   // the theme's own trees out here too
     list.push({x,y,z,s:0.8+NZ.rnd()*0.6,sp,rot:sp.startsWith('block')?0:undefined}); }
@@ -2594,7 +2666,7 @@ function buildOuterLand(gOut){
 function nearCup(x,z){ return Math.hypot(x-H.pin[0],z-H.pin[1])<0.3; }
 function buildGreenAids(){
   const G=H.green, R=Math.max(G.rx,G.rz)*1.3, [cx,cz]=G.c, sp=0.6, st=0.2, pts=[];
-  const on=(x,z)=>ellR(G,x,z)<1.12;
+  const on=(x,z)=>ellR(G,x,z)<1.12&&!bunkerLip(x,z);
   for(let k=-R;k<=R;k+=sp) for(const dirX of [true,false]) for(let t=-R;t<R;t+=st){ const x0=dirX?cx+t:cx+k, z0=dirX?cz+k:cz+t, x1=dirX?x0+st:x0, z1=dirX?z0:z0+st;
     if(on(x0,z0)&&on(x1,z1)&&!nearCup((x0+x1)/2,(z0+z1)/2)) pts.push(x0,hAt(x0,z0)+0.012,z0,x1,hAt(x1,z1)+0.012,z1); }
   const gg=new THREE.BufferGeometry(); gg.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
@@ -2647,37 +2719,51 @@ function buildContourAids(G,on){
   { const hv=[]; for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const k=j*n+i; if(In[k]&&ellR(G,x0+i*s,z0+j*s)<0.95) hv.push(Hh[k]); } hv.sort((a,b)=>a-b);
     const hLo=hv.length?hv[(hv.length*0.03)|0]:lo, hHi=hv.length?hv[(hv.length*0.97)|0]:hi, span=Math.max(0.02,hHi-hLo); elevKeySpan=span; elevKeyShown=null;
     { const NT=PERF?96:160, sz=2*R, cv=document.createElement('canvas'); cv.width=cv.height=NT; const cx2=cv.getContext('2d'), im=cx2.createImageData(NT,NT), D=im.data;
-      for(let jj=0;jj<NT;jj++) for(let ii=0;ii<NT;ii++){ const x=x0+(ii+0.5)/NT*sz, z=z0+(jj+0.5)/NT*sz, e=ellR(G,x,z), q=(jj*NT+ii)*4; if(e>=1.0) continue;
+      for(let jj=0;jj<NT;jj++) for(let ii=0;ii<NT;ii++){ const x=x0+(ii+0.5)/NT*sz, z=z0+(jj+0.5)/NT*sz, e=ellR(G,x,z), q=(jj*NT+ii)*4; if(e>=1.0||bunkerLip(x,z)) continue;
         elevCol((hAt(x,z)-hLo)/span,c); D[q]=c.r*255; D[q+1]=c.g*255; D[q+2]=c.b*255; D[q+3]=255*clamp((1-e)/0.03,0,1); }
       cx2.putImageData(im,0,0); const tx=new THREE.CanvasTexture(cv); tx.flipY=false; tx.wrapS=tx.wrapT=THREE.ClampToEdgeWrapping;
       if(M.heatMap.value&&M.heatMap.value.image&&M.heatMap.value.image.width>1) M.heatMap.value.dispose(); M.heatMap.value=tx; M.heatBox.value.set(x0,z0,1/sz,1/sz); M.heatOn.value=0; }
     const dp=[], dc=[]; march(dh/2,(ax,az,bx,bz)=>{ if(ellR(G,(ax+bx)/2,(az+bz)/2)<1.0&&!nearCup((ax+bx)/2,(az+bz)/2)){ dp.push(ax,y(ax,az),az,bx,y(bx,bz),bz); dc.push(0.03,0.08,0.03,0.03,0.08,0.03); } });   /* twice as many lines as the other modes */
     greenDark=mk(dp,dc); greenDark.material.opacity=0.75; const dr=rib(dp,dc,0.009); dr.material.opacity=0.75; greenDark.add(dr); }   /* (the contour lines over the colouring) */
-  const N=PERF?110:Math.round(clamp(G.rx*G.rz*0.9,130,260)), lp=new Float32Array(N*3), lc=new Float32Array(N*3).fill(1), lf=new Float32Array(N);
+  const N=PERF?260:Math.round(clamp(G.rx*G.rz*2,280,480)), lp=new Float32Array(N*3), lc=new Float32Array(N*3).fill(1), lf=new Float32Array(N);
   const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.BufferAttribute(lp,3)); lg.setAttribute('color',new THREE.BufferAttribute(lc,3)); lg.setAttribute('aFade',new THREE.BufferAttribute(lf,1));
   const lm=new THREE.PointsMaterial({map:dotTex(),vertexColors:true,size:9,sizeAttenuation:false,transparent:true,alphaTest:0.02,depthWrite:false,toneMapped:false});
   lm.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aFade; varying float vFade;').replace('#include <begin_vertex>','#include <begin_vertex>\nvFade=aFade;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFade;').replace('#include <alphatest_fragment>','diffuseColor.a*=vFade;\n#include <alphatest_fragment>'); };
   lineDots=new THREE.Points(lg,lm); lineDots.visible=false; lineDots.frustumCulled=false; for(const o of [greenGrid,greenLines,greenTicks,greenTicksDark,greenDark,lineDots]) o.traverse(c=>c.renderOrder=2);
-  lineDots.userData={segs,dh,age:new Float32Array(N),life:new Float32Array(N),stop:new Float32Array(N),done:new Uint8Array(N)}; holeGroup.add(lineDots);
+  lineDots.userData={segs,dh,age:new Float32Array(N),life:new Float32Array(N),field:dotField(G)}; holeGroup.add(lineDots);
   for(let i=0;i<N;i++){ lineDotSpawn(i); lineDots.userData.age[i]=-Math.random()*2.4; }   /* (staggered starts) */
 }
+// the green's height and slope on a half-metre grid, so the dots cost almost nothing per frame. Slopes are taken over a metre, so a dot follows the fall of the green, not every ripple
+function dotField(G){ const R=Math.max(G.rx,G.rz)*1.45, q=0.5, n=Math.ceil(2*R/q)+1, x0=G.c[0]-R, z0=G.c[1]-R, h=new Float32Array(n*n).fill(NaN);
+  for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const x=x0+i*q, z=z0+j*q; if(ellR(G,x,z)<1.3) h[j*n+i]=hAt(x,z); }
+  return {x0,z0,q,n,h}; }
+const _df=[0,0,0];                                  // → [height, slope x, slope z] at a point
+function dotAt(F,x,z){ const fx=clamp((x-F.x0)/F.q,1,F.n-3), fz=clamp((z-F.z0)/F.q,1,F.n-3), i=Math.floor(fx), j=Math.floor(fz), u=fx-i, w=fz-j, n=F.n, h=F.h;
+  let H0=0, gx=0, gz=0; for(let b=0;b<2;b++) for(let a=0;a<2;a++){ const k=(j+b)*n+i+a, m=(a?u:1-u)*(b?w:1-w); H0+=h[k]*m; gx+=(h[k+1]-h[k-1])*m; gz+=(h[k+n]-h[k-n])*m; }
+  if(!(Math.abs(H0+gx+gz)<1e6)){ const g=grad(x,z); _df[0]=hAt(x,z); _df[1]=g[0]; _df[2]=g[1]; return _df; }
+  _df[0]=H0; _df[1]=gx/(2*F.q); _df[2]=gz/(2*F.q); return _df; }
 function lineDotSpawn(i){ const U=lineDots.userData, G=H.green, p=lineDots.geometry.attributes.position, R=Math.max(G.rx,G.rz)*1.35;
-  let x=G.c[0], z=G.c[1]; for(let k=0;k<24;k++){ const ax=G.c[0]+(Math.random()*2-1)*R, az=G.c[1]+(Math.random()*2-1)*R; if(ellR(G,ax,az)<0.97){ x=ax; z=az; break; } }
-  p.setXYZ(i,x,hAt(x,z)+0.02,z); U.age[i]=0; U.life[i]=2.4; }
-// dots are scattered evenly over the whole green and each slides downhill for a couple of seconds, its speed set by the slope
-// (about 0.4 m/s at 1%, 0.8 at 2%), so gentle breaks still show as slow drift and only truly flat spots sit still
+  const along=i%5<2&&(ball.lie==='green'||ball.lie==='fringe'), bx=ball.p.x, bz=ball.p.z, dx=H.pin[0]-bx, dz=H.pin[1]-bz, L=Math.hypot(dx,dz)||1;   /* two in five dots lie along the putt */
+  let x=G.c[0], z=G.c[1]; for(let k=0;k<24;k++){ let ax, az;
+    if(along&&k<8){ const t=Math.random()*(L+1), o=(Math.random()*2-1)*0.9; ax=bx+dx/L*t-dz/L*o; az=bz+dz/L*t+dx/L*o; }
+    else { ax=G.c[0]+(Math.random()*2-1)*R; az=G.c[1]+(Math.random()*2-1)*R; }
+    if(ellR(G,ax,az)<0.97&&!bunkerLip(ax,az)){ x=ax; z=az; break; } }
+  p.setXYZ(i,x,dotAt(U.field,x,z)[0]+0.02,z); U.age[i]=0; U.life[i]=2.4; }
+// dots cover the green and each slides downhill for a couple of seconds, faster the steeper it is (0.4 m/s at 1%, 0.8 at 2%, never
+// slower than 0.3 where there's any break at all); only truly flat spots sit still
 function stepLineDots(dt){ const U=lineDots.userData, p=lineDots.geometry.attributes.position, f=lineDots.geometry.attributes.aFade, cl=lineDots.geometry.attributes.color, G=H.green;
   for(let i=0;i<p.count;i++){ U.age[i]+=dt; if(U.age[i]<0){ f.setX(i,0); continue; }
-    let x=p.getX(i), z=p.getZ(i); const [gx,gz]=grad(x,z), g=Math.hypot(gx,gz);
-    if(g>0.0015){ const v=Math.min(40*g,1.8)*dt; x-=gx/g*v; z-=gz/g*v; }
-    if(U.age[i]>=U.life[i]||ellR(G,x,z)>1.04){ lineDotSpawn(i); f.setX(i,0); continue; }
+    let x=p.getX(i), z=p.getZ(i); const D=dotAt(U.field,x,z), gx=D[1], gz=D[2], g=Math.hypot(gx,gz), y=D[0];
+    if(g>0.0015){ const v=clamp(40*g,0.3,1.8)*dt; x-=gx/g*v; z-=gz/g*v; }
+    if(U.age[i]>=U.life[i]||ellR(G,x,z)>1.04||bunkerLip(x,z)){ lineDotSpawn(i); f.setX(i,0); continue; }
     slopeCol(g,_ldc); cl.setXYZ(i,_ldc.r,_ldc.g,_ldc.b);
-    f.setX(i,nearCup(x,z)?0:Math.min(1,U.age[i]/0.3,(U.life[i]-U.age[i])/0.4)); p.setXYZ(i,x,hAt(x,z)+0.02,z); }
+    f.setX(i,nearCup(x,z)?0:Math.min(1,U.age[i]/0.3,(U.life[i]-U.age[i])/0.4)); p.setXYZ(i,x,y+0.02,z); }
   p.needsUpdate=true; f.needsUpdate=true; cl.needsUpdate=true; }
 function stepGreenAids(dt){
   const G0=H.green, near=phase==='aim'&&(toPin()-Math.max(G0.rx,G0.rz))*YD<=40;   /* chips and pitches: read the green from here too */
-  const show=near||clubIdx===PUTTER&&(phase==='aim'||phase==='flight')&&(ball.lie==='green'||ball.lie==='fringe');
+  const show=near||clubIdx===PUTTER&&(phase==='aim'||phase==='swing')&&(ball.lie==='green'||ball.lie==='fringe');
+  /* (all gone once the putt is rolling) */
   /* four layers, each on or off in Settings: 1 the grid with contour lines, 2 dots sliding downhill line to line, 4 downhill arrows, 8 colouring by height.
      Over the colouring, the lines are denser and dark and the arrows dark; without it, both are coloured by steepness */
   const m=settings.slopeMask, gOn=!!(m&1), dOn=!!(m&2), aOn=!!(m&4), cOn=!!(m&8);
@@ -2789,6 +2875,7 @@ function flightStep(dt){
   if(H.range) rangeHit(_rp);
   // water surface
   for(const W of H.water) if(ellR(W,P.x,P.z)<1.18&&P.y<=waterLevel(W)){ penalty('water'); return; }
+  if(H.isles&&P.y<=lavaY()&&isleK(P.x,P.z)<0.5){ penalty('water'); return; }
   const gy=meshH(P.x,P.z);
   if(H._sea&&P.y<=seaY()&&seaK(P.x,P.z)>0.2){ penalty('sea'); return; }
   if(H.city&&CITY.length) cityHit(P,V);
@@ -2991,13 +3078,14 @@ function ballStopped(){
 function penalty(kind){
   ball.mode='rest'; phase='penalty'; strokes++; const P=ball.p; lastPuttFrom=null;
   missHint.count('pen',3,'Water and out-of-bounds are adding up.<br>Tap the <b>map button</b> to see the whole hole, and check the <b>landing ring</b> sits somewhere safe before you swing. A shorter club to lay up is often the smart play.');
-  if(kind==='water'){ if(H.apoc) sfxLava(); else if(H.snow) sfxIce(); else if(H.space) sfxZap(); else sfxSplash(); ball.visible=false; { let lv=P.y; for(const W of H.water) if(ellR(W,P.x,P.z)<1.3) lv=waterLevel(W);
+  if(kind==='water'){ if(H.apoc) sfxLava(); else if(H.snow) sfxIce(); else if(H.space) sfxZap(); else sfxSplash(); ball.visible=false; { let lv=P.y; for(const W of H.water) if(ellR(W,P.x,P.z)<1.3) lv=waterLevel(W); if(H.isles&&isleK(P.x,P.z)<0.5) lv=lavaY();
       if(H.apoc) envBurst(holeGroup,P.x,lv+0.05,P.z,{n:60,col:0xff7a20,spd:1.6,up:3.2,size:0.07,life:1.3}); else if(H.space) envBurst(holeGroup,P.x,lv+0.05,P.z,{n:50,col:0x7ad8ff,spd:2,up:2.6,size:0.06,life:1.0}); else if(H.snow) envBurst(holeGroup,P.x,lv+0.05,P.z,{n:50,col:0xeaf6ff,spd:1.8,up:2.4,size:0.06,life:1.0}); else envSplash(holeGroup,P.x,lv+0.02,P.z,1.6); }
     // drop: back along the line toward where it was hit, two clubs-lengths clear of the hazard
     let x=P.x, z=P.z; const dx=ball.last[0]-x, dz=ball.last[1]-z, l=Math.hypot(dx,dz)||1;
     // (clear of the pond's sunken bank too: the flight check counts anything below the water level near a pond as wet)
     const wetAt=inWater;
     for(let i=0;i<400&&(wetAt(x,z)||surfAt(x,z)==='sand');i++){ x+=dx/l*0.5; z+=dz/l*0.5; } x+=dx/l*2; z+=dz/l*2;
+    if(H.isles) for(let i=0;i<40&&isleK(x,z)<0.98&&Math.hypot(ball.last[0]-x,ball.last[1]-z)>1;i++){ x+=dx/l*0.5; z+=dz/l*0.5; }   // island holes: well back from the cliff edge
     // ponds are ringed by deep rough, which saps a quarter of the swing: keep going back along the line (up to 30 m, never past
     // where it was hit) to the first rough/fairway, so the next shot has a fair chance of clearing the water
     for(let k=0;k<30&&surfAt(x,z)==='deep'&&Math.hypot(ball.last[0]-x,ball.last[1]-z)>3;k++){ const nx=x+dx/l, nz=z+dz/l, ns=surfAt(nx,nz); if(wetAt(nx,nz)||ns==='sand'||ns==='ob') break; x=nx; z=nz; }   // …but never into another hazard
@@ -3085,8 +3173,8 @@ function updateUI(){
   document.getElementById('swing').style.display=putting&&drawing()?'none':'';
   let ht=''; const K=(stats.holes||0)>=3||stats.games>0;   /* once you know the controls, only the numbers that help (power, strength) stay */
   if(phase==='aim'){ if(mp) ht=K?`Strength about ${Math.round(puttPow*100)}%`:`Drag sideways to aim · tap SWING, then tap again to set the strength (about ${Math.round(puttPow*100)}%)`; else if(putting) ht=K?'':'Touch the ball, pull back and release to putt'; else { const p=powerFor(clubIdx,T.carry), pc=Math.round(p*100), tap=K?'':drawing()?' · tap SWING and draw':' · tap SWING';
-    if(T.kind==='over') ht=`Carry the water: about ${pc}% power`+tap;
-    else if(T.kind==='lay') ht=(T.drift?`The wind carries it toward water on the ${T.drift} · lay up: about ${pc}% power`:`Lay up short of the water: about ${pc}% power`)+tap;
+    if(T.kind==='over') ht=`Carry the ${H.apoc?'lava':'water'}: about ${pc}% power`+tap;
+    else if(T.kind==='lay') ht=(T.drift?`The wind carries it toward ${H.apoc?'lava':'water'} on the ${T.drift} · lay up: about ${pc}% power`:`Lay up short of the ${H.apoc?'lava':'water'}: about ${pc}% power`)+tap;
     else if(H.range) ht=K?'':'Drag sideways to aim · hit it long, or hit a target for bonus points · tap SWING'+(drawing()?' and draw':'');
     else ht=p<0.97?`Pin needs about ${pc}% power`+tap:K?'':drawing()?'Drag sideways to aim · tap SWING: back from ADDRESS, then through to FINISH':'Drag sideways to aim · tap SWING to start the meter';
     const wn=windClubs.club===clubIdx&&!H.range?windClubs.n:0;   /* say the wind is already in the club, so nobody adds it again */
@@ -3101,11 +3189,17 @@ let meter={state:'idle',x:0,power:0};
 function resetMeter(){ meter={state:'idle',x:IMPACT,power:0}; const g=id=>document.getElementById(id); g('mfill').style.width='0'; g('mmark').style.left=(IMPACT*100)+'%'; g('mpow').style.display='none'; }   // clear the last swing's marks
 const IMPACT=0.12;
 let _lastSwingTap=0;
+// where the marker is at the moment of a tap. It's drawn only once a frame, so a tap lands part-way between two frames: work out how far it
+// had travelled by then (less half a frame, so on average it's where you saw it). Keeps taps just as precise at 30 fps as at 60
+function meterTapX(now){ const ev=window.event, t=ev&&ev.isTrusted&&ev.timeStamp>0&&Math.abs(now-ev.timeStamp)<250?ev.timeStamp:now, f=Math.min(33.4,_target||16.7);
+  const ms=clamp(t-lastT,0,f)-f/2, sp=(clubIdx===PUTTER?0.62:1.05)*settings.meter*settings.meterSpd;
+  return clamp(meter.x+(meter.state==='down'?-1.15:1)*sp*ms/1000,0,1); }
 function swingClick(){
   const now=performance.now(); if(now-_lastSwingTap<40) return; _lastSwingTap=now;      // one press never counts twice (button + the view under it, click + pointer)
   if(clubIdx===PUTTER&&drawing()) return;
   if(phase==='aim'&&drawing()&&clubIdx!==PUTTER){ getAC(); initSfx(); startAmbient(); openPad(); return; }
   if(phase!=='aim'&&meter.state==='idle') return; getAC(); initSfx(); startAmbient();
+  if(meter.state==='up'||meter.state==='down'&&!(meter.auto&&now-meter.auto<250)) meter.x=meterTapX(now);
   if(meter.state==='idle'){ if(phase!=='aim') return; meter={state:'up',x:IMPACT,power:0}; phase='swing'; }
   else if(meter.state==='up'&&clubIdx===PUTTER){ meterPuttGo(clamp((meter.x-IMPACT)/(1-IMPACT),0.02,1)); }
   else if(meter.state==='up'){ meter.power=clamp((meter.x-IMPACT)/(1-IMPACT),0.05,1); meter.state='down'; const pw=document.getElementById('mpow'); pw.style.left=(meter.x*100)+'%'; pw.style.display='block'; pw.style.background='#fff'; }
@@ -3408,7 +3502,7 @@ let lastT=0, mapT=0, birdT=6;
 let _busyT=0, _idle=false, _frameN=0, _rafPrev=0, _refresh=16.67, _target=16.67; const _rafD=[];
 function noteRaf(t){ if(_rafPrev){ const d=t-_rafPrev; if(d>2&&d<60){ _rafD.push(d); if(_rafD.length>=45){ _rafD.sort((a,b)=>a-b); _refresh=_rafD[22]; _rafD.length=0; } } } _rafPrev=t; }
 // after 3 s with nothing moving (aiming, the menu, the scorecard) the picture holds still and nothing is drawn at all; any touch,
-// key, mouse move or resize brings it straight back
+// key, mouse move or resize brings it straight back (the slope dots keep it drawing for a minute, so they don't stop while you read a putt)
 function wake(){ _busyT=performance.now(); }
 ['pointerdown','pointermove','keydown','wheel','touchstart','resize','visibilitychange'].forEach(ev=>window.addEventListener(ev,wake,{passive:true}));
 function frameGap(t){ const active=!(phase==='menu'||phase==='over'||phase==='aim')||dragging||meter.state!=='idle'||anims.length>0||ball.mode!=='rest'||document.getElementById('pad').classList.contains('open');
@@ -3453,7 +3547,7 @@ function syncBall(){
 }
 function loop(t){
   noteRaf(t);
-  if(t-lastT<frameGap(t)||(_idle&&t-_busyT>3000&&_frameN>30&&!(CY.on&&CY.mode===0)&&!(H&&(H.apoc||H.snow)))){ requestAnimationFrame(loop); return; }
+  if(t-lastT<frameGap(t)||(_idle&&t-_busyT>(lineDots&&lineDots.visible?60000:3000)&&_frameN>30&&!(CY.on&&CY.mode===0)&&!(H&&(H.apoc||H.snow)))){ requestAnimationFrame(loop); return; }
   const c0=performance.now(), raw=t-lastT;
   try{
     const dt=Math.min(raw/1000,0.1); lastT=t;   /* up to 1/10 s a frame: a slow device plays at real speed (just choppier) rather than in slow motion */ clock+=dt; _frameN++;
@@ -3469,7 +3563,8 @@ function loop(t){
       if(M.water.map) M.water.map.offset.x+=dt*0.01; if(H._sea&&M.sea){ M.sea.map.offset.x+=dt*0.004; M.sea.map.offset.y=Math.sin(clock*0.4)*0.02; }
       if(H.space){ M.plasma.map.offset.x+=dt*0.03; M.plasma.map.offset.y-=dt*0.02; }
       if(ballMat&&ballMat.userData.pulse) ballMat.emissiveIntensity=1.15+0.45*Math.sin(clock*2.6)+0.15*Math.sin(clock*7.3);   // Plasma Core: the veins breathe
-      if(H.apoc){ M.lava.map.offset.x+=dt*0.006; M.lava.map.offset.y+=dt*0.004; M.lava.color.setScalar(0.88+0.12*Math.sin(clock*1.3)); }   // slow churn and a breathing glow
+      if(H.apoc){ M.lava.map.offset.x+=dt*0.006; M.lava.map.offset.y+=dt*0.004; M.lava.color.setScalar(0.88+0.12*Math.sin(clock*1.3)); if(M.lavaSea){ M.lavaSea.map.offset.x+=dt*0.004; M.lavaSea.map.offset.y-=dt*0.003; M.lavaSea.color.copy(M.lava.color); } }   // slow churn and a breathing glow (and the sea of it round the islands)
+      if(H.volcano) stepVolcano(dt);
       stepEmbers(dt); stepDecor(dt); envStep(dt,wind.x||0.4,wind.z||0.15,0.25+(wind.mph||0)/11); if(M.skyMesh) M.skyMesh.rotation.y+=dt*0.002*(1+(wind.mph||0)/8);
       birdT-=dt; if(birdT<0){ birdT=5+Math.random()*12; birdChirp(); }
       if(renderer){ syncBall(); if(ball.mode!=='rest') tuftsAhead(); stepTufts(); growTufts(); updateCamera(dt); camera.getWorldDirection(_fwd); { const l=Math.hypot(_fwd.x,_fwd.z)||1, down=_fwd.y<-0.6; forestLOD(camera.position.x,camera.position.z,down?null:_fwd.x/l,down?null:_fwd.z/l); } if(M.pano) M.pano.position.set(camera.position.x,-6-660*(24/1024)+330,camera.position.z); syncAim(); if(greenGrid) stepGreenAids(dt); mapT-=dt; if(mapT<0){ mapT=_idle?0.5:0.1; drawMap(false); } }
