@@ -401,7 +401,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.38 · Updated Dec 14, 2026</div>
+  <div id="ver">Version 0.9.39 · Updated Dec 14, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -2757,7 +2757,7 @@ function buildRoofs(){ let a=seedNum((H.name||'')+'|roofs')%2147483646+1; const 
   M.streetM.map.repeat.set(100,100); st.rotation.x=-Math.PI/2; st.position.set(0,ROOF_STREET-0.02,Math.round(H.len/2/ROOF_CELL)*ROOF_CELL); st.receiveShadow=!PERF; holeGroup.add(st);
   // plant on the roofs round about: water tanks, air-con boxes, aerials
   const tanks=[], acs=[], masts=[]; for(let i=0;i<CITY.length;i++){ const Q=CITY[i]; if(Q.play||i>=nBlocks||Q.hw<6) continue; const r=rnd();
-    if(r<0.3) tanks.push([Q.cx+rr(-0.5,0.5)*Q.hw,Q.top,Q.cz+rr(-0.5,0.5)*Q.hd]); else if(r<0.75) for(let k=0;k<1+(rnd()*3|0);k++) acs.push([Q.cx+rr(-0.6,0.6)*Q.hw,Q.top,Q.cz+rr(-0.6,0.6)*Q.hd,rnd()*3]);
+    if(r<0.075) tanks.push([Q.cx+rr(-0.5,0.5)*Q.hw,Q.top,Q.cz+rr(-0.5,0.5)*Q.hd]); else if(r<0.75) for(let k=0;k<1+(rnd()*3|0);k++) acs.push([Q.cx+rr(-0.6,0.6)*Q.hw,Q.top,Q.cz+rr(-0.6,0.6)*Q.hd,rnd()*3]);
     if(Q.h>60&&rnd()<0.5) masts.push([Q.cx,Q.top,Q.cz,rr(6,16)]); }
   const m4=new THREE.Matrix4(), q4=new THREE.Quaternion(), sc=new THREE.Vector3(), ps=new THREE.Vector3(), up=new THREE.Vector3(0,1,0);
   const inst=(geo,mat,list,f)=>{ if(!list.length) return; const im=new THREE.InstancedMesh(geo,mat,list.length); list.forEach((L,i)=>{ f(L); im.setMatrixAt(i,m4.compose(ps,q4,sc)); }); im.castShadow=!PERF; holeGroup.add(im); };
@@ -3350,6 +3350,7 @@ function pondOnLine(a,from,to){ const P=ball.p, sx=Math.sin(a), sz=Math.cos(a), 
 // the direction from the ball to where a full shot with club ci lands in this wind (the aim, turned by the crosswind's drift)
 function windLine(ci){ const r=carryInfo(ci,lieMul(ci),aim,true); if(!r[0]) return aim; const lx=Math.cos(aim), lz=-Math.sin(aim); return Math.atan2(Math.sin(aim)*r[0]+lx*r[1],Math.cos(aim)*r[0]+lz*r[1]); }
 function shotTarget(ci){
+  if(H.isles&&isleAim&&isleAim.k===isleKey(ci,aim)) return {carry:isleAim.carry,kind:isleAim.pin?'normal':'isle'};   /* island holes: the planned landing spot */
   const full=carryOf(ci,lieMul(ci)), roll=rollFrac(ci), toP=toPin(), pinA=Math.atan2(H.pin[0]-ball.p.x,H.pin[1]-ball.p.z);
   const fa=windLine(ci);   /* the line the ball will really take: aimed off for a crosswind, it drifts back onto this */
   const atPin=Math.abs(((fa-pinA)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI)<0.2;
@@ -3363,7 +3364,7 @@ function shotTarget(ci){
   return lay>4?{carry:Math.min(lay,full),kind:'lay',drift}:{carry,kind:'normal'};
 }
 // after picking the usual club: if it can only lay up short of water, see whether a longer one carries it
-function avoidWater(){ if(clubIdx===PUTTER||shotTarget(clubIdx).kind!=='lay') return; const keep=clubIdx;
+function avoidWater(){ if(H.isles||clubIdx===PUTTER||shotTarget(clubIdx).kind!=='lay') return; const keep=clubIdx;
   for(let i=clubIdx-1;i>=0;i--){ if(CLUBS[i].tee&&ball.lie!=='tee') continue; if(ball.lie==='sand'&&i<C7) break; clubIdx=i; aimDefault(); if(shotTarget(i).kind==='over') return; }
   // still laying up: with the shortest club that gets there (a wedge stops where it lands; a wood hit softly runs on)
   clubIdx=keep; aimDefault(); const want=shotTarget(keep).carry;
@@ -3376,6 +3377,7 @@ function suggestClub(){
   const d=toPin(), pa=Math.atan2(H.pin[0]-ball.p.x,H.pin[1]-ball.p.z); let best=-1, longest=-1;
   let front=0; for(let k=Math.max(0,d-45);k<d;k+=1){ const sf=surfAt(ball.p.x+Math.sin(pa)*k,ball.p.z+Math.cos(pa)*k); if(sf==='green'||sf==='fringe'){ front=k; break; } }   // (same target as shotTarget: onto the front of the green at least)
   if(greenside()){ clubIdx=SW; return; }
+  if(H.isles&&!(d<12&&(ball.lie==='fringe'||ball.lie==='fairway'))){ const p=islePlan(); if(p){ clubIdx=p.ci; aim=p.a; windClubs={club:p.ci,n:0}; return; } }
   const pick=()=>{ let b=-1; for(let i=PUTTER-1;i>=0;i--){ if(CLUBS[i].tee&&ball.lie!=='tee') continue; if(ball.lie==='sand'&&i<C7) continue; longest=i; if(b<0&&carryOf(i,lieMul(i),pa)>=Math.max(d*(0.99-rollFrac(i)),Math.min(front+3,d))) b=i; } return b<0?longest:b; };
   best=pick(); { const w=wind; wind={x:0,z:0,mph:0,a:0}; const calm=pick(); wind=w; windClubs={club:best,n:calm-best}; }   /* how many clubs the wind adds (+) or takes off (−), for the tip */
   if(d<12&&(ball.lie==='fringe'||ball.lie==='fairway')) best=PUTTER;                  // close on the fringe/fairway: putt it
@@ -3383,14 +3385,31 @@ function suggestClub(){
 }
 function aimAtPin(){ aim=Math.atan2(H.pin[0]-ball.p.x,H.pin[1]-ball.p.z); }
 // every shot starts aimed straight at the hole (the range keeps your line from ball to ball); steering round doglegs and hazards is up to you
-function aimDefault(){ if(H&&H.range) return; aimAtPin();
-  // island holes: weigh the line to the pin against each fairway target ahead — the one that leaves the ball closest to the pin,
-  // of those that come down safely on the rock (well inside its edge, so it doesn't run off)
-  if(!H.isles||clubIdx===PUTTER) return; const P=ball.p; let best=null;
-  for(const p of [H.pin,...H.route.slice(1)]){ if(Math.hypot(p[0]-P.x,p[1]-P.z)<10&&p!==H.pin) continue; aim=Math.atan2(p[0]-P.x,p[1]-P.z); const t=shotTarget(clubIdx);
-    const lx=P.x+Math.sin(aim)*t.carry, lz=P.z+Math.cos(aim)*t.carry, onGreen=ellR(H.green,lx,lz)<1.1, safe=onGreen||isleK(lx,lz)>0.98&&isleDist(lx,lz)<-6;
-    const rem=Math.hypot(H.pin[0]-lx,H.pin[1]-lz)+(safe?0:1000); if(!best||rem<best.rem-0.5) best={a:aim,rem}; }
-  aim=best.a; }
+function aimDefault(){ if(H&&H.range) return; aimAtPin(); isleAim=null;
+  if(H.isles&&clubIdx!==PUTTER){ const p=islePlan(clubIdx); if(p) aim=p.a; } }
+// Island holes: plan the shot. For each club (or just the one in hand) and each target — the pin, the route's turning points, each
+// island, spots along the line — try landing on it or short of it to roll up, at whatever power that takes in this wind. Keep only
+// shots that come down and roll out well inside the rock (room for a miss that grows with the length of the shot) and whose flight
+// clears any higher edge on the way; of those, the one that leaves the ball nearest the pin, favouring a smooth ¾–full swing.
+let isleAim=null;
+const isleKey=(ci,a)=>[ball.p.x.toFixed(2),ball.p.z.toFixed(2),a.toFixed(4),ci,ball.lie,wind.x.toFixed(2),wind.z.toFixed(2)].join('|');
+function islePlan(only){ const P=ball.p, g0=hAt(P.x,P.z), pin=H.pin, toP=Math.hypot(pin[0]-P.x,pin[1]-P.z); let best=null;
+  const tg=[[pin[0],pin[1],1]]; for(const p of H.route.slice(1)) tg.push([p[0],p[1],0]); for(const I of H.isles) tg.push([I.c[0],I.c[1],0]);
+  for(let s=15;s<toP-5;s+=15){ const x=P.x+(pin[0]-P.x)*s/toP, z=P.z+(pin[1]-P.z)*s/toP; if(isleK(x,z)>0.98) tg.push([x,z,0]); }
+  const safe=(x,z)=>ellR(H.green,x,z)<1.15||isleK(x,z)>0.98&&isleDist(x,z)<-2.5;
+  for(let ci=0;ci<PUTTER;ci++){ if(only!=null&&ci!==only) continue; if(CLUBS[ci].tee&&ball.lie!=='tee') continue; if(ball.lie==='sand'&&ci<C7) continue;
+    const lm=lieMul(ci), rf=rollFrac(ci);
+    for(const [tx,tz,isPin] of tg){ const d0=Math.hypot(tx-P.x,tz-P.z); if(d0<8) continue; const a0=Math.atan2(tx-P.x,tz-P.z), dx=Math.sin(a0), dz=Math.cos(a0), lx=dz, lz=-dx;
+      const wa=wind.x*dx+wind.z*dz, wl=wind.x*lx+wind.z*lz;
+      for(const cl of isPin?[d0/(1+rf),d0*0.97]:[d0,d0/(1+rf)]){ const Lx=P.x+dx*cl, Lz=P.z+dz*cl, dh=clamp(g0-landLvl(Lx,Lz),-40,60);
+        if(flyCarry(ci,lm,wa,wl,dh)[0]<cl) continue; let lo=0.15, hi=1; for(let k=0;k<9;k++){ const m=(lo+hi)/2; if(flyCarry(ci,lm*m,wa,wl,dh)[0]<cl) lo=m; else hi=m; } const pw=(lo+hi)/2;
+        const r=flyCarry(ci,lm*pw,wa,wl,dh), a=a0-Math.atan2(r[1],r[0]), ro=cl*rf*(ellR(H.green,Lx,Lz)<1?0.5:1), Ex=Lx+dx*ro, Ez=Lz+dz*ro, m=1.5+cl*0.06;
+        if(!safe(Lx,Lz)||!safe(Ex,Ez)||!safe(Lx+lx*m,Lz+lz*m)||!safe(Lx-lx*m,Lz-lz*m)||!safe(Lx-dx*m,Lz-dz*m)||!safe(Ex+dx*m*0.5,Ez+dz*m*0.5)) continue;
+        let blocked=false; for(const [pz,py] of flyPath(ci,lm*pw,wa,wl,dh)){ if(pz>cl-3) break; const x=P.x+dx*pz, z=P.z+dz*pz; if(pz>2&&isleK(x,z)>0.5&&g0+py<hAt(x,z)-0.2){ blocked=true; break; } } if(blocked) continue;
+        const cost=Math.hypot(pin[0]-Ex,pin[1]-Ez)+(pw<0.45?(0.45-pw)*40:0)+Math.abs(pw-0.9)*8;
+        if(!best||cost<best.cost) best={ci,a,carry:cl,cost,pin:!!isPin||ellR(H.green,Ex,Ez)<1.3}; } } }
+  if(best) isleAim={k:isleKey(best.ci,best.a),carry:best.carry,pin:best.pin};
+  return best; }
 let testRound=false;
 function newGame(){ tourPending=true; clearGame(); setCourse(settings.course); ROUND_SKIN=null; roundCourse=settings.course; testRound=false; anims=[]; scores=[]; rangeLog=[]; holeIdx=0; startHole(); }
 function newGenGame(seed,theme,diff,holes,opt){ tourPending=true; clearGame(); setGen(seed,theme,diff,holes,opt); ROUND_SKIN=null; roundCourse='gen'; testRound=false; anims=[]; scores=[]; holeIdx=0; startHole(); }
@@ -3566,6 +3585,7 @@ function updateUI(){
   if(phase==='aim'){ if(mp) ht=K?`Strength about ${Math.round(puttPow*100)}%`:`Drag sideways to aim · tap SWING, then tap again to set the strength (about ${Math.round(puttPow*100)}%)`; else if(putting) ht=K?'':'Touch the ball, pull back and release to putt'; else { const p=powerFor(clubIdx,T.carry), pc=Math.round(p*100), tap=K?'':drawing()?' · tap SWING and draw':' · tap SWING';
     if(T.kind==='over') ht=`Carry the ${H.glacier?'water':H.float?'gap':H.mesa?'canyon':H.apoc?'lava':'water'}: about ${pc}% power`+tap;
     else if(T.kind==='lay') ht=(T.drift?`The wind carries it toward ${H.glacier?'the water':H.float?'the edge':H.mesa?'the canyon':H.apoc?'lava':'water'} on the ${T.drift} · lay up: about ${pc}% power`:`Lay up short of the ${H.glacier?'water':H.float?'gap':H.mesa?'canyon':H.apoc?'lava':'water'}: about ${pc}% power`)+tap;
+    else if(T.kind==='isle') ht=`Onto the ${H.roof?'roof':H.glacier?'floe':H.float?'island':H.mesa?'mesa':'rock'}: about ${pc}% power`+tap;
     else if(H.range) ht=K?'':'Drag sideways to aim · hit it long, or hit a target for bonus points · tap SWING'+(drawing()?' and draw':'');
     else ht=p<0.97?`Pin needs about ${pc}% power`+tap:K?'':drawing()?'Drag sideways to aim · tap SWING: back from ADDRESS, then through to FINISH':'Drag sideways to aim · tap SWING to start the meter';
     const wn=windClubs.club===clubIdx&&!H.range?windClubs.n:0;   /* say the wind is already in the club, so nobody adds it again */
