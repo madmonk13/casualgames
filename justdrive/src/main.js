@@ -1165,6 +1165,7 @@ let camYaw = 0;
 let prefsShift = 0;
 let camKick = 0; // metres the chase camera dips after a hard landing, easing back
 let camLean = 0; // radians it rolls into a turn
+let wide = 0; // how much of a phone on its side the screen is (wide and short), 0–1: set in resize
 
 // the in-car view: the camera rides fixed at the driver's eye, looking out over the bonnet
 const EYE = new THREE.Vector3(), AHEAD = new THREE.Vector3();
@@ -1279,7 +1280,12 @@ function updateCamera(dt, snap = false) {
     d = Math.atan2(Math.sin(d), Math.cos(d));
     camYaw = snap ? view.facing : camYaw + d * Math.min(1, dt * 3.2);
     const sp = body.speed;
-    const back = 8 + Math.min(2.5, sp * 0.06), up = 3.9 + Math.min(1.2, sp * 0.03);
+    // on a wide, short screen (a phone on its side) it comes in close behind the car and lower, looking
+    // further up the road, so the car sits at the foot of the picture with the road ahead above it
+    // (and it hardly drops back with speed: see also the follow and the field of view below)
+    const fast = 1 - wide * 0.8;
+    const back = 8 - wide * 2.4 + Math.min(2.5, sp * 0.06) * fast, up = 3.9 - wide * 1.4 + Math.min(1.2, sp * 0.03) * fast;
+    const ahead = 7 + wide * 5;
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     camTarget.set(p.x - fx * back, p.y + up, p.z - fz * back);
     clearOfBuildings(camTarget, p);
@@ -1289,14 +1295,15 @@ function updateCamera(dt, snap = false) {
     const ceil = Math.min(city.ceilingAt(p.x, p.z, p.y), city.ceilingAt(camTarget.x, camTarget.z, p.y));
     if (ceil < Infinity) camTarget.y = Math.max(p.y + 1.2, Math.min(camTarget.y, ceil - 0.45));
     camTarget.y -= camKick;
-    lookTarget.set(p.x + fx * 7, p.y + 1.1 - camKick * 0.5, p.z + fz * 7);
+    lookTarget.set(p.x + fx * ahead, p.y + 1.1 - camKick * 0.5, p.z + fz * ahead);
   }
 
   if (snap || inside) {
     camPos.copy(camTarget);
     camLook.copy(lookTarget);
   } else {
-    camPos.lerp(camTarget, 1 - Math.exp(-dt * 8));
+    // (following closer on a phone on its side, so it doesn't trail so far behind at speed)
+    camPos.lerp(camTarget, 1 - Math.exp(-dt * (8 + wide * 14)));
     camLook.lerp(lookTarget, 1 - Math.exp(-dt * 10));
   }
   camera.position.copy(camPos);
@@ -1314,7 +1321,7 @@ function updateCamera(dt, snap = false) {
     camera.position.y += (Math.random() - 0.5) * a;
   }
 
-  const fov = bt.on ? 50 : state === 'run' ? 60 + Math.min(14, body.speed * 0.35) : 60;
+  const fov = bt.on ? 50 : state === 'run' ? 60 + Math.min(14, body.speed * 0.35) * (1 - wide * 0.6) : 60;
   if (Math.abs(camera.fov - fov) > 0.05) {
     camera.fov += (fov - camera.fov) * Math.min(1, dt * 3);
     camera.updateProjectionMatrix();
@@ -1343,9 +1350,11 @@ function updateCamera(dt, snap = false) {
 
 // ---------- loop ----------
 function resize() {
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  wide = Math.min(1, Math.max(0, (w / h - 1.5) / 0.5)) * Math.min(1, Math.max(0, (640 - h) / 160));
 }
 window.addEventListener('resize', resize);
 resize();
