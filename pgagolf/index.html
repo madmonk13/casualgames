@@ -350,7 +350,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="sec"><div class="sec-label" id="skinLbl">Course theme</div>
       <select id="skinSel" class="dd" aria-labelledby="skinLbl">
       <option value="default">Default</option><option value="8bit">8 Bit</option><option value="autumn">Autumn</option><option value="canyon">Canyon</option><option value="city">City Park</option><option value="cyber">Cyber</option><option value="desert">Desert</option>
-      <option value="dunes">Dunes</option><option value="farm">Farmland</option><option value="jungle">Jungle</option><option value="ocean">Lake Side</option><option value="oceanside">Ocean Side</option><option value="apoc">Post-Apocalypse</option><option value="scifi">Sci-Fi</option><option value="rooftop">Rooftops</option><option value="floating">Floating Isles</option><option value="mesa">Mesa</option><option value="volcano">Volcano</option><option value="wine">Wine Country</option><option value="winter">Winter</option>
+      <option value="dunes">Dunes</option><option value="farm">Farmland</option><option value="jungle">Jungle</option><option value="ocean">Lake Side</option><option value="oceanside">Ocean Side</option><option value="apoc">Post-Apocalypse</option><option value="scifi">Sci-Fi</option><option value="glacier">Glacier</option><option value="rooftop">Rooftops</option><option value="floating">Floating Isles</option><option value="mesa">Mesa</option><option value="volcano">Volcano</option><option value="wine">Wine Country</option><option value="winter">Winter</option>
       </select>
     </div>
     <button class="toggle" id="setLefty"></button>
@@ -401,7 +401,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.37 · Updated Dec 13, 2026</div>
+  <div id="ver">Version 0.9.38 · Updated Dec 14, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -1382,9 +1382,9 @@ function boxDist(I,x,z){ const dx=x-I.c[0], dz=z-I.c[1], c=Math.cos(I.rot), s=Ma
   return u>0&&w>0?Math.hypot(u,w):Math.max(u,w); }
 const isleWob=(h,x,z)=>h.roof?0:(NZ.n2(x*0.09+7,z*0.09+1)-0.5)*0.12+(h.mesa?(NZ.fbm(x*0.028+2,z*0.028+9,2)-0.5)*0.32:0);   // a ragged edge (mesas: bays and points as well)
 function isleKH(h,x,z){ let r=9; for(const I of h.isles) r=Math.min(r,isleR(I,x,z)); r+=isleWob(h,x,z); return 1-smooth(clamp((r-0.9)/0.2,0,1)); }   // 1 on the rock, 0 out in the sea (the edge: about 0.5)
-const isleK=(x,z)=>H&&H.isles?isleKH(H,x,z):1, lavaY=()=>H&&H.roof?roofLo()-8:H&&H.float?FLOAT_CLOUD:H&&H.mesa?-1e9:LAVA_REL+((H&&H.base)||0);   // (mesas: no sea; a ball off the rock falls to the canyon floor)
+const isleK=(x,z)=>H&&H.isles?isleKH(H,x,z):1, lavaY=()=>H&&H.roof?roofLo()-8:H&&H.glacier?GLAC_SEA+0.3:H&&H.float?FLOAT_CLOUD:H&&H.mesa?-1e9:LAVA_REL+((H&&H.base)||0);   // (mesas: no sea; a ball off the rock falls to the canyon floor)
 // mesa holes: each island has a height (h, metres above the canyon floor); where islands overlap (a rock bridge onto a mesa) the top ramps between them
-function isleTop(x,z){ let sw=0, sh=0; for(const I of H.isles){ const w=Math.exp(-10*Math.max(isleR(I,x,z)-0.9,0)); sw+=w; sh+=w*(I.h||0); } return sw>1e-9?sh/sw:0; }   // (each island's pull fades with distance, so its walls keep its own height)
+function isleTop(x,z){ let m=Infinity; for(const I of H.isles) m=Math.min(m,Math.max(isleR(I,x,z)-0.9,0)); let sw=0, sh=0; for(const I of H.isles){ const w=Math.exp(-10*(Math.max(isleR(I,x,z)-0.9,0)-m)); sw+=w; sh+=w*(I.h||0); } return sh/sw; }   /* (weights taken relative to the nearest island, so far out in a gap it's still that island's height, not 0) */   // (each island's pull fades with distance, so its walls keep its own height)
 // mesas: how far (metres) a spot is outside the rock's edge (− inside), from the island it's most inside — the same edge isleK uses
 function isleDist(x,z){ if(H.roof){ let d=Infinity; for(const I of H.isles) d=Math.min(d,boxDist(I,x,z)); return d; }
   let r=Infinity, I0=H.isles[0]; for(const I of H.isles){ const q=isleR(I,x,z); if(q<r){ r=q; I0=I; } } r+=isleWob(H,x,z); return (r-1)*Math.sqrt(I0.rx*I0.rz); }
@@ -1393,11 +1393,11 @@ function isleDist(x,z){ if(H.roof){ let d=Infinity; for(const I of H.isles) d=Ma
 function mesaWall(d){ if(d<-4) return 1; if(d<0){ const t=(d+4)/4; return 1-0.1*t*t; } if(d<7){ const t=d/7; return mix(0.9,0.15,t+0.12*Math.sin(t*Math.PI)); } return 0.15*(1-smooth(clamp((d-7)/11,0,1))); }
 // floating islands: the top runs out to a rounded rim just past the edge; beyond it the ground drops away to nothing (it isn't drawn: the islands'
 // undersides hang there instead) — a ball that goes over falls until it reaches the clouds
-const FLOAT_CLOUD=-38, FLOAT_VOID=-160, FLOAT_RIM=1.3, ROOF_STREET=0, rimD=()=>H&&H.roof?0.03:FLOAT_RIM;
+const FLOAT_CLOUD=-38, FLOAT_VOID=-160, FLOAT_RIM=1.3, ROOF_STREET=0, GLAC_SEA=0, rimD=()=>H&&(H.roof||H.glacier)?0.03:FLOAT_RIM;
 function roofLo(){ let m=1e9; for(const I of H.isles) if(!I.bridge) m=Math.min(m,I.h||0); return m; }
 function toRim(x,z,cs){ for(let it=0;it<6;it++){ const f=isleDist(x,z)-rimD(); if(Math.abs(f)<0.03) break; const e=0.25, gx=(isleDist(x+e,z)-isleDist(x-e,z))/(2*e), gz=(isleDist(x,z+e)-isleDist(x,z-e))/(2*e), g2=gx*gx+gz*gz||1;
   let sx=f*gx/g2, sz=f*gz/g2; const l=Math.hypot(sx,sz), mx=cs*1.5; if(l>mx){ sx*=mx/l; sz*=mx/l; } x-=sx; z-=sz; } return [x,z]; }
-function floatGround(x,z,h){ if(H.roof){ const d=isleDist(x,z), top=isleTop(x,z)+h*0.04; return d<0?top:mix(top,ROOF_STREET,smooth(clamp(d/0.8,0,1))); }
+function floatGround(x,z,h){ if(H.roof||H.glacier){ const d=isleDist(x,z), top=isleTop(x,z)+h*(H.glacier?0.12:0.04), lo=H.roof?ROOF_STREET:GLAC_SEA-2; return d<0?top:mix(top,lo,smooth(clamp(d/0.8,0,1))); }   // (flat to a sheer edge: a roof, or an ice floe)
   const d=isleDist(x,z), top=isleTop(x,z)+h*0.3; if(d<-3) return top; if(d<1.5) return top-1.6*smooth((d+3)/4.5); return mix(top-1.6,FLOAT_VOID,smooth(clamp((d-1.5)/2,0,1))); }
 function mesaFloor(x,z,h){ return h*0.45-1; }                                                    // the canyon floor: gently rolling (the buttes and spires on it are models of their own)
 // the canyon floor's colour (sRGB), the same on the course texture and the land beyond it, so the two meet without a seam: sand in broad
@@ -1513,12 +1513,12 @@ DRIFT.holes.forEach(h=>{ h.theme=DRIFT.theme; prepHole(h); h.bunkers=h.bunkers.f
 const ROOF_O={mesa:true,float:true,roof:true,base:0,wind:1.2,hills:0.4,mounds:0.3};
 const HIGHRISE={id:'highrise',name:'Highrise Links',theme:'rooftop',holes:[
   isleHole('Penthouse',4,[[2,150],[0,230]],[30,26],[-4,318,11,10,0,-0.004,0.014],[[2,192,24,58,0,38]],{...ROOF_O,th:42,gh:38,pin:[2,2],ter:[911,-1203]}),
-  isleHole('Cornice',4,[[-4,165],[4,240]],[30,26],[58,345,10.5,10,0,0.006,0.014],[[-4,204,24,60,0,40]],{...ROOF_O,th:42,gh:40,pin:[-3,1],ter:[-1107,833],bridges:[[28,284,4,40,-0.55,40]]}),
+  isleHole('Cornice',4,[[-4,165],[4,240]],[30,26],[58,345,10.5,10,0,0.006,0.014],[[-4,204,24,60,0,40],[30,292,8,16,-0.55,40]],{...ROOF_O,th:42,gh:40,pin:[-3,1],ter:[-1107,833]}),
   isleHole('Elevator Drop',3,[[0,132],[0,138]],[14,12],[0,150,10,9,0,0.003,0.016],[],{...ROOF_O,th:66,gh:38,gm:11,pin:[2,-2],ter:[2205,-461]}),
   isleHole('Avenue',5,[[0,175],[2,235],[-24,330],[-26,372]],[30,28,26,24],[-22,480,11,10,0,-0.004,0.015],[[0,205,24,56,0,40],[-26,350,22,44,0,44]],{...ROOF_O,th:38,gh:46,pin:[3,2],ter:[-2413,1890]}),
-  isleHole('Skywalk',4,[[0,150],[0,230]],[28,24],[6,322,11,10,0,0.004,0.016],[[0,198,24,54,0,42]],{...ROOF_O,th:42,gh:40,pin:[-2,-2],ter:[1312,1588],bridges:[[0,75,4,60,0,42]]}),
+  isleHole('Sky Lobby',4,[[0,150],[0,230]],[28,24],[6,322,11,10,0,0.004,0.016],[[0,198,24,54,0,42]],{...ROOF_O,th:42,gh:40,pin:[-2,-2],ter:[1312,1588]}),
   isleHole('Two Blocks',4,[[-20,170],[-16,215]],[28,24],[2,330,11,10,0,0.004,0.015],[[-22,195,20,48,0,38],[24,220,18,40,0,38]],{...ROOF_O,th:40,gh:40,gm:14,pin:[2,2],ter:[-3501,-1720]}),
-  isleHole('Water Tower',3,[[0,144],[0,150]],[14,12],[4,165,11,10,0,0.004,0.015],[],{...ROOF_O,th:40,gh:48,gm:12,pin:[-2,2],ter:[2850,-2704],bunkers:[[-11,162,4.5,2.6,1.4]]}),
+  isleHole('Water Tower',3,[[0,144],[0,150]],[14,12],[4,165,11,10,0,0.004,0.015],[],{...ROOF_O,th:40,gh:44,gm:12,pin:[-2,2],ter:[2850,-2704],bunkers:[[-11,162,4.5,2.6,1.4]]}),
   isleHole('Crosstown',4,[[0,150],[0,198]],[26,24],[-4,312,10,9,0,0.005,0.016],[[0,175,22,48,0,40],[-30,250,12,14,0,40]],{...ROOF_O,th:44,gh:40,pin:[2,-1],ter:[-4320,2444]}),
   isleHole('Rush Hour',5,[[0,180],[2,240],[24,340],[30,385]],[30,28,26,24],[36,498,11.5,10,0,0.004,0.015],[[0,210,24,58,0,42],[28,362,22,44,0,44]],{...ROOF_O,th:40,gh:48,pin:[-2,2],ter:[4107,3210]}),
   isleHole('Pool Deck',4,[[0,150],[4,250]],[32,26],[10,330,11,10,0,0.006,0.015],[[0,196,28,74,0,36]],{...ROOF_O,th:46,gh:36,pin:[-2,-2],ter:[-5211,-1008],water:[E(-14,205,6,10,0)]}),
@@ -1528,14 +1528,38 @@ const HIGHRISE={id:'highrise',name:'Highrise Links',theme:'rooftop',holes:[
   isleHole('Green Roof',4,[[0,150],[0,230]],[34,28],[8,322,10.5,9.5,0,0.005,0.015],[[0,190,28,60,0,40]],{...ROOF_O,th:38,gh:34,pin:[-2,1],ter:[-3090,3755]}),
   isleHole('Hopscotch',4,[[0,175],[0,215],[0,268],[0,300]],[28,24,14,14],[0,368,11,10,0,0.004,0.016],[[0,195,24,44,0,40],[0,268,10,11,0,42],[0,300,10,11,0,42]],{...ROOF_O,th:40,gh:42,pin:[-2,1],ter:[3501,-4212]}),
   isleHole('Spire Top',3,[[0,140],[0,145]],[12,11],[6,158,10,9,0,0.004,0.016],[],{...ROOF_O,th:46,gh:55,gm:13,pin:[2,-1],ter:[-4977,-2988]}),
-  isleHole('Downtown',4,[[0,165],[14,235]],[30,26],[56,325,11,10,0.6,0.006,0.015],[[0,198,26,58,0,38]],{...ROOF_O,th:44,gh:36,pin:[2,2],ter:[5320,1377],bridges:[[32,272,4,36,0.6,37]]}),
-  isleHole('Top Floor',5,[[0,180],[0,245],[16,360],[18,400]],[32,28,26,24],[8,512,12,10.5,0,0.003,0.016],[[0,212,26,56,0,42],[16,375,22,44,0,48]],{...ROOF_O,th:40,gh:60,pin:[3,-2],ter:[-811,5700],bridges:[[12,448,5,32,0,54]]})
+  isleHole('Downtown',4,[[0,165],[14,235]],[30,26],[56,325,11,10,0.6,0.006,0.015],[[0,198,26,58,0,38],[30,270,9,16,0.6,37]],{...ROOF_O,th:44,gh:36,pin:[2,2],ter:[5320,1377]}),
+  isleHole('Top Floor',5,[[0,180],[0,245],[16,360],[18,400]],[32,28,26,24],[8,512,12,10.5,0,0.003,0.016],[[0,212,26,56,0,42],[16,375,22,44,0,48],[12,452,9,14,0,54]],{...ROOF_O,th:40,gh:60,pin:[3,-2],ter:[-811,5700]})
 ]};
 HIGHRISE.holes.forEach(h=>{ for(const b of h.bridges||[]) h.isles.splice(h.isles.length-1,0,Object.assign(EH(...b),{bridge:true})); delete h.bridges; for(const I of h.isles) I.box=true;
   h.theme=HIGHRISE.theme; prepHole(h); h.bunkers=h.bunkers.filter(B=>[[0,0],[1,0],[-1,0],[0,1],[0,-1]].every(([a,b])=>{ const c=Math.cos(B.rot), s=Math.sin(B.rot), u=a*B.rx*1.2, w=b*B.rz*1.2;
   return isleKH(h,B.c[0]+u*c+w*s,B.c[1]-u*s+w*c)>0.97; })); });
+// Glacier: ice floes (each at its own height a few metres above the sea) with crevasses between; off the ice, the ball's in the sea
+const GLAC_O={mesa:true,float:true,glacier:true,base:0,wind:1.3,hills:0.8,mounds:0.5};
+const FROST={id:'frostreach',name:'Frostreach',theme:'glacier',holes:[
+  isleHole('Floe Start',4,[[2,150],[0,230]],[32,28],[-4,318,11,10,0.1,-0.004,0.014],[[2,190,28,62,0.05,8]],{...GLAC_O,th:12,gh:8,pin:[2,2],ter:[611,-1403]}),
+  isleHole('First Crevasse',4,[[0,140],[0,232]],[30,26],[6,330,11,10,0,0.004,0.015],[[0,148,28,38,0,9],[0,228,26,30,0,9]],{...GLAC_O,th:12,gh:8,pin:[-3,1],ter:[-1207,633]}),
+  isleHole('Seal Rock',3,[[0,132],[0,138]],[14,12],[0,150,10,9,0.2,0.003,0.016],[],{...GLAC_O,th:14,gh:6,gm:12,pin:[2,-2],ter:[2305,-561]}),
+  isleHole('Pack Ice',5,[[0,175],[3,230],[-28,320],[-30,360]],[30,28,26,24],[-18,470,11,10,-0.1,-0.004,0.015],[[0,202,27,56,0,8],[-29,342,23,42,-0.18,7]],{...GLAC_O,th:12,gh:8,pin:[3,2],ter:[-2313,1790]}),
+  isleHole('Shelf Edge',4,[[0,120],[0,250]],[30,26],[-8,330,11.5,9.5,0,-0.003,0.016],[[0,170,30,100,0,10]],{...GLAC_O,th:12,gh:10,pin:[-3,-2],ter:[1512,1488]}),
+  isleHole('Twin Bergs',4,[[-20,170],[-16,215]],[28,24],[2,330,11,10,0,0.004,0.015],[[-22,195,24,50,0,8],[24,220,20,42,0,8]],{...GLAC_O,th:12,gh:9,gm:14,pin:[2,2],ter:[-3401,-1620]}),
+  isleHole('Ice Chip',3,[[0,144],[0,150]],[14,12],[4,165,11,10,0.2,0.004,0.015],[],{...GLAC_O,th:10,gh:12,gm:12,pin:[-2,2],ter:[2750,-2604]}),
+  isleHole('Crevasse Run',4,[[-15,150],[-13,198]],[22,20],[-4,312,10,9,0,0.005,0.016],[[-17,180,13,54,0,8],[17,180,13,54,0,8]],{...GLAC_O,th:12,gh:8,pin:[2,-1],ter:[-4220,2344]}),
+  isleHole('Long Haul',5,[[0,180],[2,240],[24,340],[30,385]],[30,28,26,24],[36,498,11.5,10,0.2,0.004,0.015],[[0,210,30,60,0,9],[28,362,24,44,0.25,8]],{...GLAC_O,th:12,gh:9,pin:[-2,2],ter:[4007,3110]}),
+  isleHole('Meltwater',4,[[0,150],[4,250]],[32,26],[10,330,11,10,0.2,0.006,0.015],[[0,196,34,78,0,8]],{...GLAC_O,th:12,gh:8,pin:[-2,-2],ter:[-5111,-908],water:[E(-12,205,7,12,0)]}),
+  isleHole('Bergy Bit',3,[[0,112],[0,117]],[12,11],[0,128,9,8.5,0.3,-0.004,0.017],[],{...GLAC_O,th:12,gh:6,gm:13,pin:[1,1],ter:[4533,-702]}),
+  isleHole('Pressure Ridge',4,[[6,175],[8,235],[12,290]],[30,26,14],[18,372,11,10,0.1,0.004,0.015],[[6,200,26,56,0.06,9],[12,290,14,16,0,11]],{...GLAC_O,th:12,gh:10,pin:[-2,2],ter:[-1833,-3917]}),
+  isleHole('Polar Drift',5,[[4,180],[4,235],[-50,320],[-70,335]],[30,26,26,24],[-125,400,11,10,-0.7,-0.006,0.014],[[4,208,28,56,0,8],[-56,330,28,34,-0.8,9]],{...GLAC_O,th:12,gh:9,pin:[2,-2],ter:[1220,4533]}),
+  isleHole('Snowfield',4,[[0,150],[0,230]],[34,28],[8,322,10.5,9.5,0.15,0.005,0.015],[[0,190,32,62,0,9]],{...GLAC_O,th:12,gh:8,pin:[-2,1],ter:[-2990,3655]}),
+  isleHole('Stepping Floes',4,[[0,175],[0,215],[0,268],[0,300]],[28,24,14,14],[0,368,11,10,0,0.004,0.016],[[0,195,28,46,0,8],[0,268,11,12,0,7],[0,300,11,12,0,7]],{...GLAC_O,th:12,gh:8,pin:[-2,1],ter:[3401,-4112]}),
+  isleHole('Iceberg Green',3,[[0,140],[0,145]],[12,11],[6,158,10,9,0.3,0.004,0.016],[],{...GLAC_O,th:10,gh:18,gm:12,pin:[2,-1],ter:[-4877,-2888]}),
+  isleHole('Frozen Inlet',4,[[0,165],[14,235]],[30,26],[56,325,11,10,0.6,0.006,0.015],[[0,198,30,62,0.1,8],[32,272,7,36,0.6,7]],{...GLAC_O,th:12,gh:8,pin:[2,2],ter:[5220,1277]}),
+  isleHole('Frostreach',5,[[0,180],[0,245],[16,360],[18,400]],[32,28,26,24],[8,512,12,10.5,0,0.003,0.016],[[0,212,30,60,0,9],[16,375,26,46,0.12,10],[12,448,7,30,-0.08,11]],{...GLAC_O,th:12,gh:14,pin:[3,-2],ter:[-711,5600]})
+]};
+FROST.holes.forEach(h=>{ h.theme=FROST.theme; prepHole(h); h.bunkers=h.bunkers.filter(B=>[[0,0],[1,0],[-1,0],[0,1],[0,-1]].every(([a,b])=>{ const c=Math.cos(B.rot), s=Math.sin(B.rot), u=a*B.rx*1.2, w=b*B.rz*1.2;
+  return isleKH(h,B.c[0]+u*c+w*s,B.c[1]-u*s+w*c)>0.97; })); });
 // the built-in courses, in the order they're listed. Kestrel Hills keeps its original keys ('front', 'back', 'all'); the others are 'id:part'
-const KESTREL={id:'kestrel',name:'Kestrel Hills',theme:'default',holes:HOLES}, COURSES=[KESTREL,FOUNDERS,AMBERLEAF,PALMCREST,VINERIDGE,LOONLAKE,ASHFIELD,CINDER,REDROCK,DRIFT,HIGHRISE];
+const KESTREL={id:'kestrel',name:'Kestrel Hills',theme:'default',holes:HOLES}, COURSES=[KESTREL,FOUNDERS,AMBERLEAF,PALMCREST,VINERIDGE,LOONLAKE,ASHFIELD,CINDER,REDROCK,DRIFT,HIGHRISE,FROST];
 function courseOf(c){ if(c==='front'||c==='back'||c==='all') return {C:KESTREL,part:c}; const m=/^([a-z]+):(front|back|all)$/.exec(c||''), C=m&&COURSES.find(x=>x.id===m[1]); return C?{C,part:m[2]}:null; }
 // ═══════════════════════════════════════════════════════
 //  COURSE GENERATOR: 18 holes (or the first 3, 6 or 9 of them) from a seed, dressed in a theme. The same seed + theme always gives the same course
@@ -1557,6 +1581,8 @@ const THEMES={
   scifi:{name:'Sci-Fi',hills:[0.5,1.2],mounds:[0,0.9],dense:0.6,water:0.4,wind:0.6,bunk:0.9,space:true,trees:{bulbstalk:0.36,parasol:0.34,coral:0.3},haze:0xbccbe6,   // a biodome under glass on a platform in orbit: alien plants, a deck walkway round the turf
     surf:{fairway:[92,194,96],tee:[106,202,108],fringe:[80,180,86],green:[98,212,108],rough:[70,158,78],deep:[58,136,68],ob:[104,112,124],sand:[226,230,238]}},
   sketch:{name:'Sketch',hills:[0.9,2.0],mounds:[0,1.4],dense:0.9,water:0.5,wind:1,bunk:1,sketch:true},   // pencil on paper
+  glacier:{name:'Glacier',hills:[0.6,1.2],mounds:[0.3,0.9],dense:0,water:0.2,wind:1.3,bunk:0.6,snow:true,trees:{snowpine:1},haze:0xdfe8f0,   // ice floes in an arctic sea
+    surf:{fairway:[214,224,234],tee:[226,232,240],fringe:[200,214,228],green:[168,204,228],rough:[236,240,246],deep:[246,248,252],ob:[240,244,250],sand:[132,128,124]}},
   rooftop:{name:'Rooftops',hills:[0.2,0.5],mounds:[0.2,0.6],dense:0.4,water:0.2,wind:1.2,bunk:1,trees:{poplar:0.4,shrub:0.35,oak:0.25},haze:0xc8ccd6},   // greens on the roofs of a city
   floating:{name:'Floating Isles',hills:[0.8,1.4],mounds:[0.3,1.0],dense:0.7,water:0.3,wind:1.2,bunk:1,trees:{oak:0.4,pine:0.35,poplar:0.25},haze:0xd6e4f2},   // green islands adrift over a sea of cloud
   mesa:{name:'Mesa',hills:[0.9,1.6],mounds:[0.4,1.2],dense:0.5,water:0.25,wind:1.1,bunk:1,trees:{juniper:0.6,sage:0.25,cactus:0.15},haze:0xe8c8a8,far:0x9a5a3a,   // red-rock mesas over a canyon floor
@@ -1902,6 +1928,7 @@ function surfAt(x,z){
   for(const W of H.water) if(ellR(W,x,z)<1) return 'water';
   const T=H.teeBox; if(Math.abs(x-T.c[0])<T.w/2&&Math.abs(z-T.c[1])<T.d/2) return 'tee';
   const F=fairInfo(x,z), wob=NZ.n2(x*0.07+3,z*0.07)*3-1.5;
+  if(H.isles){ const F=fairInfo(x,z), wob=NZ.n2(x*0.07+3,z*0.07)*3-1.5; return F.d<F.hw+wob?'fairway':'rough'; }   /* island rock: fairway or light rough only — deep rough there could leave a carry no club can make */
   const R=routeInfo(x,z); _rd=R.d; _rs=R.s; if(R.d>H.ob+NZ.n2(R.s*0.02,1)*4||R.s<-1&&Math.hypot(x-H.tee[0],z-H.tee[1])>28) return 'ob';
   if(F.d<F.hw+wob) return 'fairway';
   return F.d<F.hw+wob+10?'rough':'deep';
@@ -2061,7 +2088,7 @@ function surfPixel(x,z,out){                      // sRGB surface colour for the
   if(H._sea&&s==='ob'){ const cc=coastTint(x,z,c,[0,0,0]), n=1+(NZ.n2(x*3.1,z*3.1)-0.5)*0.05; out[0]=clamp(cc[0]*k*n,0,255); out[1]=clamp(cc[1]*k*n,0,255); out[2]=clamp(cc[2]*k*n,0,255); out[3]=255; return out; }
   const n=1+(NZ.n2(x*3.1,z*3.1)-0.5)*0.05; out[0]=clamp(c[0]*k*n,0,255); out[1]=clamp(c[1]*k*n,0,255); out[2]=clamp(c[2]*k*n,0,255); out[3]=s==='sand'?128:255;
   if(H.isles&&s!=='green'){ const ik=isleK(x,z); if(ik<0.9){ const t=smooth(clamp((0.9-ik)/0.35,0,1)), g=H.apoc?smooth(clamp((0.6-ik)/0.35,0,1)):0, n=0.8+NZ.n2(x*0.6,z*0.6)*0.4;   // island holes: bare rock at the edge, down the cliff, glowing where it meets the lava
-      let R=H.roof?[168,165,158].map(v=>v*(0.95+n*0.06)):H.float?[118*n,112*n,98*n]:H.mesa?[176*n,98*n,64*n]:[mix(44,190,g)*n,mix(40,64,g)*n,mix(40,24,g)*n];
+      let R=H.glacier?[196*n,222*n,240*n].map(v=>Math.min(255,v)):H.roof?[168,165,158].map(v=>v*(0.95+n*0.06)):H.float?[118*n,112*n,98*n]:H.mesa?[176*n,98*n,64*n]:[mix(44,190,g)*n,mix(40,64,g)*n,mix(40,24,g)*n];
       if(H.mesa&&!H.float&&ik<0.2){ const f=smooth(clamp((0.2-ik)/0.1,0,1)), sg=NZ.n2(x*0.9+9,z*0.9)>0.78?0.86:1, F=floorCol(x,z,[0,0,0]).map(v=>v*sg); R=R.map((v,i)=>mix(v,F[i],f)); }   // the canyon floor, with a few darker specks
       for(let i=0;i<3;i++) out[i]=clamp(mix(out[i],R[i],t),0,255); out[3]=255; } }
   if(H.autumn&&(s==='deep'||s==='ob'||s==='rough')){ const n2=NZ.n2(x*1.9+7,z*1.9+3); if(n2>(s==='rough'?0.8:0.68)){ const L=n2>0.84?[204,150,50]:n2>0.76?[186,96,38]:[150,62,30]; out[0]=L[0]; out[1]=L[1]; out[2]=L[2]; } }   // fallen leaves in the rough
@@ -2073,7 +2100,7 @@ function surfColor(x,z,out){
   else if(s==='green'){ k=(Math.floor((x*0.8+z*0.6)/2.4)&1)?1.05:0.96; }
   else if(s==='rough'||s==='deep'||s==='ob') k=0.9+NZ.n2(x*0.15,z*0.15)*0.2;
   if(s!=='water') k*=wetK(x,z);
-  const cc=H.roof&&s==='water'?[70,72,78]:H.float&&s==='water'?[220,228,238]:H.mesa&&s==='water'?floorCol(x,z,[0,0,0]):H._sea&&s==='ob'?coastTint(x,z,c,[0,0,0]):H.city&&s==='ob'?cityTint(c,[0,0,0],x,z):H.fields&&s==='ob'&&_rd>H.ob+FIELD_IN?fieldTint(c,[0,0,0],x,z):c;
+  const cc=H.glacier&&s==='water'?[40,68,88]:H.roof&&s==='water'?[70,72,78]:H.float&&s==='water'?[220,228,238]:H.mesa&&s==='water'?floorCol(x,z,[0,0,0]):H._sea&&s==='ob'?coastTint(x,z,c,[0,0,0]):H.city&&s==='ob'?cityTint(c,[0,0,0],x,z):H.fields&&s==='ob'&&_rd>H.ob+FIELD_IN?fieldTint(c,[0,0,0],x,z):c;
   out[0]=Math.pow(cc[0]*k/255,2.2); out[1]=Math.pow(cc[1]*k/255,2.2); out[2]=Math.pow(cc[2]*k/255,2.2); return out; }
 
 const BALL_TYPES=[
@@ -2502,7 +2529,7 @@ function buildHole(){
   { const SK=THEMES[roundSkin()]||THEMES.default, own=THEMES[H.theme]||THEMES.default;          // dress the hole in the round's theme (its layout stays as made)
     H.surf=SK.surf; H.trees=SK.trees; H.walls=SK.walls; H.haze=SK.haze; H.pixel=!!SK.pixel; H.cyber=!!SK.cyber; H.apoc=!!SK.apoc; H.volcano=!!SK.volcano; H.snow=!!SK.snow; H.sketch=!!SK.sketch; H.space=!!SK.space; H.denseK=SK.dense/own.dense; H.sea=!!SK.sea; H.mtn=!!SK.mtn; H.city=!!SK.city; H.autumn=!!SK.autumn; H.garden=!!SK.garden; H.fields=SK.fields||null; H.falling=SK.leaves?'leaf':SK.petals?'petal':null; H._grid=H.city||H.fields?gridSetup():null; H._special=H.fields?fieldSpecials():null; H.wood=SK.wood; H.land=SK.land; H.farCol=SK.far; H._sea=H.sea?seaSetup(!!SK.beach):null; H._dome=H.space?domeSetup():null; }
   SURF_COL=H.surf?Object.assign({},SURF_BASE,H.surf):SURF_BASE;
-  M.cliffOn.value=H.isles?1:0; M.cliffA.value.set(H.float?0x4a463e:H.mesa?0x6a2810:H.apoc?0x141010:0x4a4640); M.cliffB.value.set(H.float?0x8a8270:H.mesa?0xa85a30:H.apoc?0x2e2624:0x7a746a);   // cliff strata: red sandstone, black basalt, or grey
+  M.cliffOn.value=H.isles?1:0; M.cliffA.value.set(H.glacier?0x5a8cb0:H.float?0x4a463e:H.mesa?0x6a2810:H.apoc?0x141010:0x4a4640); M.cliffB.value.set(H.glacier?0xd4e8f4:H.float?0x8a8270:H.mesa?0xa85a30:H.apoc?0x2e2624:0x7a746a);   // cliff strata: red sandstone, black basalt, or grey
   pixelLook(!!H.pixel); postLook(H.cyber?0:H.sketch?1:-1); themeSky();
   if(holeGroup) disposeGroup(holeGroup);
   holeGroup=new THREE.Group(); scene.add(holeGroup); envClearWater(); TUFTS=[]; TUFTQ=[]; FOREST=[];
@@ -2561,7 +2588,7 @@ function buildHole(){
   for(const [geo,m] of [[gIn,M.ground],[gOut,M.groundFar]]){ const o=new THREE.Mesh(geo,m); o.receiveShadow=!PERF; holeGroup.add(o); }
   if(H.space) buildDome(); else if(!H.float) buildOuterLand(gOut);
   // far fields so the horizon isn't empty
-  if(H.roof) buildRoofs(); else if(H.float) buildFloat(); else if(H.volcano) buildLavaSea(); else if(H.isles&&!H.mesa) seaPlane(lavaY()); else if(H.mesa) buildButtes(); else if(!H.space&&!H.sea){ const far=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshBasicMaterial({color:H.apoc?0x2a1410:H.snow?0xdfe6ee:H.farCol||0x2f5a26})); far.rotation.x=-Math.PI/2; far.position.y=-6; holeGroup.add(far); }   // hazed like the backdrop's base
+  if(H.roof) buildRoofs(); else if(H.glacier) buildGlacier(); else if(H.float) buildFloat(); else if(H.volcano) buildLavaSea(); else if(H.isles&&!H.mesa) seaPlane(lavaY()); else if(H.mesa) buildButtes(); else if(!H.space&&!H.sea){ const far=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshBasicMaterial({color:H.apoc?0x2a1410:H.snow?0xdfe6ee:H.farCol||0x2f5a26})); far.rotation.x=-Math.PI/2; far.position.y=-6; holeGroup.add(far); }   // hazed like the backdrop's base
   if(H.sea) buildSea();
   // water
   for(const W of H.water){ const w=new THREE.Mesh(waterGeo(W),H.apoc?M.lava:H.snow?M.ice:H.space?M.plasma:M.water); w.position.set(W.c[0],waterLevel(W),W.c[1]); holeGroup.add(w); w.updateMatrixWorld(); if(!(H.apoc||H.snow||H.space)) envAddWater(w,waterLevel(W)); }
@@ -2752,6 +2779,55 @@ function stepRoof(dt){ if(!RF) return; const m4=new THREE.Matrix4(), q=new THREE
     const x=C.alongZ?C.line+C.off:C.s, z=C.alongZ?C.s:C.line-C.off; let hid=false; for(const Q of RF.play){ const dx=x-Q.cx, dz=z-Q.cz, u=dx*Q.ax+dz*Q.az, v=-dx*Q.az+dz*Q.ax; if(Math.abs(u)<Q.hw+3&&Math.abs(v)<Q.hd+3){ hid=true; break; } }
     ps.set(x,ROOF_STREET,z); q.setFromAxisAngle(up,C.alongZ?(C.dir>0?0:Math.PI):(C.dir>0?Math.PI/2:-Math.PI/2)); m4.compose(ps,q,hid?zero:sc); RF.body.setMatrixAt(i,m4); RF.lights.setMatrixAt(i,m4); });
   RF.body.instanceMatrix.needsUpdate=true; RF.lights.instanceMatrix.needsUpdate=true; }
+// Glacier: every floe a slab of ice with sheer walls (white at the top, banded blue below) down into a cold, dark sea; ice chunks
+// adrift round about, icebergs further out, a glacier's ice cliffs and snowy peaks on the horizon, and the aurora at night
+let GLC=null;
+function iceBand(y,j,out){ const b=0.5+0.5*Math.sin(y*1.9+j*0.7), w=y>-0.5?1:0; out[0]=mix(mix(0.42,0.66,b),0.88,w*0.5); out[1]=mix(mix(0.66,0.84,b),0.94,w*0.5); out[2]=mix(mix(0.82,0.94,b),0.99,w*0.5); return out; }
+function iceBlock(pos,col,idx,ring,base,taper,top,apex){ const N=ring.length, b0=pos.length/3, c3=[0,0,0]; let cx=0, cz=0; for(const p of ring){ cx+=p[0]; cz+=p[2]; } cx/=N; cz/=N;
+  const R=5; for(let j=0;j<=R;j++) for(let i=0;i<=N;i++){ const p=ring[i%N], f=j/R, sc=1+taper*f, y=mix(p[1],base,f), jit=j>0&&j<R?(Math.sin(i*2.3+j*1.7)*0.5):0;
+    pos.push(cx+(p[0]-cx)*sc+jit,y,cz+(p[2]-cz)*sc+jit*0.6); const k=j===0?[0.93,0.97,1]:iceBand(y,i,c3).map(v=>v*(y<GLAC_SEA?0.55:1)); col.push(k[0],k[1],k[2]); }
+  for(let j=0;j<R;j++) for(let i=0;i<N;i++){ const a=b0+j*(N+1)+i, b=a+N+1; idx.push(a,a+1,b,a+1,b+1,b); }
+  if(top){ const c0=pos.length/3; pos.push(cx,apex!=null?apex:ring[0][1],cz); col.push(0.95,0.98,1); for(let i=0;i<N;i++) idx.push(c0,b0+i+1,b0+i); } }
+function auroraMat(){ return M.aurora||(M.aurora=new THREE.ShaderMaterial({uniforms:{t:{value:0},k:{value:1}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false,
+  vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader:'uniform float t; uniform float k; varying vec2 vUv; void main(){ float x=vUv.x*14.0; float r=0.55+0.45*sin(x*3.1+t*0.7+sin(x*0.9-t*0.3)*2.0); r*=0.6+0.4*sin(x*11.0-t*1.9);\n float y=vUv.y; float a=smoothstep(0.0,0.12,y)*(1.0-smoothstep(0.35,1.0,y))*r*smoothstep(0.0,0.08,vUv.x)*(1.0-smoothstep(0.92,1.0,vUv.x));\n vec3 c=mix(vec3(0.15,1.0,0.55),vec3(0.65,0.3,1.0),smoothstep(0.35,0.95,y)); gl_FragColor=vec4(c*a*0.75*k,1.0); }'})); }
+function buildGlacier(){ let a=seedNum((H.name||'')+'|glacier')%2147483646+1; const rnd=()=>(a=a*16807%2147483647)/2147483647, rr=(p,q)=>p+rnd()*(q-p), pos=[], col=[], idx=[], N=PERF?32:56;
+  const awayFromPlay=(x,z,m)=>lineInfo(H.route,null,x,z).d>m&&Math.hypot(x-H.pin[0],z-H.pin[1])>m+20&&Math.hypot(x-H.tee[0],z-H.tee[1])>m+15&&isleDist(x,z)>m*0.5;
+  // the floes' walls: down from the rim into the sea
+  for(const I of H.isles){ const c=Math.cos(I.rot), sn=Math.sin(I.rot), ring=[];
+    for(let i=0;i<N;i++){ const th=-i/N*Math.PI*2; let last=null; for(let t=0.2;t<2.6;t+=0.01){ const u=Math.cos(th)*I.rx*t, w=Math.sin(th)*I.rz*t, x=I.c[0]+u*c+w*sn, z=I.c[1]-u*sn+w*c; if(isleDist(x,z)>rimD()) break; last=[x,z]; }
+      if(last) ring.push([last[0],hAt(last[0],last[1])-0.05,last[1]]); }
+    if(ring.length>=N*0.8) iceBlock(pos,col,idx,ring,GLAC_SEA-5,0.06,false); }
+  // ice adrift: chunks near the hole, bergs further out
+  const blob=(x,z,r,y,el,rot,n)=>{ const ring=[]; for(let i=0;i<n;i++){ const th=-i/n*Math.PI*2, rq=r*(1+0.22*Math.sin(th*3+rot*7)+0.12*Math.sin(th*5+rot)), u=Math.cos(th)*rq, w=Math.sin(th)*rq*el; ring.push([x+u*Math.cos(rot)+w*Math.sin(rot),y,z-u*Math.sin(rot)+w*Math.cos(rot)]); } return ring; };
+  for(let k=0,n=0;k<400&&n<(PERF?14:30);k++){ const s=rr(-60,H.len+120), [px,pz,dx,dz]=routePoint(clamp(s,0,H.len)), off=rr(55,320)*(rnd()<0.5?-1:1), x=px-dz*off, z=pz+dx*off+(s-clamp(s,0,H.len)); const r=rr(1.5,6);
+    if(!awayFromPlay(x,z,22+r)) continue; n++; iceBlock(pos,col,idx,blob(x,z,r,rr(0.4,1.6),rr(0.6,1),rnd()*6,10),GLAC_SEA-3,0.15,true); }
+  for(let k=0,n=0;k<300&&n<(PERF?6:12);k++){ const an=rnd()*6.283, r0=rr(350,1100), x=H.tee[0]+Math.sin(an)*r0, z=H.tee[1]+H.len*0.5+Math.cos(an)*r0, r=rr(14,40), ht=rr(14,55);
+    if(!awayFromPlay(x,z,80+r)) continue; n++; iceBlock(pos,col,idx,blob(x,z,r*0.6,ht,rr(0.6,1),rnd()*6,14),GLAC_SEA-6,0.9,true,rnd()<0.5?ht*rr(1.15,1.5):null); }
+  // the glacier's front: ice cliffs on the far side, and its white back running up into the mountains
+  { const cz=H.tee[1]+H.len+rr(700,950), R0=1500, P2=[], C2=[], I2=[]; let prev=null;
+    for(let an=-1.2;an<=1.2;an+=PERF?0.03:0.016){ const x=H.tee[0]+Math.sin(an)*R0*1.25, z=cz+(1-Math.cos(an))*R0*0.55, h=55+28*NZ.n2(an*9+3,1)+10*Math.sin(an*41), b=P2.length/3;
+      for(const [y,o] of [[GLAC_SEA-4,0],[h*0.82,-2],[h,0],[h+30,260],[h+140,900]]){ P2.push(x+Math.sin(an)*o,y,z+Math.cos(an)*o); const k=y>h-1?[0.94,0.97,1]:iceBand(y,an*60,[0,0,0]); C2.push(k[0],k[1],k[2]); }
+      if(prev!=null) for(let q=0;q<4;q++) I2.push(prev+q,b+q,prev+q+1,prev+q+1,b+q,b+q+1); prev=b; }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P2,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(C2,3)); g.setIndex(I2); g.computeVertexNormals();
+    holeGroup.add(new THREE.Mesh(g,M.glacRock||(M.glacRock=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})))); }
+  // snowy peaks behind and round about
+  for(let k=0;k<(PERF?8:16);k++){ const an=rr(-2.4,2.4), r0=rr(2300,3100), x=H.tee[0]+Math.sin(an)*r0, z=H.tee[1]+H.len*0.5+Math.cos(an)*r0, ht=rr(380,900), br=ht*rr(0.8,1.3);
+    const g=new THREE.ConeGeometry(br,ht,9,4), P=g.attributes.position, C=[]; for(let i=0;i<P.count;i++){ const y=P.getY(i), f=(y+ht/2)/ht; if(f<0.99){ P.setX(i,P.getX(i)*(1+(rnd()-0.5)*0.25)); P.setZ(i,P.getZ(i)*(1+(rnd()-0.5)*0.25)); }
+      const rock=f<0.85&&NZ.n2(P.getX(i)*0.01+k,y*0.01)>0.55; C.push(...(rock?[0.42,0.44,0.48]:[0.92,0.95,0.99])); }
+    g.setAttribute('color',new THREE.Float32BufferAttribute(C,3)); g.computeVertexNormals(); const m=new THREE.Mesh(g,M.glacRock); m.position.set(x,GLAC_SEA+ht/2-30,z); holeGroup.add(m); }
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3)); geo.setIndex(idx); geo.computeVertexNormals();
+  const ice=new THREE.Mesh(geo,M.ice2||(M.ice2=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.35,metalness:0.05,side:THREE.DoubleSide}))); ice.castShadow=!PERF; ice.receiveShadow=!PERF; holeGroup.add(ice);
+  // the sea: cold and dark
+  if(!M.arctic){ const m=M.water.clone(); if(m.map){ m.map=m.map.clone(); m.map.needsUpdate=true; m.map.repeat.set(160,160); } m.color=new THREE.Color(0x2a4c64); m.opacity=0.98; M.arctic=m; }
+  const sea=new THREE.Mesh(new THREE.PlaneGeometry(7000,7000),M.arctic); sea.rotation.x=-Math.PI/2; sea.position.set(H.tee[0],GLAC_SEA,H.tee[1]+300); holeGroup.add(sea);
+  // the aurora: curtains of light across the northern sky (at night)
+  const curt=[]; for(let k=0;k<3;k++){ const P=[], U=[], I=[], cx=H.tee[0]+rr(-900,900), cz=H.tee[1]+H.len+rr(900,1700), y0=rr(260,420), len=rr(1400,2200), M2=48, ang=rr(-0.4,0.4);
+    for(let i=0;i<=M2;i++){ const f=i/M2, along=(f-0.5)*len, wob=Math.sin(f*7+k*2)*120+Math.sin(f*17+k)*40, x=cx+Math.cos(ang)*along+Math.sin(ang)*wob, z=cz-Math.sin(ang)*along+Math.cos(ang)*wob;
+      P.push(x,y0,z, x,y0+rr(380,520),z); U.push(f,0, f,1); if(i<M2){ const b=i*2; I.push(b,b+2,b+1,b+1,b+2,b+3); } }
+    const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2)); g.setIndex(I); const m=new THREE.Mesh(g,auroraMat()); m.frustumCulled=false; m.renderOrder=-1; holeGroup.add(m); curt.push(m); }
+  GLC={t:0,curt}; stepGlacier(0); }
+function stepGlacier(dt){ if(!GLC) return; GLC.t+=dt; const night=settings.tod===3; for(const m of GLC.curt) m.visible=night; if(M.aurora){ M.aurora.uniforms.t.value=GLC.t; } if(M.arctic&&M.arctic.map) M.arctic.map.offset.x+=dt*0.0004; }
 function stepFloat(dt){ if(!FLT) return; FLT.t+=dt; const lc=lightCol(_lc2);
   if(M.fall){ M.fall.uniforms.t.value=FLT.t; M.fall.uniforms.col.value.copy(lc); }
   M.puff.color.copy(lc).multiplyScalar(1.08); const wx=(wind.x||0.5)*0.25, wz=(wind.z||0.2)*0.25;
@@ -3063,11 +3139,11 @@ function stepGreenAids(dt){
 // trees: instanced trunks + canopies lining the hole and in clumps, kept off fairway, greens, tees and water
 let TREES=[];
 function buildTrees(){
-  TREES=[]; const want=Math.round((PERF?100:180)*(H.dense||1)*(H.denseK||1)*clamp(H.len/350,0.6,1.4)), rnd=NZ.rnd;
+  TREES=[]; const want=H.glacier?0:Math.round((PERF?100:180)*(H.dense||1)*(H.denseK||1)*clamp(H.len/350,0.6,1.4)), rnd=NZ.rnd;
   for(let tries=0;TREES.length<want&&tries<6000;tries++){
     const [rpx,rpz,rdx,rdz]=routePoint(-40+rnd()*(H.len+90)), side=rnd()<0.5?-1:1, off=(H.dense?16:24)+rnd()*(H.ob+30), x=rpx-rdz*off*side, z=rpz+rdx*off*side, s=surfAt(x,z);
     if(s==='fairway'||s==='green'||s==='fringe'||s==='tee'||s==='water'||s==='sand'||(H.space&&s==='ob')) continue;
-    const F=fairInfo(x,z); if(F.d<F.hw+7) continue; if(H.isles&&isleK(x,z)<0.92) continue; if(H._sea&&(H._sea.beach?coastQ(x,z)>14:seaK(x,z)>0.01)) continue; if(H.city&&parkE(x,z)>-4) continue; if(H.fields&&routeInfo(x,z).d>H.ob+2) continue; if(Math.hypot(x-H.pin[0],z-H.pin[1])<34) continue; if(Math.hypot(x-H.tee[0],z-H.tee[1])<16) continue;
+    const F=fairInfo(x,z); if(F.d<F.hw+7) continue; if(H.isles&&(isleK(x,z)<0.92||F.d<F.hw+14||rnd()<0.5)) continue;   /* (island holes: fewer, and well off the line, so none walls off the only way across) */ if(H._sea&&(H._sea.beach?coastQ(x,z)>14:seaK(x,z)>0.01)) continue; if(H.city&&parkE(x,z)>-4) continue; if(H.fields&&routeInfo(x,z).d>H.ob+2) continue; if(Math.hypot(x-H.pin[0],z-H.pin[1])<34) continue; if(Math.hypot(x-H.tee[0],z-H.tee[1])<16) continue;
     if(TREES.some(t=>Math.hypot(t.x-x,t.z-z)<4.5)||onCart(x,z)||onCart(x+2,z)||onCart(x-2,z)) continue;
     let k=rnd(), sp=k<(H.dense?0.3:0.5)?'oak':k<(H.dense?0.85:0.78)?'pine':'poplar';
     if(H.trees){ k=rnd(); for(const [name,w] of Object.entries(H.trees)){ sp=name; if((k-=w)<0) break; } }      // a theme's own mix (shrubs, pines…)
@@ -3213,7 +3289,7 @@ const carryCache={}; let carryN=0;
 function flyCarry(ci,powMul,wa,wl,dh){
   // flown like strike() does from the current lie: rough and sand take spin off (lower, shorter flight); sand adds loft
   // wa: tailwind along the line, wl: wind across it (m/s); dh: metres the landing spot sits below the ball
-  const S2=SURF[ball.lie]||SURF.fairway, key=ci+'/'+(powMul||1).toFixed(2)+'/'+ball.lie+'/'+wa.toFixed(1)+'/'+wl.toFixed(1)+'/'+(Math.round(dh*4)/4); if(carryCache[key]) return carryCache[key];
+  const S2=lieSurf(), key=ci+'/'+(powMul||1).toFixed(2)+'/'+ball.lie+(H&&H.isles?'i':'')+'/'+wa.toFixed(1)+'/'+wl.toFixed(1)+'/'+(Math.round(dh*4)/4); if(carryCache[key]) return carryCache[key];
   const c=CLUBS[ci]; if(c.putter) return [0,0];
   if(++carryN>4000){ for(const k in carryCache) delete carryCache[k]; carryN=0; }
   const v=c.v*(powMul||1), la=(c.la+(ball.lie==='sand'?4:0))*DEG; let pz=0,py=0,pl=0,vz=v*Math.cos(la),vy=v*Math.sin(la),vl=0,rpm=c.rpm*(lieSpin(ci)||1)*(0.82+0.18*Math.min(1,powMul||1)),t=0;
@@ -3223,17 +3299,31 @@ function flyCarry(ci,powMul,wa,wl,dh){
 }
 // real=true: the wind in full. real='len': the wind's effect on distance only (head/tail, and what a crosswind costs), no drift to the side:
 // the club pick, power mark, line, ring and map plan the distance in the wind, and leave the aim off the wind to the player
+// the height a shot comes down to at x,z (islands at their own heights: over a gap, it's the nearby rock's height that counts, not the
+// canyon, the clouds or the street far below)
+function landLvl(x,z){ return H.mesa&&isleK(x,z)<0.5?isleTop(x,z):hAt(x,z); }
+// the flight itself, for the aiming arc: [along the line, height above the ball] every 1/30 s, down to dh below the ball
+const pathCache={}; let pathN=0;
+function flyPath(ci,powMul,wa,wl,dh){ const key=ci+'/'+(powMul||1).toFixed(3)+'/'+ball.lie+(H&&H.isles?'i':'')+'/'+wa.toFixed(1)+'/'+wl.toFixed(1)+'/'+(Math.round(dh*4)/4); if(pathCache[key]) return pathCache[key];
+  if(++pathN>400){ for(const k in pathCache) delete pathCache[k]; pathN=0; }
+  const c=CLUBS[ci], v=c.v*(powMul||1), la=(c.la+(ball.lie==='sand'?4:0))*DEG; let pz=0,py=0,vz=v*Math.cos(la),vy=v*Math.sin(la),vl=0,rpm=c.rpm*(lieSpin(ci)||1)*(0.82+0.18*Math.min(1,powMul||1)),t=0,k=0; const out=[[0,0]];
+  while(t<15){ const rz=vz-wa, rl=vl-wl, sp=Math.hypot(rz,vy,rl)||1e-6, w=rpm*2*Math.PI/60, S=BALL_R*w/sp, Cd=0.22+0.3*Math.min(S,0.3), Cl=clamp(1.05*S+0.06,0.06,0.33), q=0.5*RHO*BALL_A*sp*sp/BALL_M, dt=1/120;
+    vz+=(-Cd*q*rz/sp-Cl*q*vy/sp)*dt; vy+=(-Cd*q*vy/sp+Cl*q*rz/sp-G)*dt; vl+=(-Cd*q*rl/sp)*dt; pz+=vz*dt; py+=vy*dt; rpm*=Math.exp(-dt/22); t+=dt; if(++k%4===0) out.push([pz,py]); if(py<-dh&&vy<0){ out.push([pz,py]); break; } }
+  return pathCache[key]=out; }
 function carryInfo(ci,powMul,a,real){ if(CLUBS[ci].putter) return [0,0];
   if(a==null) a=aim; const dx=Math.sin(a), dz=Math.cos(a), lx=Math.cos(a), lz=-Math.sin(a), W=real&&wind||{x:0,z:0}, wa=W.x*dx+W.z*dz, wl=W.x*lx+W.z*lz, bx=ball.p.x, bz=ball.p.z, g0=hAt(bx,bz);
   let r=flyCarry(ci,powMul,wa,wl,0);
-  for(let k=0;k<2;k++){ const x=bx+dx*r[0]+lx*r[1], z=bz+dz*r[0]+lz*r[1]; r=flyCarry(ci,powMul,wa,wl,clamp(g0-hAt(x,z),-40,60)); }
+  for(let k=0;k<(H.mesa?4:2);k++){ const x=bx+dx*r[0]+lx*r[1], z=bz+dz*r[0]+lz*r[1]; r=flyCarry(ci,powMul,wa,wl,clamp(g0-landLvl(x,z),-40,60)); }
   return real==='len'?[r[0],0]:r; }
 function carryOf(ci,powMul,a){ return carryInfo(ci,powMul,a,'len')[0]; }
 function carryDrift(ci,powMul,a){ return carryInfo(ci,powMul,a)[1]; }
 // where this shot lands at the suggested power (the yellow line): what the landing ring, aim dots, map and overhead view show.
 // Remembered until the ball, aim, club or wind changes (they're asked for every frame)
 function planCarry(){ if(clubIdx===PUTTER) return [0,0]; const k=[ball.p.x.toFixed(2),ball.p.z.toFixed(2),aim.toFixed(4),clubIdx,ball.lie,wind.x,wind.z,holeIdx].join('|');
-  if(planCarry.k!==k){ planCarry.k=k; const T=shotTarget(clubIdx); planCarry.v=carryInfo(clubIdx,lieMul()*powerFor(clubIdx,T.carry),null,'len'); } return planCarry.v; }
+  if(planCarry.k!==k){ planCarry.k=k; const T=shotTarget(clubIdx), pm=lieMul()*powerFor(clubIdx,T.carry); planCarry.v=carryInfo(clubIdx,pm,null,'len');
+    const dx=Math.sin(aim), dz=Math.cos(aim), lx=Math.cos(aim), lz=-Math.sin(aim), wa=wind.x*dx+wind.z*dz, wl=wind.x*lx+wind.z*lz, r=planCarry.v[0], g0=hAt(ball.p.x,ball.p.z);
+    planCarry.path=flyPath(clubIdx,pm,wa,wl,clamp(g0-landLvl(ball.p.x+dx*r,ball.p.z+dz*r),-40,60)); planCarry.y0=g0; }
+  return planCarry.v; }
 function stockCarry(ci){ return flyCarry(ci,1,0,0,0)[0]; }
 
 // ═══════════════════════════════════════════════════════
@@ -3246,8 +3336,10 @@ const toPin=()=>Math.hypot(H.pin[0]-ball.p.x,H.pin[1]-ball.p.z);
 const C7=CLUBS.findIndex(c=>c.n==='7 Iron'), SW=CLUBS.findIndex(c=>c.n==='S Wedge');
 const sandPow=ci=>ci===SW?0.88:ci>=C7?0.9:ci===C7-1?0.63:0.26;
 const greenside=()=>ball.lie==='sand'&&toPin()*YD<=50;      // a bunker by the green: splash it out with the sand wedge
-const lieSpin=ci=>ball.lie==='sand'?(ci===SW?1.05:0.5):(SURF[ball.lie]||SURF.fairway).spin;   // a sand wedge splash comes out with plenty of spin and lands soft
-function lieMul(ci){ if(ci==null) ci=clubIdx; const s=SURF[ball.lie]||SURF.fairway, c=CLUBS[ci]; let p=s.pow; if(ball.lie==='sand') p=sandPow(ci); if(c.n==='Driver'&&ball.lie!=='tee') p*=0.92; return p; }
+// island holes: light rough on the rock costs a little, not the big carry it'd take to get off it (and keeps the flight's height)
+const ISLE_ROUGH={...SURF.rough,pow:0.96,spin:0.85}, lieSurf=()=>H&&H.isles&&ball.lie==='rough'?ISLE_ROUGH:SURF[ball.lie]||SURF.fairway;
+const lieSpin=ci=>ball.lie==='sand'?(ci===SW?1.05:0.5):lieSurf().spin;   // a sand wedge splash comes out with plenty of spin and lands soft
+function lieMul(ci){ if(ci==null) ci=clubIdx; const s=lieSurf(), c=CLUBS[ci]; let p=s.pow; if(ball.lie==='sand') p=sandPow(ci); if(c.n==='Driver'&&ball.lie!=='tee') p*=0.92; return p; }
 // ── water-aware shot planning ──
 // the pond the line at angle a crosses between from..to metres out (its full extent along the line), or null
 function pondOnLine(a,from,to){ const P=ball.p, sx=Math.sin(a), sz=Math.cos(a), wet=s=>inWater(P.x+sx*s,P.z+sz*s); let s0=null;
@@ -3266,13 +3358,16 @@ function shotTarget(ci){
   const carry=atPin?Math.min(full,Math.max(toP*(0.99-roll),Math.min(front+3,toP))):full, total=atPin?Math.max(carry,toP):carry*(1+roll);
   const W=pondOnLine(fa,carry-4,total+3); if(!W) return {carry,kind:'normal'};
   if(W[1]+5<=full) return {carry:W[1]+5,kind:'over'};
-  const lay=(W[0]-6)*(1-roll), d=((fa-aim)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI;   /* only the wind's drift finds this water: say which side */
+  const lay=(W[0]-(H.isles?10:6))*(1-roll), d=((fa-aim)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI;   /* only the wind's drift finds this water: say which side */
   const drift=Math.abs(d)>0.01&&!pondOnLine(aim,carry-4,total+3)?(d>0?'left':'right'):'';
   return lay>4?{carry:Math.min(lay,full),kind:'lay',drift}:{carry,kind:'normal'};
 }
 // after picking the usual club: if it can only lay up short of water, see whether a longer one carries it
 function avoidWater(){ if(clubIdx===PUTTER||shotTarget(clubIdx).kind!=='lay') return; const keep=clubIdx;
   for(let i=clubIdx-1;i>=0;i--){ if(CLUBS[i].tee&&ball.lie!=='tee') continue; if(ball.lie==='sand'&&i<C7) break; clubIdx=i; aimDefault(); if(shotTarget(i).kind==='over') return; }
+  // still laying up: with the shortest club that gets there (a wedge stops where it lands; a wood hit softly runs on)
+  clubIdx=keep; aimDefault(); const want=shotTarget(keep).carry;
+  for(let i=PUTTER-1;i>keep;i--){ if(ball.lie==='sand'&&i<C7) continue; clubIdx=i; aimDefault(); const t=shotTarget(i); if(t.kind==='lay'&&t.carry>=want*0.9&&carryOf(i,lieMul(i))>=t.carry) return; }
   clubIdx=keep; aimDefault(); }
 let windClubs={club:-1,n:0};
 function suggestClub(){
@@ -3288,7 +3383,14 @@ function suggestClub(){
 }
 function aimAtPin(){ aim=Math.atan2(H.pin[0]-ball.p.x,H.pin[1]-ball.p.z); }
 // every shot starts aimed straight at the hole (the range keeps your line from ball to ball); steering round doglegs and hazards is up to you
-function aimDefault(){ if(H&&H.range) return; aimAtPin(); }
+function aimDefault(){ if(H&&H.range) return; aimAtPin();
+  // island holes: weigh the line to the pin against each fairway target ahead — the one that leaves the ball closest to the pin,
+  // of those that come down safely on the rock (well inside its edge, so it doesn't run off)
+  if(!H.isles||clubIdx===PUTTER) return; const P=ball.p; let best=null;
+  for(const p of [H.pin,...H.route.slice(1)]){ if(Math.hypot(p[0]-P.x,p[1]-P.z)<10&&p!==H.pin) continue; aim=Math.atan2(p[0]-P.x,p[1]-P.z); const t=shotTarget(clubIdx);
+    const lx=P.x+Math.sin(aim)*t.carry, lz=P.z+Math.cos(aim)*t.carry, onGreen=ellR(H.green,lx,lz)<1.1, safe=onGreen||isleK(lx,lz)>0.98&&isleDist(lx,lz)<-6;
+    const rem=Math.hypot(H.pin[0]-lx,H.pin[1]-lz)+(safe?0:1000); if(!best||rem<best.rem-0.5) best={a:aim,rem}; }
+  aim=best.a; }
 let testRound=false;
 function newGame(){ tourPending=true; clearGame(); setCourse(settings.course); ROUND_SKIN=null; roundCourse=settings.course; testRound=false; anims=[]; scores=[]; rangeLog=[]; holeIdx=0; startHole(); }
 function newGenGame(seed,theme,diff,holes,opt){ tourPending=true; clearGame(); setGen(seed,theme,diff,holes,opt); ROUND_SKIN=null; roundCourse='gen'; testRound=false; anims=[]; scores=[]; holeIdx=0; startHole(); }
@@ -3324,10 +3426,10 @@ const strikeShape=a=>Math.abs(a)<=PURE?'pure':a<0?(a<-0.45?'hook':'draw'):(a>0.4
 const BEND=[[0,0],[PURE,0.05],[0.45,0.248],[0.6,0.525],[1,1]];
 const bendAcc=a=>{ const x=Math.min(1,Math.abs(a)); for(let i=1;i<BEND.length;i++){ const [x0,y0]=BEND[i-1], [x1,y1]=BEND[i]; if(x<=x1) return Math.sign(a)*(y0+(y1-y0)*(x-x0)/(x1-x0)); } return Math.sign(a); };
 function strike(power,acc){ swooshEnd(); const shape=strikeShape(acc); acc=bendAcc(acc);                        // power 0..1, acc -1..1 (left = hook, right = slice)
-  const c=CLUBS[clubIdx], lm=lieMul(), S2=SURF[ball.lie]||SURF.fairway;
+  const c=CLUBS[clubIdx], lm=lieMul(), S2=lieSurf();
   const v=c.v*power*lm*(1-Math.abs(acc)*0.15), la=(c.la+(ball.lie==='sand'?4:0)-(ball.lie==='tee'&&c.n!=='Driver'?0:0))*DEG;
   const dir=aim+acc*0.025, hs=v*Math.cos(la);
-  ball.last=[ball.p.x,ball.p.z]; ball.v.set(Math.sin(dir)*hs,v*Math.sin(la),Math.cos(dir)*hs);
+  ball.last=[ball.p.x,ball.p.z]; ball.lastLie=ball.lie; ball.v.set(Math.sin(dir)*hs,v*Math.sin(la),Math.cos(dir)*hs);
   ball.rpm=c.rpm*lieSpin(clubIdx)*(0.82+0.18*power);
   ball.spinAxis.crossVectors(ball.v,UPV).normalize();                                       // pure backspin axis
   ball.spinAxis.applyAxisAngle(V3(Math.sin(dir),0,Math.cos(dir)),acc*0.55);                 // tilted axis → curve (right for a slice, left for a hook)
@@ -3366,8 +3468,8 @@ function ballStopped(){
 function penalty(kind){
   ball.mode='rest'; phase='penalty'; strokes++; const P=ball.p; lastPuttFrom=null;
   missHint.count('pen',3,'Water and out-of-bounds are adding up.<br>Tap the <b>map button</b> to see the whole hole, and check the <b>landing ring</b> sits somewhere safe before you swing. A shorter club to lay up is often the smart play.');
-  if(kind==='water'){ const cloud=H.float&&isleK(P.x,P.z)<0.5; if(cloud){ if(H.roof) sfxLand(12,'rough'); } else if(H.mesa&&!H.float) sfxLand(14,'rough'); else if(H.apoc) sfxLava(); else if(H.snow) sfxIce(); else if(H.space) sfxZap(); else sfxSplash(); ball.visible=false; { let lv=P.y; for(const W of H.water) if(ellR(W,P.x,P.z)<1.3) lv=waterLevel(W); if(H.isles&&isleK(P.x,P.z)<0.5) lv=lavaY();
-      if(cloud&&H.roof){} else if(cloud) envBurst(holeGroup,P.x,FLOAT_CLOUD+1,P.z,{n:50,col:0xffffff,spd:1.2,up:1.4,size:0.16,life:1.4});  else if(H.mesa&&!H.float) envBurst(holeGroup,P.x,P.y,P.z,{n:40,col:0xd8a878,spd:1.4,up:1.6,size:0.09,life:1.2}); else if(H.apoc) envBurst(holeGroup,P.x,lv+0.05,P.z,{n:60,col:0xff7a20,spd:1.6,up:3.2,size:0.07,life:1.3}); else if(H.space) envBurst(holeGroup,P.x,lv+0.05,P.z,{n:50,col:0x7ad8ff,spd:2,up:2.6,size:0.06,life:1.0}); else if(H.snow) envBurst(holeGroup,P.x,lv+0.05,P.z,{n:50,col:0xeaf6ff,spd:1.8,up:2.4,size:0.06,life:1.0}); else envSplash(holeGroup,P.x,lv+0.02,P.z,1.6); }
+  if(kind==='water'){ const cloud=H.float&&isleK(P.x,P.z)<0.5; if(cloud){ if(H.roof) sfxLand(12,'rough'); else if(H.glacier) sfxSplash(); } else if(H.mesa&&!H.float) sfxLand(14,'rough'); else if(H.apoc) sfxLava(); else if(H.snow) sfxIce(); else if(H.space) sfxZap(); else sfxSplash(); ball.visible=false; { let lv=P.y; for(const W of H.water) if(ellR(W,P.x,P.z)<1.3) lv=waterLevel(W); if(H.isles&&isleK(P.x,P.z)<0.5) lv=lavaY();
+      if(cloud&&H.roof){} else if(cloud&&H.glacier) envBurst(holeGroup,P.x,GLAC_SEA+0.2,P.z,{n:40,col:0xe8f4ff,spd:1.6,up:2.4,size:0.08,life:1.0}); else if(cloud) envBurst(holeGroup,P.x,FLOAT_CLOUD+1,P.z,{n:50,col:0xffffff,spd:1.2,up:1.4,size:0.16,life:1.4});  else if(H.mesa&&!H.float) envBurst(holeGroup,P.x,P.y,P.z,{n:40,col:0xd8a878,spd:1.4,up:1.6,size:0.09,life:1.2}); else if(H.apoc) envBurst(holeGroup,P.x,lv+0.05,P.z,{n:60,col:0xff7a20,spd:1.6,up:3.2,size:0.07,life:1.3}); else if(H.space) envBurst(holeGroup,P.x,lv+0.05,P.z,{n:50,col:0x7ad8ff,spd:2,up:2.6,size:0.06,life:1.0}); else if(H.snow) envBurst(holeGroup,P.x,lv+0.05,P.z,{n:50,col:0xeaf6ff,spd:1.8,up:2.4,size:0.06,life:1.0}); else envSplash(holeGroup,P.x,lv+0.02,P.z,1.6); }
     // drop: back along the line toward where it was hit, two clubs-lengths clear of the hazard
     let x=P.x, z=P.z; const dx=ball.last[0]-x, dz=ball.last[1]-z, l=Math.hypot(dx,dz)||1;
     // (clear of the pond's sunken bank too: the flight check counts anything below the water level near a pond as wet)
@@ -3377,8 +3479,9 @@ function penalty(kind){
     // ponds are ringed by deep rough, which saps a quarter of the swing: keep going back along the line (up to 30 m, never past
     // where it was hit) to the first rough/fairway, so the next shot has a fair chance of clearing the water
     for(let k=0;k<30&&surfAt(x,z)==='deep'&&Math.hypot(ball.last[0]-x,ball.last[1]-z)>3;k++){ const nx=x+dx/l, nz=z+dz/l, ns=surfAt(nx,nz); if(wetAt(nx,nz)||ns==='sand'||ns==='ob') break; x=nx; z=nz; }   // …but never into another hazard
-    showMsg((cloud?(H.roof?'Off the roof!':'Lost in the clouds!'):H.mesa&&!H.float?'Over the edge!':H.apoc?'Lava!':H.snow?'Through the ice!':H.space?'Zapped!':'Splash!')+'<small>1-STROKE PENALTY · DROP</small>',1.8);
-    tween(0.01,()=>{},()=>{ ball.p.set(x,meshH(x,z)+BALL_R,z); ball.lie=surfAt(x,z); ball.visible=true; nextShot(); },1.8); }
+    showMsg((cloud?(H.roof?'Off the roof!':H.glacier?'Into the drink!':'Lost in the clouds!'):H.mesa&&!H.float?'Over the edge!':H.apoc?'Lava!':H.snow?'Through the ice!':H.space?'Zapped!':'Splash!')+'<small>1-STROKE PENALTY · DROP</small>',1.8);
+    if(H.isles&&ball.lastLie==='tee'){ x=ball.last[0]; z=ball.last[1]; }                   // island holes: off the tee, play again from the tee (stroke and distance), not from a drop in the rough by the edge
+    tween(0.01,()=>{},()=>{ ball.p.set(x,meshH(x,z)+BALL_R,z); ball.lie=H.isles&&ball.lastLie==='tee'?'tee':surfAt(x,z); ball.visible=true; nextShot(); },1.8); }
   else { if(kind==='sea'){ sfxSplash(); ball.visible=false; envSplash(holeGroup,P.x,seaY()+0.02,P.z,1.6); }
     showMsg((kind==='sea'?(H._sea&&H._sea.beach?'Into the ocean!':'Into the lake!'):'Out of bounds')+'<small>STROKE AND DISTANCE</small>',1.8);
     tween(0.01,()=>{},()=>{ const [x,z]=ball.last; ball.p.set(x,meshH(x,z)+BALL_R,z); ball.lie=surfAt(x,z); ball.visible=true; nextShot(); },1.8); }
@@ -3461,8 +3564,8 @@ function updateUI(){
   document.getElementById('swing').style.display=putting&&drawing()?'none':'';
   let ht=''; const K=(stats.holes||0)>=3||stats.games>0;   /* once you know the controls, only the numbers that help (power, strength) stay */
   if(phase==='aim'){ if(mp) ht=K?`Strength about ${Math.round(puttPow*100)}%`:`Drag sideways to aim · tap SWING, then tap again to set the strength (about ${Math.round(puttPow*100)}%)`; else if(putting) ht=K?'':'Touch the ball, pull back and release to putt'; else { const p=powerFor(clubIdx,T.carry), pc=Math.round(p*100), tap=K?'':drawing()?' · tap SWING and draw':' · tap SWING';
-    if(T.kind==='over') ht=`Carry the ${H.float?'gap':H.mesa?'canyon':H.apoc?'lava':'water'}: about ${pc}% power`+tap;
-    else if(T.kind==='lay') ht=(T.drift?`The wind carries it toward ${H.float?'the edge':H.mesa?'the canyon':H.apoc?'lava':'water'} on the ${T.drift} · lay up: about ${pc}% power`:`Lay up short of the ${H.float?'gap':H.mesa?'canyon':H.apoc?'lava':'water'}: about ${pc}% power`)+tap;
+    if(T.kind==='over') ht=`Carry the ${H.glacier?'water':H.float?'gap':H.mesa?'canyon':H.apoc?'lava':'water'}: about ${pc}% power`+tap;
+    else if(T.kind==='lay') ht=(T.drift?`The wind carries it toward ${H.glacier?'the water':H.float?'the edge':H.mesa?'the canyon':H.apoc?'lava':'water'} on the ${T.drift} · lay up: about ${pc}% power`:`Lay up short of the ${H.glacier?'water':H.float?'gap':H.mesa?'canyon':H.apoc?'lava':'water'}: about ${pc}% power`)+tap;
     else if(H.range) ht=K?'':'Drag sideways to aim · hit it long, or hit a target for bonus points · tap SWING'+(drawing()?' and draw':'');
     else ht=p<0.97?`Pin needs about ${pc}% power`+tap:K?'':drawing()?'Drag sideways to aim · tap SWING: back from ADDRESS, then through to FINISH':'Drag sideways to aim · tap SWING to start the meter';
     const wn=windClubs.club===clubIdx&&!H.range?windClubs.n:0;   /* say the wind is already in the club, so nobody adds it again */
@@ -3637,7 +3740,8 @@ function updateCamera(dt){
     let fx, fz; if(clubIdx===PUTTER){ fx=H.pin[0]; fz=H.pin[1]; }
     else { const [c,sd]=planCarry(), far=toPin()<=c*1.3?Math.max(c,toPin()):c, ext=far+Math.max(15,far*0.15); fx=P.x+d[0]*ext+d[1]*sd; fz=P.z+d[1]*ext-d[0]*sd; }
     const mx=mix(P.x,fx,0.62), mz=mix(P.z,fz,0.62), dist=Math.hypot(fx-P.x,fz-P.z);
-    _tp.set(mx-d[0]*dist*0.22,hAt(mx,mz)+Math.max(30,dist*1.15),mz-d[1]*dist*0.22); _tl.set(mx,hAt(mx,mz),mz); }
+    const by=H.isles?Math.max(hAt(mx,mz),P.y-BALL_R,hAt(fx,fz)):hAt(mx,mz);   // (island holes: not down in a gap, a canyon or the street, but up at the ground you play on)
+    _tp.set(mx-d[0]*dist*0.22,by+Math.max(30,dist*1.15),mz-d[1]*dist*0.22); _tl.set(mx,by,mz); }
   else if(camMode==='putt'&&ball.mode==='roll'&&puttLine){
     // putting: like a bowling lane camera: square behind the line to the cup, sliding part of the way across with the ball,
     // and stopping short of the cup (rising a little) so you watch it arrive; past the cup it just turns to follow the ball
@@ -3758,7 +3862,10 @@ function syncAim(){
   const dir=putting&&puttPow>0.02?[aimDir.x,aimDir.y]:[Math.sin(aim),Math.cos(aim)], pos=aimLine.geometry.attributes.position;
   const reach=putting?predictPutt(dir[0],dir[1],puttPow):planCarry()[0], s0=putting?Math.min(reach,0.12):0, n=putting?clamp(Math.round((reach-s0)/0.3),1,200):200;   // putts: dots every 30 cm out to where it should stop
   const side=putting?0:planCarry()[1];
-  for(let i=0;i<n;i++){ const s=s0+(reach-s0)*i/n, u=reach>0?s/reach:0, o=side*u*u, x=P.x+dir[0]*s+dir[1]*o, z=P.z+dir[1]*s-dir[0]*o; pos.setXYZ(i,x,hAt(x,z)+0.03,z); } aimLine.geometry.setDrawRange(0,n); pos.needsUpdate=true;
+  const path=putting?null:planCarry.path, pe=path&&path.length>1?path[path.length-1][0]:0; let j=0;   /* a full shot: the dots follow the flight, in an arc up from the ball and down onto where it lands */
+  for(let i=0;i<n;i++){ const s=s0+(reach-s0)*i/n, u=reach>0?s/reach:0, o=side*u*u, x=P.x+dir[0]*s+dir[1]*o, z=P.z+dir[1]*s-dir[0]*o; let y=hAt(x,z)+0.03;
+    if(path&&pe>0){ const q=s/reach*pe; while(j<path.length-2&&path[j+1][0]<q) j++; const a=path[j], b=path[j+1], f=b[0]>a[0]?clamp((q-a[0])/(b[0]-a[0]),0,1):0; y=Math.max(y,planCarry.y0+0.03+mix(a[1],b[1],f)); }
+    pos.setXYZ(i,x,y,z); } aimLine.geometry.setDrawRange(0,n); pos.needsUpdate=true;
   const arrows=putting&&drawing(); aimLine.material.map=arrows?arrowTex():dotTex(); aimLine.material.size=arrows?11:putting?9:6;
   if(arrows){ aimLine.material.color.setHSL(0.33*(1-puttPow),1,0.55);                 // green for a soft putt through to red for a hard one
     _tmp.set(P.x,P.y,P.z).project(camera); const ax=_tmp.x, ay=_tmp.y; _tmp.set(P.x+dir[0],P.y,P.z+dir[1]).project(camera);
@@ -3778,7 +3885,7 @@ function drawMap(rebuild){
   const sx=W/(x1-x0), sz=Hh/(z1-z0), m=(x,z)=>[ (x1-x)*sx, Hh-(z-z0)*sz ];   // screen-left is world +x
   if(rebuild||!mapBase){ mapBase=mkCanvas(W,Hh); const b=mapBase.getContext('2d'), img=b.createImageData(W,Hh), d=img.data, c3=[0,0,0];
     for(let py=0;py<Hh;py++) for(let px=0;px<W;px++){ const x=x1-(px+0.5)/sx, z=z0+(Hh-py-0.5)/sz, s=surfAt(x,z), c=SURF_COL[s==='water'?'water':s], i=(py*W+px)*4;
-      const k=H.roof&&s==='water'?[78,80,88]:H.float&&s==='water'?[226,234,244]:H.mesa&&s==='water'?[186,124,84]:s==='water'||H._sea&&seaK(x,z)>0.45?(H.apoc?[255,96,24]:H.snow?[200,226,242]:H._sea&&H._sea.beach?[56,170,196]:[50,110,190]):H._sea&&s==='ob'?coastTint(x,z,c,[0,0,0]):H.city&&s==='ob'?cityTint(c,[0,0,0],x,z):H.fields&&s==='ob'&&_rd>H.ob+FIELD_IN?fieldTint(c,[0,0,0],x,z):c; d[i]=k[0]; d[i+1]=k[1]; d[i+2]=k[2]; d[i+3]=255; }
+      const k=H.glacier&&s==='water'?[46,80,104]:H.roof&&s==='water'?[78,80,88]:H.float&&s==='water'?[226,234,244]:H.mesa&&s==='water'?[186,124,84]:s==='water'||H._sea&&seaK(x,z)>0.45?(H.apoc?[255,96,24]:H.snow?[200,226,242]:H._sea&&H._sea.beach?[56,170,196]:[50,110,190]):H._sea&&s==='ob'?coastTint(x,z,c,[0,0,0]):H.city&&s==='ob'?cityTint(c,[0,0,0],x,z):H.fields&&s==='ob'&&_rd>H.ob+FIELD_IN?fieldTint(c,[0,0,0],x,z):c; d[i]=k[0]; d[i+1]=k[1]; d[i+2]=k[2]; d[i+3]=255; }
     b.putImageData(img,0,0);
     if(H.city){ b.fillStyle='rgba(70,72,80,.95)'; for(const B of CITY){ b.beginPath(); for(const [u,v] of [[1,1],[1,-1],[-1,-1],[-1,1]]){ const [qx,qy]=m(B.cx+B.ax*B.hw*u-B.az*B.hd*v,B.cz+B.az*B.hw*u+B.ax*B.hd*v); b.lineTo(qx,qy); } b.fill(); } }   // the city blocks
     b.fillStyle='rgba(20,60,20,.85)'; for(const T of TREES){ const [px,py]=m(T.x,T.z); b.beginPath(); b.arc(px,py,Math.max(1.4,T.cr*sx*0.8),0,7); b.fill(); } }
@@ -3863,7 +3970,7 @@ function loop(t){
       if(H.space){ M.plasma.map.offset.x+=dt*0.03; M.plasma.map.offset.y-=dt*0.02; }
       if(ballMat&&ballMat.userData.pulse) ballMat.emissiveIntensity=1.15+0.45*Math.sin(clock*2.6)+0.15*Math.sin(clock*7.3);   // Plasma Core: the veins breathe
       if(H.apoc){ M.lava.map.offset.x+=dt*0.006; M.lava.map.offset.y+=dt*0.004; M.lava.color.setScalar(0.88+0.12*Math.sin(clock*1.3)); if(M.lavaSea){ M.lavaSea.map.offset.x+=dt*0.004; M.lavaSea.map.offset.y-=dt*0.003; M.lavaSea.color.copy(M.lava.color); } if(M.craterLava) M.craterLava.color.copy(M.lava.color); }   // slow churn and a breathing glow (and the sea of it round the islands)
-      if(H.volcano) stepVolcano(dt); if(H.roof) stepRoof(dt); else if(H.float) stepFloat(dt);
+      if(H.volcano) stepVolcano(dt); if(H.roof) stepRoof(dt); else if(H.glacier) stepGlacier(dt); else if(H.float) stepFloat(dt);
       stepEmbers(dt); stepDecor(dt); envStep(dt,wind.x||0.4,wind.z||0.15,0.25+(wind.mph||0)/11); if(M.skyMesh) M.skyMesh.rotation.y+=dt*0.002*(1+(wind.mph||0)/8);
       birdT-=dt; if(birdT<0){ birdT=5+Math.random()*12; birdChirp(); }
       if(renderer){ syncBall(); if(ball.mode!=='rest') tuftsAhead(); stepTufts(); growTufts(); updateCamera(dt); camera.getWorldDirection(_fwd); { const l=Math.hypot(_fwd.x,_fwd.z)||1, down=_fwd.y<-0.6; forestLOD(camera.position.x,camera.position.z,down?null:_fwd.x/l,down?null:_fwd.z/l); } if(M.pano) M.pano.position.set(camera.position.x,-6-660*(24/1024)+330,camera.position.z); syncAim(); if(greenGrid) stepGreenAids(dt); mapT-=dt; if(mapT<0){ mapT=_idle?0.5:0.1; drawMap(false); } }
@@ -3883,7 +3990,7 @@ function applyTOD(){ if(!L.sun) return; wake(); envApplyTOD(settings.tod,{sun:L.
   if(H&&H.haze&&settings.tod!==3){ const c=new THREE.Color(H.haze); scene.fog.color.lerp(c,0.55); if(M.pano) M.pano.material.color.lerp(c,0.4); }
   if(H&&H.apoc){ const r=new THREE.Color(0xff4a1a); if(M.skyMesh) M.skyMesh.material.color.set(settings.tod===3?0x5a1408:0xb0300e); if(M.pano) M.pano.material.color.set(0x5a2216); scene.fog.color.set(0x4a160a);   // blue sky → deep red, clouds → smoky orange   // a red sky over a scorched land
     L.sun.color.lerp(r,0.45); L.hemi.color.lerp(r,0.5); L.hemi.groundColor.set(0x3a1006); }
-  if(H&&H.float&&!H.roof) L.hemi.groundColor.lerp(new THREE.Color(settings.tod===3?0x1c2638:0xdfe6f0),0.7);   // floating islands: light from the clouds below
+  if(H&&H.float&&!H.roof&&!H.glacier) L.hemi.groundColor.lerp(new THREE.Color(settings.tod===3?0x1c2638:0xdfe6f0),0.7);   // floating islands: light from the clouds below
   if(H&&H.snow){ if(M.skyMesh) M.skyMesh.material.color.lerp(new THREE.Color(0xb8c2cc),0.7); if(M.pano) M.pano.material.color.lerp(new THREE.Color(0xe8eef4),0.5); if(settings.tod!==3) scene.fog.color.set(0xdfe6ee);   // overcast and snowy
     L.hemi.groundColor.set(0xc8d4e0); L.sun.color.lerp(new THREE.Color(0xe8f0ff),0.5); }
   if(H&&H.mtn&&settings.tod!==3){ if(M.skyMesh) M.skyMesh.material.color.lerp(new THREE.Color(0xa8b2ba),0.4); if(M.pano) M.pano.material.color.lerp(new THREE.Color(0x9a9890),0.35); }   // a grey, Highland sky
