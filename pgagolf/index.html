@@ -239,7 +239,7 @@ body.lefty #row{flex-direction:row-reverse;}
 .toggle{width:100%;padding:11px;border:1px solid #3d3058;border-radius:9px;background:#1d1630;color:#ddd3ee;font-size:.9rem;font-weight:700;letter-spacing:.5px;cursor:pointer;transition:all .12s;}
 .toggle:hover{border-color:#6a5a90;}
 .toggle.on{background:#ffd54a;color:#181000;border-color:#ffd54a;}
-.aidGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;} .aidGrid .toggle{padding:9px 6px;font-size:.82rem;}
+.aidGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;} .aidGrid .toggle{padding:9px 6px;font-size:.82rem;} .aidGrid .wide{grid-column:1/-1;}
 .seg{display:flex;border:1px solid #3d3058;border-radius:9px;overflow:hidden;}
 .seg label{flex:1;cursor:pointer;display:flex;}
 .seg input{position:absolute;opacity:0;pointer-events:none;}
@@ -337,7 +337,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
       </div>
     </div>
     <div class="sec"><div class="sec-label">Green reading aids <small>(mix and match)</small></div>
-      <div class="aidGrid"><button class="toggle" data-aid="1"></button><button class="toggle" data-aid="2"></button><button class="toggle" data-aid="4"></button><button class="toggle" data-aid="8"></button></div>
+      <div class="aidGrid"><button class="toggle" data-aid="1"></button><button class="toggle" data-aid="2"></button><button class="toggle" data-aid="4"></button><button class="toggle" data-aid="8"></button><button class="toggle wide" data-aid="16"></button></div>
     </div>
     <div class="sec"><div class="sec-label" id="todLbl">Time of day</div>
       <div class="seg" role="radiogroup" aria-labelledby="todLbl">
@@ -401,7 +401,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.40 · Updated Dec 14, 2026</div>
+  <div id="ver">Version 0.9.41 · Updated Dec 15, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -2200,7 +2200,7 @@ function blob(r,detail,jit,seed){                 // a lumpy low-poly canopy / s
 // ═══════════════════════════════════════════════════════
 //  SCENE
 // ═══════════════════════════════════════════════════════
-let cupMeshes=[], ballRing=null, cupRing=null; let puttArrow=null, greenGrid=null, greenLines=null, greenTicks=null, lineDots=null, greenHeat=null, greenDark=null, greenTicksDark=null, renderer,scene,camera,raycaster,ballMesh,ballMat,shadowDisc,holeGroup=null,flagCloth=null,trail=null,landMark=null,aimLine=null,pinMesh=null;
+let cupMeshes=[], ballRing=null, cupRing=null; let puttArrow=null, greenGrid=null, greenLines=null, greenTicks=null, lineDots=null, greenHeat=null, greenDark=null, greenWave=null, greenTicksDark=null, renderer,scene,camera,raycaster,ballMesh,ballMat,shadowDisc,holeGroup=null,flagCloth=null,trail=null,landMark=null,aimLine=null,pinMesh=null;
 const M={}, L={};
 const stage=document.getElementById('stage');
 let lastW=0,lastH=0;
@@ -3088,13 +3088,24 @@ function buildContourAids(G,on){
       cx2.putImageData(im,0,0); const tx=new THREE.CanvasTexture(cv); tx.flipY=false; tx.wrapS=tx.wrapT=THREE.ClampToEdgeWrapping;
       if(M.heatMap.value&&M.heatMap.value.image&&M.heatMap.value.image.width>1) M.heatMap.value.dispose(); M.heatMap.value=tx; M.heatBox.value.set(x0,z0,1/sz,1/sz); M.heatOn.value=0; }
     const dp=[], dc=[]; march(dh/2,(ax,az,bx,bz)=>{ if(ellR(G,(ax+bx)/2,(az+bz)/2)<1.0&&!nearCup((ax+bx)/2,(az+bz)/2)){ dp.push(ax,y(ax,az),az,bx,y(bx,bz),bz); dc.push(0.03,0.08,0.03,0.03,0.08,0.03); } });   /* twice as many lines as the other modes */
-    greenDark=mk(dp,dc); greenDark.material.opacity=0.75; const dr=rib(dp,dc,0.009); dr.material.opacity=0.75; greenDark.add(dr); }   /* (the contour lines over the colouring) */
+    greenDark=mk(dp,dc); greenDark.material.opacity=0.75; const dr=rib(dp,dc,0.009); dr.material.opacity=0.75; greenDark.add(dr);
+    /* the wave: a bright line that runs down the green from its highest point to its lowest, like water draining off. It's a contour at a
+       falling height, so it creeps across the steep parts and races over the flat ones; a fading wake behind it shows where it's been */
+    { const V=[], A=[], I=[], wl=Math.max(0.003,span/60), w=0.05; let aHi=-1e9, aLo=1e9;
+      march(wl,(ax,az,bx,bz,L,v)=>{ const mx=(ax+bx)/2, mz=(az+bz)/2; if(ellR(G,mx,mz)>=1.0||nearCup(mx,mz)||bunkerLip(mx,mz)) return;
+        const Ln=Math.hypot(bx-ax,bz-az)||1, nx=-(bz-az)/Ln*w, nz=(bx-ax)/Ln*w, b=V.length/3, lv=(v-hLo)/span, ya=y(ax,az)+0.004, yb=y(bx,bz)+0.004;
+        V.push(ax+nx,ya,az+nz, ax-nx,ya,az-nz, bx+nx,yb,bz+nz, bx-nx,yb,bz-nz); A.push(lv,lv,lv,lv); I.push(b,b+2,b+1,b+1,b+2,b+3); if(lv>aHi) aHi=lv; if(lv<aLo) aLo=lv; });
+      const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(V,3)); g.setAttribute('aLv',new THREE.Float32BufferAttribute(A,1)); g.setIndex(I);
+      const uW={value:9}, m=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,transparent:true,depthWrite:false,toneMapped:false,fog:false});
+      m.onBeforeCompile=sh=>{ sh.uniforms.uWave=uW; sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aLv; varying float vLv;').replace('#include <begin_vertex>','#include <begin_vertex>\nvLv=aLv;');
+        sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uWave; varying float vLv;').replace('#include <alphatest_fragment>','float wd=vLv-uWave; diffuseColor.a*=wd<0.0?smoothstep(-0.012,0.0,wd):0.2+0.8*exp(-wd*60.0)-0.2*smoothstep(0.0,0.25,wd);\n#include <alphatest_fragment>'); };
+      greenWave=new THREE.Mesh(g,m); greenWave.visible=false; greenWave.frustumCulled=false; greenWave.userData={u:uW,hi:aHi,lo:aLo}; holeGroup.add(greenWave); } }   /* (the contour lines over the colouring) */
   const N=PERF?110:Math.round(clamp(G.rx*G.rz*0.6,120,170)), lp=new Float32Array(N*3), lc=new Float32Array(N*3).fill(1), lf=new Float32Array(N);
   const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.BufferAttribute(lp,3)); lg.setAttribute('color',new THREE.BufferAttribute(lc,3)); lg.setAttribute('aFade',new THREE.BufferAttribute(lf,1));
   const lm=new THREE.PointsMaterial({map:dotTex(),vertexColors:true,size:9,sizeAttenuation:false,transparent:true,alphaTest:0.02,depthWrite:false,toneMapped:false});
   lm.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aFade; varying float vFade;').replace('#include <begin_vertex>','#include <begin_vertex>\nvFade=aFade;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vFade;').replace('#include <alphatest_fragment>','diffuseColor.a*=vFade;\n#include <alphatest_fragment>'); };
-  lineDots=new THREE.Points(lg,lm); lineDots.visible=false; lineDots.frustumCulled=false; for(const o of [greenGrid,greenLines,greenTicks,greenTicksDark,greenDark,lineDots]) o.traverse(c=>c.renderOrder=2);
+  lineDots=new THREE.Points(lg,lm); lineDots.visible=false; lineDots.frustumCulled=false; for(const o of [greenGrid,greenLines,greenTicks,greenTicksDark,greenDark,greenWave,lineDots]) o.traverse(c=>c.renderOrder=2);
   lineDots.userData={segs,dh,age:new Float32Array(N),life:new Float32Array(N),field:dotField(G)}; holeGroup.add(lineDots);
   for(let i=0;i<N;i++){ lineDotSpawn(i); lineDots.userData.age[i]=-Math.random()*2.4; }   /* (staggered starts) */
 }
@@ -3131,11 +3142,12 @@ function stepGreenAids(dt){
   /* (all gone once the putt is rolling) */
   /* four layers, each on or off in Settings: 1 the grid with contour lines, 2 dots sliding downhill line to line, 4 downhill arrows, 8 colouring by height.
      Over the colouring, the lines are denser and dark and the arrows dark; without it, both are coloured by steepness */
-  const m=settings.slopeMask, gOn=!!(m&1), dOn=!!(m&2), aOn=!!(m&4), cOn=!!(m&8);
+  const m=settings.slopeMask, gOn=!!(m&1), dOn=!!(m&2), aOn=!!(m&4), cOn=!!(m&8), wOn=!!(m&16);
   greenGrid.visible=show&&gOn; greenLines.visible=show&&gOn&&!cOn; greenDark.visible=show&&gOn&&cOn; greenTicks.visible=show&&aOn&&!cOn; greenTicksDark.visible=show&&aOn&&cOn;
-  lineDots.visible=show&&dOn; M.heatOn.value=(show&&cOn)?1:0; showElevKey(show&&cOn); if(!show) return;
+  lineDots.visible=show&&dOn; greenWave.visible=show&&wOn; M.heatOn.value=(show&&cOn)?1:0; showElevKey(show&&cOn); if(!show) return;
   greenGrid.material.opacity=(settings.tod===3?0.8:0.7)*(cOn?0.3:0.4);
   if(dOn) stepLineDots(dt);
+  if(wOn){ const W=greenWave.userData, P=4, t=(clock%P)/2.8; W.u.value=t<=1?mix(W.hi+0.01,W.lo-0.02,t):-9; }   /* 2.8 s high to low, then a breath before the next */
 }
 // trees: instanced trunks + canopies lining the hole and in clumps, kept off fairway, greens, tees and water
 let TREES=[];
@@ -3976,7 +3988,7 @@ function syncBall(){
 }
 function loop(t){
   noteRaf(t);
-  if(t-lastT<frameGap(t)||(_idle&&t-_busyT>(lineDots&&lineDots.visible?60000:3000)&&_frameN>30&&!(CY.on&&CY.mode===0)&&!(H&&(H.apoc||H.snow||H.float)))){ requestAnimationFrame(loop); return; }
+  if(t-lastT<frameGap(t)||(_idle&&t-_busyT>((lineDots&&lineDots.visible||greenWave&&greenWave.visible)?60000:3000)&&_frameN>30&&!(CY.on&&CY.mode===0)&&!(H&&(H.apoc||H.snow||H.float)))){ requestAnimationFrame(loop); return; }
   const c0=performance.now(), raw=t-lastT;
   try{
     const dt=Math.min(raw/1000,0.1); lastT=t; if(!_idle&&raw<120) _fAvg+=(raw-_fAvg)*0.15;   /* up to 1/10 s a frame: a slow device plays at real speed (just choppier) rather than in slow motion */ clock+=dt; _frameN++;
@@ -4052,6 +4064,7 @@ function cartLine(side){                           // offset from a smoothed cop
   return out;
 }
 function drawCartPath(g,SX0,SZ1,res){
+  if(H.isles){ H.cart=null; return; }   /* island holes: no cart path (it only ran along the bits of rock it could) */
   const L=cartLine(), ok=([x,z])=>{ const s=surfAt(x,z); return s!=='water'&&s!=='sand'&&s!=='green'&&s!=='fringe'&&s!=='tee'&&s!=='ob'; }, px=([x,z])=>[(x-SX0)/res,(SZ1-z)/res];
   if(H.garden){ let acc=0; for(let i=1;i<L.length;i++){ const a=L[i-1], b=L[i], seg=Math.hypot(b[0]-a[0],b[1]-a[1]); acc+=seg; if(acc<1.35||!ok(b)) continue; acc=0;   // stepping stones across the moss
       const [x,y]=px(b), rr=(0.5+NZ.rnd()*0.15)/res, v=165+NZ.rnd()*30|0; g.fillStyle='rgba(60,60,50,.35)'; g.beginPath(); g.ellipse(x+0.06/res,y+0.06/res,rr*1.05,rr*0.78,NZ.rnd()*3,0,7); g.fill(); g.fillStyle=`rgb(${v},${v-4},${v-14})`; g.beginPath(); g.ellipse(x,y,rr,rr*0.75,NZ.rnd()*3,0,7); g.fill(); }
@@ -4217,7 +4230,7 @@ function setupSettings(){
   document.getElementById('cog').addEventListener('click',()=>{ refreshStats(); modal.classList.add('open'); requestAnimationFrame(()=>scrollToSel(bg,false)); });
   document.getElementById('settingsClose').addEventListener('click',()=>modal.classList.remove('open'));
   modal.addEventListener('click',e=>{ if(e.target===modal) modal.classList.remove('open'); });
-  { const names={1:'Contoured grid',2:'Dots',4:'Contour arrows',8:'Coloring'}, bs=[...document.querySelectorAll('[data-aid]')];
+  { const names={1:'Contoured grid',2:'Dots',4:'Contour arrows',8:'Coloring',16:'Wave'}, bs=[...document.querySelectorAll('[data-aid]')];
     const show=()=>bs.forEach(b=>{ const on=!!(settings.slopeMask&+b.dataset.aid); b.classList.toggle('on',on); b.textContent=names[b.dataset.aid]+': '+(on?'On':'Off'); });
     bs.forEach(b=>b.addEventListener('click',()=>{ settings.slopeMask^=+b.dataset.aid; saveSettings(); show(); wake(); })); show(); }
   { const lb=document.getElementById('setLefty'), apply=()=>{ document.body.classList.toggle('lefty',!!settings.lefty); lb.classList.toggle('on',!!settings.lefty); lb.textContent='Left-handed controls: '+(settings.lefty?'On':'Off'); };
