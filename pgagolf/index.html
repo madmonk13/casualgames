@@ -401,7 +401,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.41 · Updated Dec 15, 2026</div>
+  <div id="ver">Version 0.9.42 · Updated Dec 15, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -2214,10 +2214,10 @@ function buildMaterials(){
   M.cupHole={value:new THREE.Vector3(0,0,-1)};   /* the cup: x, z and radius of the hole cut out of the ground (radius < 0: none) */
   /* the green's height colouring is painted into the turf itself (a texture over the green's box), so it lies on the ground and the cup still cuts through it;
      it changes the turf's hue but keeps its brightness, so the lighting and mowing stripes still read */
-  M.heatMap={value:new THREE.DataTexture(new Uint8Array(4),1,1)}; M.heatBox={value:new THREE.Vector4(0,0,0,0)}; M.heatOn={value:0};
-  const detailed=m=>{ m.onBeforeCompile=sh=>{ sh.uniforms.detailMap={value:M.detail}; sh.uniforms.cupHole=M.cupHole; sh.uniforms.heatMap=M.heatMap; sh.uniforms.heatBox=M.heatBox; sh.uniforms.heatOn=M.heatOn; sh.uniforms.cliffOn=M.cliffOn; sh.uniforms.cliffA=M.cliffA; sh.uniforms.cliffB=M.cliffB;
+  M.heatMap={value:new THREE.DataTexture(new Uint8Array(4),1,1)}; M.heatBox={value:new THREE.Vector4(0,0,0,0)}; M.heatOn={value:0}; M.waveMap={value:new THREE.DataTexture(new Uint8Array(4),1,1)}; M.waveU={value:-9}; M.waveP={value:new THREE.Vector2(1,1)};
+  const detailed=m=>{ m.onBeforeCompile=sh=>{ sh.uniforms.detailMap={value:M.detail}; sh.uniforms.cupHole=M.cupHole; sh.uniforms.heatMap=M.heatMap; sh.uniforms.heatBox=M.heatBox; sh.uniforms.heatOn=M.heatOn; sh.uniforms.waveMap=M.waveMap; sh.uniforms.waveU=M.waveU; sh.uniforms.waveP=M.waveP; sh.uniforms.cliffOn=M.cliffOn; sh.uniforms.cliffA=M.cliffA; sh.uniforms.cliffB=M.cliffB;
       sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vWXZ; varying float vWY;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWXZ=(modelMatrix*vec4(position,1.0)).xz; vWY=(modelMatrix*vec4(position,1.0)).y;');
-      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D detailMap; uniform vec3 cupHole; uniform sampler2D heatMap; uniform vec4 heatBox; uniform float heatOn; uniform float cliffOn; uniform vec3 cliffA, cliffB; varying vec2 vWXZ; varying float vWY;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n if(heatOn>0.0){ vec2 hu=(vWXZ-heatBox.xy)*heatBox.zw; if(hu.x>0.0&&hu.x<1.0&&hu.y>0.0&&hu.y<1.0){ vec4 hc=texture2D(heatMap,hu); vec3 hl=hc.rgb*hc.rgb; float ha=hc.a*heatOn, tl=dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722)), hlL=max(dot(hl,vec3(0.2126,0.7152,0.0722)),0.02); diffuseColor.rgb=mix(diffuseColor.rgb,hl*(tl*1.15/hlL),ha*0.9); } }').replace('#include <clipping_planes_fragment>','if(length(vWXZ-cupHole.xy)<cupHole.z) discard;\n#include <clipping_planes_fragment>')
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D detailMap; uniform vec3 cupHole; uniform sampler2D heatMap; uniform vec4 heatBox; uniform float heatOn; uniform sampler2D waveMap; uniform float waveU; uniform vec2 waveP; uniform float cliffOn; uniform vec3 cliffA, cliffB; varying vec2 vWXZ; varying float vWY;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n if(heatOn>0.0){ vec2 hu=(vWXZ-heatBox.xy)*heatBox.zw; if(hu.x>0.0&&hu.x<1.0&&hu.y>0.0&&hu.y<1.0){ vec4 hc=texture2D(heatMap,hu); vec3 hl=hc.rgb*hc.rgb; float ha=hc.a*heatOn, tl=dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722)), hlL=max(dot(hl,vec3(0.2126,0.7152,0.0722)),0.02); diffuseColor.rgb=mix(diffuseColor.rgb,hl*(tl*1.15/hlL),ha*0.9); } }\n if(waveU>-5.0){ vec2 wu=(vWXZ-heatBox.xy)*heatBox.zw; if(wu.x>0.0&&wu.x<1.0&&wu.y>0.0&&wu.y<1.0){ vec4 wc=texture2D(waveMap,wu); float lv=wc.r+wc.b/255.0, g=max(wc.g*0.6,0.004), d=lv-waveU, dm=abs(d)/g, cr=(1.0-smoothstep(0.02,0.05,dm))*wc.a, wk=(d>0.0?0.16*exp(-d*14.0):0.0)*wc.a; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.0),max(cr*0.9,wk)); totalEmissiveRadiance+=vec3(0.3*cr); } }').replace('#include <clipping_planes_fragment>','if(length(vWXZ-cupHole.xy)<cupHole.z) discard;\n#include <clipping_planes_fragment>')
         .replace('#include <map_fragment>','#include <map_fragment>\n#ifdef USE_MAP\n { float sm=1.0-step(0.75,texelColor.a); float rk=sin(dot(vWXZ,vec2(0.8,0.6))*24.0+sin(vWXZ.x*0.55+vWXZ.y*0.4)*2.5); float fd=clamp(1.0-length(cameraPosition.xz-vWXZ)/45.0,0.0,1.0); diffuseColor.rgb*=1.0-sm*fd*0.17*smoothstep(0.1,1.0,rk); diffuseColor.a=1.0; }\n#endif\n vec3 dd=texture2D(detailMap,vWXZ/1.3).rgb; float dc=texture2D(detailMap,vWXZ/9.0).r; diffuseColor.rgb*=dd*dd*1.22*(0.82+dc*dc*0.3);   // detail is sRGB: square ≈ linear\n if(cliffOn>0.0){ vec3 wp=vec3(vWXZ.x,vWY,vWXZ.y); vec3 gn=normalize(cross(dFdx(wp),dFdy(wp))); float st=smoothstep(0.72,0.42,abs(gn.y))*cliffOn; if(st>0.0){ float w=texture2D(detailMap,vWXZ/37.0+vec2(vWY*0.011)).r; float b=smoothstep(0.2,0.8,0.5+0.5*sin(vWY*0.42+w*5.0)), b2=0.5+0.5*sin(vWY*1.9+w*9.0); diffuseColor.rgb=mix(diffuseColor.rgb,mix(cliffA,cliffB,b)*(0.9+0.18*b2)*(0.75+0.5*dd.r),st); } }   /* island holes: steep faces get rock strata, not the stretched top-down map */'); }; m.extensions={derivatives:true}; return m; };
   M.cliffOn={value:0}; M.cliffA={value:new THREE.Color()}; M.cliffB={value:new THREE.Color()};
   M.ground=detailed(new THREE.MeshStandardMaterial({roughness:0.95}));            // inner course: crisp surface map
@@ -3086,20 +3086,37 @@ function buildContourAids(G,on){
       for(let jj=0;jj<NT;jj++) for(let ii=0;ii<NT;ii++){ const x=x0+(ii+0.5)/NT*sz, z=z0+(jj+0.5)/NT*sz, e=ellR(G,x,z), q=(jj*NT+ii)*4; if(e>=1.0||bunkerLip(x,z)) continue;
         elevCol((hAt(x,z)-hLo)/span,c); D[q]=c.r*255; D[q+1]=c.g*255; D[q+2]=c.b*255; D[q+3]=255*clamp((1-e)/0.03,0,1); }
       cx2.putImageData(im,0,0); const tx=new THREE.CanvasTexture(cv); tx.flipY=false; tx.wrapS=tx.wrapT=THREE.ClampToEdgeWrapping;
-      if(M.heatMap.value&&M.heatMap.value.image&&M.heatMap.value.image.width>1) M.heatMap.value.dispose(); M.heatMap.value=tx; M.heatBox.value.set(x0,z0,1/sz,1/sz); M.heatOn.value=0; }
+      if(M.heatMap.value&&M.heatMap.value.image&&M.heatMap.value.image.width>1) M.heatMap.value.dispose(); M.heatMap.value=tx; M.heatBox.value.set(x0,z0,1/sz,1/sz); M.heatOn.value=0;
+      /* for the wave: a smooth "wave field" over the green. Where the green has slope it follows the turf's heights; across flat stretches
+         (where height says little about which way is down, and tiny bumps would make the line stall or break into blobs) it fills in
+         smoothly from the slopes around it, so the line keeps rolling. Stored to 16 bits (red + blue, which filter correctly as a sum),
+         with its steepness (green, for the line's width) and where the green is (alpha) */
+      const CN=PERF?64:96, cs=sz/CN, Cl=new Float32Array(CN*CN), Cw=new Float32Array(CN*CN), Cin=new Uint8Array(CN*CN), Cs=[];
+      for(let j=0;j<CN;j++) for(let i=0;i<CN;i++){ const x=x0+(i+0.5)*cs, z=z0+(j+0.5)*cs, k=j*CN+i, e=ellR(G,x,z); if(e>=1.3) continue; Cin[k]=1;
+        Cl[k]=(hAt(x,z)-hLo)/span; const gs=Math.hypot(hAt(x+0.5,z)-hAt(x-0.5,z),hAt(x,z+0.5)-hAt(x,z-0.5))/span; Cw[k]=gs; if(e<1&&!bunkerLip(x,z)) Cs.push(gs); }
+      Cs.sort((p,q)=>p-q); const sRef=Math.max(1e-4,Cs.length?Cs[(Cs.length*0.6)|0]:1);
+      for(let k=0;k<Cw.length;k++) Cw[k]=Cin[k]?0.002+Math.pow(clamp(Cw[k]/sRef,0,1),2):0;
+      const Cf=Float32Array.from(Cl);
+      for(let it=0;it<(PERF?160:240);it++) for(let j=0;j<CN;j++) for(let i=0;i<CN;i++){ const k=j*CN+i; if(!Cin[k]) continue; let sm=0,n=0;
+        if(i>0&&Cin[k-1]){sm+=Cf[k-1];n++;} if(i<CN-1&&Cin[k+1]){sm+=Cf[k+1];n++;} if(j>0&&Cin[k-CN]){sm+=Cf[k-CN];n++;} if(j<CN-1&&Cin[k+CN]){sm+=Cf[k+CN];n++;}
+        if(n) Cf[k]+=1.8*((Cw[k]*Cl[k]+0.1*sm)/(Cw[k]+0.1*n)-Cf[k]); }
+      const fAt=(x,z)=>{ const u=clamp((x-x0)/cs-0.5,0,CN-1.001), v=clamp((z-z0)/cs-0.5,0,CN-1.001), i=u|0, j=v|0, a=u-i, b=v-j, k=j*CN+i;
+        return (Cf[k]*(1-a)+Cf[k+1]*a)*(1-b)+(Cf[k+CN]*(1-a)+Cf[k+CN+1]*a)*b; };
+      let fLo=1e9, fHi=-1e9; for(let j=0;j<CN;j++) for(let i=0;i<CN;i++){ const x=x0+(i+0.5)*cs, z=z0+(j+0.5)*cs; if(ellR(G,x,z)<1&&!bunkerLip(x,z)){ const f=Cf[j*CN+i]; if(f<fLo) fLo=f; if(f>fHi) fHi=f; } }
+      const fSp=Math.max(1e-4,fHi-fLo);
+      const WN=PERF?128:224, WD=new Uint8Array(WN*WN*4); const aLv=[];
+      for(let jj=0;jj<WN;jj++) for(let ii=0;ii<WN;ii++){ const x=x0+(ii+0.5)/WN*sz, z=z0+(jj+0.5)/WN*sz, e=ellR(G,x,z), q=(jj*WN+ii)*4; if(e>=1.25) continue;
+        const lv=clamp((fAt(x,z)-fLo)/fSp,0,1), in1=e<1.0&&!bunkerLip(x,z), gl=Math.hypot(fAt(x+0.5,z)-fAt(x-0.5,z),fAt(x,z+0.5)-fAt(x,z-0.5))/fSp, v=lv*255, hi8=Math.floor(v);
+        WD[q]=hi8; WD[q+2]=Math.round((v-hi8)*255); WD[q+1]=clamp(gl/0.6,0,1)*255; WD[q+3]=in1?255*clamp((1-e)/0.03,0,1):0; if(in1) aLv.push(lv); }
+      const wt=new THREE.DataTexture(WD,WN,WN,THREE.RGBAFormat); wt.magFilter=wt.minFilter=THREE.LinearFilter; wt.generateMipmaps=false; wt.wrapS=wt.wrapT=THREE.ClampToEdgeWrapping; wt.needsUpdate=true;
+      if(M.waveMap.value&&M.waveMap.value.image&&M.waveMap.value.image.width>1) M.waveMap.value.dispose(); M.waveMap.value=wt; M.waveU.value=-9;
+      greenWave=new THREE.Object3D(); greenWave.visible=false;
+      /* pace by area, not height: Q[k] is the level with k/64 of the green above it, so the wave sweeps equal patches of green in equal time */
+      aLv.sort((p,q)=>q-p); const Q=[]; for(let k=0;k<=64;k++) Q.push(aLv.length?aLv[Math.min(aLv.length-1,Math.round(k/64*(aLv.length-1)))]:0);
+      greenWave.userData={hi:aLv.length?aLv[0]:1,lo:aLv.length?aLv[aLv.length-1]:0,Q}; holeGroup.add(greenWave); }
     const dp=[], dc=[]; march(dh/2,(ax,az,bx,bz)=>{ if(ellR(G,(ax+bx)/2,(az+bz)/2)<1.0&&!nearCup((ax+bx)/2,(az+bz)/2)){ dp.push(ax,y(ax,az),az,bx,y(bx,bz),bz); dc.push(0.03,0.08,0.03,0.03,0.08,0.03); } });   /* twice as many lines as the other modes */
     greenDark=mk(dp,dc); greenDark.material.opacity=0.75; const dr=rib(dp,dc,0.009); dr.material.opacity=0.75; greenDark.add(dr);
-    /* the wave: a bright line that runs down the green from its highest point to its lowest, like water draining off. It's a contour at a
-       falling height, so it creeps across the steep parts and races over the flat ones; a fading wake behind it shows where it's been */
-    { const V=[], A=[], I=[], wl=Math.max(0.003,span/60), w=0.05; let aHi=-1e9, aLo=1e9;
-      march(wl,(ax,az,bx,bz,L,v)=>{ const mx=(ax+bx)/2, mz=(az+bz)/2; if(ellR(G,mx,mz)>=1.0||nearCup(mx,mz)||bunkerLip(mx,mz)) return;
-        const Ln=Math.hypot(bx-ax,bz-az)||1, nx=-(bz-az)/Ln*w, nz=(bx-ax)/Ln*w, b=V.length/3, lv=(v-hLo)/span, ya=y(ax,az)+0.004, yb=y(bx,bz)+0.004;
-        V.push(ax+nx,ya,az+nz, ax-nx,ya,az-nz, bx+nx,yb,bz+nz, bx-nx,yb,bz-nz); A.push(lv,lv,lv,lv); I.push(b,b+2,b+1,b+1,b+2,b+3); if(lv>aHi) aHi=lv; if(lv<aLo) aLo=lv; });
-      const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(V,3)); g.setAttribute('aLv',new THREE.Float32BufferAttribute(A,1)); g.setIndex(I);
-      const uW={value:9}, m=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,transparent:true,depthWrite:false,toneMapped:false,fog:false});
-      m.onBeforeCompile=sh=>{ sh.uniforms.uWave=uW; sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aLv; varying float vLv;').replace('#include <begin_vertex>','#include <begin_vertex>\nvLv=aLv;');
-        sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uWave; varying float vLv;').replace('#include <alphatest_fragment>','float wd=vLv-uWave; diffuseColor.a*=wd<0.0?smoothstep(-0.012,0.0,wd):0.2+0.8*exp(-wd*60.0)-0.2*smoothstep(0.0,0.25,wd);\n#include <alphatest_fragment>'); };
-      greenWave=new THREE.Mesh(g,m); greenWave.visible=false; greenWave.frustumCulled=false; greenWave.userData={u:uW,hi:aHi,lo:aLo}; holeGroup.add(greenWave); } }   /* (the contour lines over the colouring) */
+  }   /* (the contour lines over the colouring) */
   const N=PERF?110:Math.round(clamp(G.rx*G.rz*0.6,120,170)), lp=new Float32Array(N*3), lc=new Float32Array(N*3).fill(1), lf=new Float32Array(N);
   const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.BufferAttribute(lp,3)); lg.setAttribute('color',new THREE.BufferAttribute(lc,3)); lg.setAttribute('aFade',new THREE.BufferAttribute(lf,1));
   const lm=new THREE.PointsMaterial({map:dotTex(),vertexColors:true,size:9,sizeAttenuation:false,transparent:true,alphaTest:0.02,depthWrite:false,toneMapped:false});
@@ -3144,10 +3161,10 @@ function stepGreenAids(dt){
      Over the colouring, the lines are denser and dark and the arrows dark; without it, both are coloured by steepness */
   const m=settings.slopeMask, gOn=!!(m&1), dOn=!!(m&2), aOn=!!(m&4), cOn=!!(m&8), wOn=!!(m&16);
   greenGrid.visible=show&&gOn; greenLines.visible=show&&gOn&&!cOn; greenDark.visible=show&&gOn&&cOn; greenTicks.visible=show&&aOn&&!cOn; greenTicksDark.visible=show&&aOn&&cOn;
-  lineDots.visible=show&&dOn; greenWave.visible=show&&wOn; M.heatOn.value=(show&&cOn)?1:0; showElevKey(show&&cOn); if(!show) return;
+  lineDots.visible=show&&dOn; greenWave.visible=show&&wOn; if(!(show&&wOn)) M.waveU.value=-9; M.heatOn.value=(show&&cOn)?1:0; showElevKey(show&&cOn); if(!show) return;
   greenGrid.material.opacity=(settings.tod===3?0.8:0.7)*(cOn?0.3:0.4);
   if(dOn) stepLineDots(dt);
-  if(wOn){ const W=greenWave.userData, P=4, t=(clock%P)/2.8; W.u.value=t<=1?mix(W.hi+0.01,W.lo-0.02,t):-9; }   /* 2.8 s high to low, then a breath before the next */
+  if(wOn){ const W=greenWave.userData, P=4, t=(clock%P)/2.8; if(t>1){ M.waveU.value=-9; } else { const f=t*64, k=Math.min(63,Math.floor(f)); M.waveU.value=clamp(mix(W.Q[k],W.Q[k+1],f-k),W.lo-0.02,W.hi+0.01)+(t<0.02?0.01*(1-t/0.02):0)-(t>0.98?0.02*(t-0.98)/0.02:0); } }   /* the wave (drawn by the turf itself, smoothly between heights): 2.8 s high to low at an even pace over the green, then a breath before the next */
 }
 // trees: instanced trunks + canopies lining the hole and in clumps, kept off fairway, greens, tees and water
 let TREES=[];
