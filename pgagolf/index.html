@@ -401,7 +401,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.42 · Updated Dec 15, 2026</div>
+  <div id="ver">Version 0.9.43 · Updated Dec 15, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -3107,7 +3107,8 @@ function buildContourAids(G,on){
       const WN=PERF?128:224, WD=new Uint8Array(WN*WN*4); const aLv=[];
       for(let jj=0;jj<WN;jj++) for(let ii=0;ii<WN;ii++){ const x=x0+(ii+0.5)/WN*sz, z=z0+(jj+0.5)/WN*sz, e=ellR(G,x,z), q=(jj*WN+ii)*4; if(e>=1.25) continue;
         const lv=clamp((fAt(x,z)-fLo)/fSp,0,1), in1=e<1.0&&!bunkerLip(x,z), gl=Math.hypot(fAt(x+0.5,z)-fAt(x-0.5,z),fAt(x,z+0.5)-fAt(x,z-0.5))/fSp, v=lv*255, hi8=Math.floor(v);
-        WD[q]=hi8; WD[q+2]=Math.round((v-hi8)*255); WD[q+1]=clamp(gl/0.6,0,1)*255; WD[q+3]=in1?255*clamp((1-e)/0.03,0,1):0; if(in1) aLv.push(lv); }
+        WD[q]=hi8; WD[q+2]=Math.round((v-hi8)*255); WD[q+1]=clamp(gl/0.6,0,1)*255; const rs=Math.hypot(hAt(x+1,z)-hAt(x-1,z),hAt(x,z+1)-hAt(x,z-1))/2, rt=clamp((rs-DOT_FLAT*0.8)/(DOT_FLAT*1.4),0,1), rf=0.12+0.88*rt*rt*(3-2*rt);
+        WD[q+3]=in1?255*clamp((1-e)/0.03,0,1)*rf:0; if(in1) aLv.push(lv); }   /* (faded nearly out where the real slope is too gentle to break a putt, the same cut-off as the dots, so the line never shows break that isn't there) */
       const wt=new THREE.DataTexture(WD,WN,WN,THREE.RGBAFormat); wt.magFilter=wt.minFilter=THREE.LinearFilter; wt.generateMipmaps=false; wt.wrapS=wt.wrapT=THREE.ClampToEdgeWrapping; wt.needsUpdate=true;
       if(M.waveMap.value&&M.waveMap.value.image&&M.waveMap.value.image.width>1) M.waveMap.value.dispose(); M.waveMap.value=wt; M.waveU.value=-9;
       greenWave=new THREE.Object3D(); greenWave.visible=false;
