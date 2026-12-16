@@ -401,7 +401,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
     <div class="cp-row"><button id="genPlay" class="last">Play course<small id="genPlaySub">18 holes</small></button><button id="genExport">Export<small>as code</small></button><button id="genBack">Back<small>to courses</small></button></div>
     <div class="cp-label" id="genSavedLbl">Saved courses</div><div id="genSaved"></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.44 · Updated Dec 16, 2026</div>
+  <div id="ver">Version 0.9.45 · Updated Dec 16, 2026</div>
 </div>
 <div id="expDlg" role="dialog" aria-modal="true" aria-labelledby="expTitle"><div class="exp-card">
   <h3 id="expTitle">Export course</h3>
@@ -4127,10 +4127,10 @@ function buildTestRange(){ let a=seedNum(String(H.len)+H.tee.join(','))%21474836
   const steel=new THREE.MeshLambertMaterial({color:0x5a5650}), shed=new THREE.MeshLambertMaterial({color:0x3e3a36}), conc=new THREE.MeshLambertMaterial({color:0xa8a294}), dark=new THREE.MeshBasicMaterial({color:0x141412});
   const add=(geo,m,x,y,z,ry)=>{ const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); if(ry) o.rotation.y=ry; holeGroup.add(o); return o; };
   const side=(s,off)=>{ const [px,pz,dx,dz]=routePoint(clamp(s,0,H.len)), f=Math.max(0,s-H.len); return [px+dx*f-dz*off,pz+dz*f+dx*off,Math.atan2(dx,dz)]; };   /* (past the green: on along the line of the hole) */
-  /* shot towers, like the old steel test towers: four straight legs leaning in from a wide base, a level of girders every few metres with
+  /* a shot tower on fewer than half the holes (never more than one), like the old steel test towers: four straight legs leaning in from a wide base, a level of girders every few metres with
      X-bracing on every face, a ladder up one side, a shed on the platform at the top with a railing and a little hoist mast, and guy wires.
      Each tower is one mesh of thin square beams */
-  const nT=2+((rnd()*2)|0); for(let k=0;k<nT;k++){ const [x,z,ry]=side(H.len*(0.45+rnd()*0.9)+(k?0:220),(rnd()<0.5?-1:1)*(k?140+rnd()*220:rnd()*90)), y0=hAt(x,z)-0.5, h=34+rnd()*8, b=5.2, tp=1.9, NL=8;
+  const nT=rnd()<0.45?1:0; for(let k=0;k<nT;k++){ const far=rnd()<0.5, [x,z,ry]=far?side(H.len+220+rnd()*150,(rnd()-0.5)*180):side(H.len*(0.45+rnd()*0.6),(rnd()<0.5?-1:1)*(150+rnd()*200)), y0=hAt(x,z)-0.5, h=34+rnd()*8, b=5.2, tp=1.9, NL=8;
     const P=[], I=[], cs=Math.cos(ry), sn=Math.sin(ry), W=(u,y,v)=>[x+u*cs+v*sn,y,z-u*sn+v*cs];
     const beam=(a,c,r)=>{ const d=[c[0]-a[0],c[1]-a[1],c[2]-a[2]], l=Math.hypot(...d); if(l<1e-3) return; const n=d.map(q=>q/l), up=Math.abs(n[1])>0.9?[1,0,0]:[0,1,0];
       let e1=[n[1]*up[2]-n[2]*up[1],n[2]*up[0]-n[0]*up[2],n[0]*up[1]-n[1]*up[0]]; const l1=Math.hypot(...e1); e1=e1.map(q=>q/l1*r); const e2=[n[1]*e1[2]-n[2]*e1[1],n[2]*e1[0]-n[0]*e1[2],n[0]*e1[1]-n[1]*e1[0]];
@@ -4147,8 +4147,8 @@ function buildTestRange(){ let a=seedNum(String(H.len)+H.tee.join(','))%21474836
     const [sx0,,sz0]=W(0,0,0); add(new THREE.BoxGeometry(tp*2+1.2,0.3,tp*2+1.2),steel,sx0,yt+0.15,sz0,ry); add(new THREE.BoxGeometry(tp*2+0.4,3.2,tp*2+0.4),shed,sx0,yt+1.9,sz0,ry); add(new THREE.BoxGeometry(tp*2+0.8,0.2,tp*2+0.8),steel,sx0,yt+3.55,sz0,ry);   /* platform, shed, roof */
     const gw=[]; for(const [cx,cz] of [[1,0],[-1,0],[0,1]]){ const a2=W(cx*tp,yt+2,cz*tp), gx=x+(cx*cs+cz*sn)*h*0.9, gz=z+(-cx*sn+cz*cs)*h*0.9; gw.push(...a2,gx,hAt(gx,gz),gz); }
     const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.Float32BufferAttribute(gw,3)); holeGroup.add(new THREE.LineSegments(lg,new THREE.LineBasicMaterial({color:0x3a3632,transparent:true,opacity:0.6}))); }   /* guy wires */
-  /* observation bunkers: a low concrete block, half dug in, with a dark viewing slit facing the course */
-  const nB=PERF?2:4; for(let k=0;k<nB;k++){ const sd=rnd()<0.5?-1:1, [x,z,ry]=side(40+rnd()*(H.len-60),sd*(H.ob+18+rnd()*40)), y=hAt(x,z);
+  /* one observation bunker a hole: a low concrete block, half dug in, with a dark viewing slit facing the course */
+  const nB=1; for(let k=0;k<nB;k++){ const sd=rnd()<0.5?-1:1, [x,z,ry]=side(40+rnd()*(H.len-60),sd*(H.ob+18+rnd()*40)), y=hAt(x,z);
     const bk=add(new THREE.BoxGeometry(4.5,3,7),conc,x,y+0.6,z,ry), sl=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.35,5),dark); sl.position.set(sd*2.27,0.75,0); bk.add(sl); add(new THREE.BoxGeometry(5.1,0.4,7.6),conc,x,y+2.2,z,ry); }
   /* warning signs at the pools */
   const sm=new THREE.MeshLambertMaterial({map:radSignTex(),side:THREE.DoubleSide}), post=new THREE.MeshLambertMaterial({color:0x6a6258});
