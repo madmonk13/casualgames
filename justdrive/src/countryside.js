@@ -12,6 +12,7 @@ import { Builder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BLOCKS, streetAt, heigh
 import { railDist } from './rail.js';
 import { HX, HEADLAND, HARBOR_ROAD_Z } from './harbor.js';
 import { harborRoadDist } from './harborroad.js';
+import { linkDist } from './links.js';
 import { RIVER_BAND, riverFieldPieces } from './river.js';
 import { mulberry32 } from './rng.js';
 import { HILL } from './ring.js';
@@ -169,6 +170,7 @@ export class Countryside {
       if (x > COAST - BEACH - m || z < SHORE_S + BEACH + m || Math.abs(x) > LAND - 20 || z > LAND - 20) return false; // the beach
       for (const p of route) if (Math.abs(p.x - x) < 30 + m && Math.abs(p.z - z) < 30 + m) return false; // the highway
       if (harborRoadDist(x, z) < 24 + m) return false; // Harbor Road
+      if (linkDist(x, z) < 22 + m) return false; // the east link and the north spur
       if (x > RIVER_BAND[0] - 6 - m && x < RIVER_BAND[1] + 6 + m) return false; // the river
       if (railDist(x, z) < RAIL_HW + 10 + m) return false; // the railway
       return true;

@@ -16,6 +16,7 @@ import { ChunkedBuilder, HALF, LIMIT, BLOCK, BLOCKS, ROAD_W, CURB, streetAt, hei
 import { closeStreet } from './traffic.js';
 import { QUAY_Y, HX, HEADLAND, HARBOR_ROAD_Z, signMesh } from './harbor.js';
 import { addLamp } from './nightlights.js';
+import { linkCovers } from './links.js';
 
 const CLEAR = 7.5; // the deck's surface over each intersection on the street below
 const THICK = 1.2; // the deck's depth, surface to underside
@@ -120,6 +121,13 @@ export class Highway {
       const p = pts[k], q = pts[k + 1];
       const br = p.town && !p.ramp && q.town && BREAKS.find((b) => p.x >= streetAt(b.i) - BREAK_HL - 1e-6 && q.x <= streetAt(b.i) + BREAK_HL + 1e-6);
       p.broken = br ? br.side : 0;
+      // and out of town, where the east link or the north spur joins it (links.js): open, no jagged ends
+      if (!p.town) {
+        for (const sg of [-1, 1]) {
+          const o = sg * (W - BAR / 2);
+          if (linkCovers((p.x + q.x) / 2 + p.rx * o, (p.z + q.z) / 2 + p.rz * o)) p.broken = sg;
+        }
+      }
       if (br) {
         br.x0 = Math.min(br.x0 ?? Infinity, p.x);
         br.x1 = Math.max(br.x1 ?? -Infinity, q.x);

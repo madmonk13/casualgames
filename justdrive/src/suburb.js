@@ -23,6 +23,7 @@ import { HR_HW, HR_FENCE } from './harborroad.js';
 import { mulberry32 } from './rng.js';
 import { ParkedCars } from './parked.js';
 import { YARD } from './stunts.js';
+import { SPUR_ZW } from './links.js';
 import { River, RIVER_BAND, SPAN0, riverX, channelY } from './river.js';
 
 const PLAIN = -0.4; // the plain's height
@@ -828,7 +829,9 @@ export class Suburb {
     run(CX + HR_FENCE, Z0, FOOT, Z0);
     const F = YARD_FIELD; // (and out round the stunt yard's field)
     run(F.x1, Z1, FOOT, Z1);
-    run(F.x1, Z1, F.x1, F.z1);
+    // (open where the north spur comes in from the highway: links.js)
+    run(F.x1, Z1, F.x1, SPUR_ZW - 12);
+    run(F.x1, SPUR_ZW + 12, F.x1, F.z1);
     run(X0, F.z1, F.x1, F.z1);
     run(X0, Z1, X0, F.z1);
     const parts = [

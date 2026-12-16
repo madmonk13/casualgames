@@ -564,6 +564,7 @@ export class UI {
       ctx.fillRect(tx(HALF + ROAD_W / 2), tz(s + ROAD_W / 2), (2 * HALF + ROAD_W) * k, ROAD_W * k);
     }
     this.rail?.drawMap(ctx, tx, tz, k);
+    this.links?.drawMap(ctx, tx, tz, k);
     this.highway?.drawMap(ctx, tx, tz, k);
     // the landmarks, as little icons
     if (city?.landmarks) {

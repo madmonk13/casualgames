@@ -23,6 +23,7 @@ import { Highway } from './highway.js';
 import { LoopTraffic, loopRoute } from './looptraffic.js';
 import { Suburb } from './suburb.js';
 import { Ring } from './ring.js';
+import { Links } from './links.js';
 import { FruitStand, pickSpot } from './fruitstand.js';
 import { HarborRoad } from './harborroad.js';
 import { Relay, AREA_NAMES } from './relay.js';
@@ -162,6 +163,7 @@ const fruitStand = new FruitStand(scene, city, pickSpot(city)); // downtown some
 police.river = suburb.river; // (a cop that follows you into the river is out of the chase)
 const ball = new Ball(suburb.group, suburb.field); // (on the school's pitch: push it into a goal)
 const harborRoad = new HarborRoad(scene, city); // the fork from the harbor out to it
+const links = new Links(scene, { city, highway, countryside }); // and two more ways onto the highway: off the east of town, and from the stunt yard
 // traffic on the loop out of town (tunnel, harbor road, highway), and both lots together for the
 // physics, the police, the minimap and the stunts
 const loopTraffic = new LoopTraffic(scene, loopRoute(harbor, highway), traffic.honks);
@@ -1477,6 +1479,7 @@ function frame(now) {
   suburb.update(player);
   suburb.spin(dt, body);
   harborRoad.update(player);
+  links.update(body.pos); // (its height too: up on the highway, you can see the spur from anywhere)
   countryside.update(dt, camera.position);
   fruitStand.update(body.pos);
   const away = player.z < harbor.mid || player.x < -(LIMIT + EDGE_DEPTH) - 40; // (or out at the suburb)
@@ -1543,6 +1546,7 @@ ui.highway = highway;
 ui.suburb = suburb;
 ui.ring = ring;
 ui.harborRoad = harborRoad;
+ui.links = links;
 ui.relay = relay;
 ui.rail = rail;
 parkAtStart();
@@ -1561,4 +1565,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, suburb, suburbTraffic, harborRoad, harborRoadTraffic, relay, rail, stunts, ball, fruitStand, get bt() { return bt; } };
+window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, suburb, suburbTraffic, harborRoad, harborRoadTraffic, links, relay, rail, stunts, ball, fruitStand, get bt() { return bt; } };

@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { Builder, LIMIT, EDGE_DEPTH, CURB, heightAt, BANK_RUN, WEST, VERGE } from './city.js';
 import { HX, HEADLAND } from './harbor.js';
+import { EAST } from './links.js';
 
 const A = LIMIT + EDGE_DEPTH; // the backs of the edge buildings (the top of the bank)
 const FOOT = -A - BANK_RUN; // Maple Grove's fields reach this far east, beyond its lawns
@@ -111,7 +112,10 @@ export class Ring {
     // (open behind the hump, so if you come down short of the road you can drive back up the bank)
     const gz0 = HILL.z - HILL.hw - HILL.sh - 10, gz1 = HILL.z + HILL.hw + HILL.sh + 10;
     run(RING_E, RING_N, RING_E, gz1);
-    run(RING_E, gz0, RING_E, -RING_N);
+    // (and open where the east link comes down the bank to the coast road: links.js)
+    const ez = EAST.hw + EAST.side + 0.5;
+    run(RING_E, gz0, RING_E, EAST.z + ez);
+    run(RING_E, EAST.z - ez, RING_E, -RING_N);
     run(RING_E, -RING_N, HARBOR_HW, -RING_N);
     run(HARBOR_HW, -RING_N, HARBOR_HW, -A);
     run(-HARBOR_HW, -A, -HARBOR_HW, -RING_N);

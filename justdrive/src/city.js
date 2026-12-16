@@ -73,6 +73,10 @@ export const highwayRampAt = (x, z) =>
   x > HIGHWAY_FROM * BLOCK - HALF + ROAD_W / 2 - 3 && x < (HIGHWAY_FROM + 1) * BLOCK - HALF - ROAD_W / 2 + 3 && Math.abs(z - (HIGHWAY_STREET * BLOCK - HALF)) < HIGHWAY_HW + 1;
 export const HIGHWAY_FROM = 4; // its ramp climbs off this north-south street (the low point of the hill)
 export const HIGHWAY_GAP = 20; // half width of the gap left for it in the east edge buildings
+// and one of the east-west streets carries on out through the east edge, down the bank to the coast
+// road (links.js)
+export const EAST_LINK_Z = 1 * BLOCK - (BLOCKS * BLOCK) / 2;
+const EAST_LINK_GAP = ROAD_W / 2 + 1; // half width of its gap in the east edge buildings
 // The suburb (see suburb.js): these east-west streets carry on out through gaps in the west edge
 // of town, down the bank and across to it
 export const SUBURB_STREETS = [2, 6];
@@ -542,13 +546,16 @@ export class City {
     for (let k = 0; k < sideCuts.length - 1; k++) {
       const mid = (sideCuts[k] + sideCuts[k + 1]) / 2;
       if (railGap(mid)) continue;
-      ground.strip([sideCuts[k], sideCuts[k + 1]], edge, wall, 'z', CURB, pavement);
+      if (Math.abs(mid - EAST_LINK_Z) > ROAD_W / 2) ground.strip([sideCuts[k], sideCuts[k + 1]], edge, wall, 'z', CURB, pavement); // (links.js draws the east link there)
       if (!suburbRoadAt(mid)) ground.strip([sideCuts[k], sideCuts[k + 1]], -wall, -edge, 'z', CURB, pavement);
     }
     ground.skirt(-edge, edge, edge, edge, 0, -1, 6, pavement);
     ground.skirt(-edge, -edge, TUNNEL_X - ROAD_W / 2, -edge, 0, 1, 6, pavement);
     ground.skirt(TUNNEL_X + ROAD_W / 2, -edge, edge, -edge, 0, 1, 6, pavement);
-    ground.skirt(edge, -edge, edge, RAIL_Z - RAIL_HW, -1, 0, 6, pavement);
+    ground.skirt(edge, -edge, edge, EAST_LINK_Z - ROAD_W / 2, -1, 0, 6, pavement);
+    ground.skirt(edge, EAST_LINK_Z + ROAD_W / 2, edge, RAIL_Z - RAIL_HW, -1, 0, 6, pavement);
+    ground.skirt(edge, EAST_LINK_Z - ROAD_W / 2, wall, EAST_LINK_Z - ROAD_W / 2, 0, 1, 6, pavement);
+    ground.skirt(edge, EAST_LINK_Z + ROAD_W / 2, wall, EAST_LINK_Z + ROAD_W / 2, 0, -1, 6, pavement);
     ground.skirt(edge, RAIL_Z + RAIL_HW, edge, edge, -1, 0, 6, pavement);
     {
       // the west kerb, broken where the suburb's streets and the railway go through, and the kerbs
@@ -641,9 +648,15 @@ export class City {
           t = HIGHWAY_Z + HIGHWAY_GAP;
           continue;
         }
+        // and one for the east link
+        if (east && t >= EAST_LINK_Z - EAST_LINK_GAP && t < EAST_LINK_Z + EAST_LINK_GAP) {
+          t = EAST_LINK_Z + EAST_LINK_GAP;
+          continue;
+        }
         let w = Math.min(b - t, 12 + r() * 16);
         if (south && t < TUNNEL_X - PORTAL_HW && t + w > TUNNEL_X - PORTAL_HW) w = TUNNEL_X - PORTAL_HW - t;
         if (east && t < HIGHWAY_Z - HIGHWAY_GAP && t + w > HIGHWAY_Z - HIGHWAY_GAP) w = HIGHWAY_Z - HIGHWAY_GAP - t;
+        if (east && t < EAST_LINK_Z - EAST_LINK_GAP && t + w > EAST_LINK_Z - EAST_LINK_GAP) w = EAST_LINK_Z - EAST_LINK_GAP - t;
         if ((east || west) && t < RAIL_Z - RAIL_HW && t + w > RAIL_Z - RAIL_HW) w = RAIL_Z - RAIL_HW - t;
         if (west && westNext(t, w) !== undefined) w = westNext(t, w) - SUBURB_GAP - t;
         const [x0, z0, x1, z1] = rect(t, t + w, EDGE_DEPTH * (0.75 + r() * 0.25));
