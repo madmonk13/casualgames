@@ -1,4 +1,4 @@
-// Two more ways onto the highway, besides its ramp in the middle of town and its far end on the quay:
+// More ways onto the highway, besides its ramp in the middle of town and its far end on the quay:
 //
 //   - the east link: one of the town's east-west streets (EAST_LINK_STREET) carries on out through a
 //     gap in the east edge of town, down the bank and onto the coast road from the side, where the
@@ -9,16 +9,20 @@
 //     outer lanes, swings north round a bend, runs north up the coast coming down to the plain, swings
 //     west round another bend, and runs west across the fields (over Maple Brook on a bridge) to the
 //     stunt yard's field, through a gap in its fence. So the yard's a straight run from the highway.
+//     From there it carries on as Yard Rd (one of Maple Grove's streets: suburb.js draws it, from
+//     yardLinkLine), past the end of the stunt course and down to Maple Loop.
+//   - the north link: the middle north-south street carries on out through a gap in the north edge
+//     of town, down the bank, through the ring's fence and up between fences to the spur's run west.
 //
-// Neither has traffic of its own (traffic keeps to its routes; the police follow you anyway). It's
-// all a handful of merged meshes and one instanced fence, hidden while you're well away from it.
+// None has traffic of its own (traffic keeps to its routes; the police follow you anyway). It's
+// all a handful of merged meshes and an instanced fence or two, hidden while you're well away from them.
 //
 // The geometry here is pure (no scene), so the highway can leave its barriers out where they join it
 // (linkCovers), and the countryside and the ring can keep their trees and fences off them (linkDist).
 
 import * as THREE from 'three';
 import { worldDetail } from './look.js';
-import { Builder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BANK_RUN, heightAt, HIGHWAY_Z, HIGHWAY_HW, EAST_LINK_Z, WEST, VERGE, YARD_FIELD } from './city.js';
+import { Builder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BANK_RUN, heightAt, HIGHWAY_Z, HIGHWAY_HW, EAST_LINK_Z, NORTH_LINK_X, WEST, VERGE, YARD_FIELD } from './city.js';
 import { signMesh } from './harbor.js';
 import { RIVER_XC, RIVER_BAND, SPAN0 } from './river.js';
 
@@ -60,6 +64,30 @@ const GRADE = 0.06;
 // on the ground across the rest of its band
 const BR0 = RIVER_XC - SPAN0, BR1 = RIVER_XC + SPAN0, BRW = HW2 + 0.6;
 
+// ---------- the north link: the middle north-south street out of the north edge to the spur ----------
+// (out through a gap in the edge buildings, down the bank, through the ring's fence and across the
+// plain between fences to a T junction with the spur's run west)
+export const NORTH = { x: NORTH_LINK_X, hw: ROAD_W / 2, z0: EDGE, z1: ZW - HW2, fence: ROAD_W / 2 + 6 };
+export const NORTH_GAP = NORTH.hw + 1; // half width of its gap in the edge buildings
+
+// ---------- Yard Rd: on from the spur's end, past the stunt course and down to Maple Loop ----------
+// (drawn as one of Maple Grove's streets, suburb.js: north from the loop at x, round a bend, east
+// to where the spur comes in through the yard's fence)
+export const YARD_LINK = { x: -555, r: 40, hw: HW2 };
+export function yardLinkLine(z0, step = 4) {
+  const { x: X, r: R } = YARD_LINK, out = [];
+  const zb = ZW - R, n = Math.max(1, Math.round((zb - z0) / step));
+  for (let k = 0; k < n; k++) out.push({ x: X, z: z0 + ((zb - z0) * k) / n });
+  const na = Math.ceil((R * Math.PI) / 2 / step);
+  for (let k = 0; k < na; k++) {
+    const a = Math.PI - ((Math.PI / 2) * k) / na;
+    out.push({ x: X + R + R * Math.cos(a), z: zb + R * Math.sin(a) });
+  }
+  const m = Math.max(1, Math.round((XE - (X + R)) / step));
+  for (let k = 0; k <= m; k++) out.push({ x: X + R + ((XE - X - R) * k) / m, z: ZW });
+  return out;
+}
+
 // the point s along the spur: { x, z, fx, fz (its heading) }
 export function spurAlong(s) {
   if (s <= S1) return { x: SX0 + s, z: ZS, fx: 1, fz: 0 };
@@ -89,9 +117,9 @@ export function linkDist(x, z) {
     const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
     return Math.hypot(x - ax - dx * t, z - az - dz * t);
   };
-  const arc = (c, a0, a1, [ex0, ez0], [ex1, ez1]) => {
+  const arc = (c, a0, a1, [ex0, ez0], [ex1, ez1], r = R2) => {
     const a = Math.atan2(z - c[1], x - c[0]);
-    if (a >= a0 && a <= a1) return Math.abs(Math.hypot(x - c[0], z - c[1]) - R2);
+    if (a >= a0 && a <= a1) return Math.abs(Math.hypot(x - c[0], z - c[1]) - r);
     return Math.min(Math.hypot(x - ex0, z - ez0), Math.hypot(x - ex1, z - ez1));
   };
   return Math.min(
@@ -101,6 +129,9 @@ export function linkDist(x, z) {
     seg(XN, C1[1], XN, ZT),
     arc(C2, 0, Math.PI / 2, [XN, ZT], [C2[0], ZW]),
     seg(C2[0], ZW, XE, ZW),
+    seg(NORTH.x, A, NORTH.x, ZW),
+    seg(YARD_LINK.x, 200, YARD_LINK.x, ZW - YARD_LINK.r),
+    arc([YARD_LINK.x + YARD_LINK.r, ZW - YARD_LINK.r], Math.PI / 2, Math.PI, [YARD_LINK.x, ZW - YARD_LINK.r], [YARD_LINK.x + YARD_LINK.r, ZW], YARD_LINK.r),
   );
 }
 
@@ -127,11 +158,13 @@ export class Links {
   constructor(scene, { city, highway, countryside }) {
     this.east = new THREE.Group();
     this.spur = new THREE.Group();
-    scene.add(this.east, this.spur);
+    this.north = new THREE.Group();
+    scene.add(this.east, this.spur, this.north);
     const C = (hex) => new THREE.Color(hex);
     this.C = { ROAD: C(0x55585f), DECK: C(0x4f535a), SIDE: C(0xc8c5bc), BARRIER: C(0xdedad0), UNDER: C(0x7d828a), WHITE: C(0xf2f2ee), YELLOW: C(0xf2c230), GRASS: C(0x74ad57), CONC: C(0xb8b4aa), DARK: C(0x8e8a80), POST: C(0x3b4048) };
     this.buildEast(city, countryside);
     this.buildSpur(city, highway);
+    this.buildNorth(city, countryside);
   }
 
   // ---------- the east link ----------
@@ -195,6 +228,64 @@ export class Links {
     this.sign(B, this.east, city, '⬅  TOWN', sx, EAST.z + 70, 0, cs.bankAt(sx, EAST.z + 70) ?? PLAIN);
 
     this.meshes(this.east, B, S, P);
+  }
+
+  // ---------- the north link ----------
+  buildNorth(city, cs) {
+    const { ROAD, WHITE, YELLOW } = this.C;
+    const B = new Builder(), S = new Builder(), P = new Builder();
+    const N = NORTH;
+    // the bank as countryside.js draws it (as the east link's): its top along the north side, and
+    // straight between the samples down each ray
+    const T = [0, 0.2, 0.4, 0.6, 0.8, 1], E = T.map((t) => t * t * (3 - 2 * t));
+    const linEase = (t) => {
+      const k = Math.min(T.length - 2, Math.floor(clamp01(t) * 5));
+      return lerp(E[k], E[k + 1], (clamp01(t) - T[k]) / 0.2);
+    };
+    const bank = (x, z) => lerp(cs.sides[0].top(x), PLAIN, linEase((z - A) / RUN));
+    // the road: the town's street out to the backs of the edge buildings (up to the pavement's
+    // height behind them), down the bank, then just over the plain (as the spur is) to the spur
+    const road = (x, z) => (z < A ? heightAt(x, z) + CURB * clamp01((z - EDGE) / (A - EDGE)) : Math.max(bank(x, z), ROAD_Y));
+    const height = (x, z) => (Math.abs(x - N.x) < N.hw ? road(x, z) : ROAD_Y - 0.03);
+    // (first: ahead of the ring's ground; through the edge and down the bank only the road, out
+    // past the ring's fence the corridor between its fences)
+    const WN = N.fence + 1.5;
+    city.addArea({ x0: N.x - WN, x1: N.x + WN, z0: N.z0, z1: N.z1, height,
+      contains: (x, z) => Math.abs(x - N.x) < (z < RING_N ? N.hw : WN) }, true);
+
+    // the surface: every 2 m, and a vertex at each of the bank's own (its top, and down it)
+    const zs = [];
+    for (let z = N.z0; z < N.z1 - 1e-6; z += 2) zs.push(z);
+    zs.push(N.z1, ...T.map((t) => A + RUN * t));
+    zs.sort((a, b) => a - b);
+    const x0 = N.x - N.hw, x1 = N.x + N.hw, lift = 0.02;
+    const y = (x, z) => road(x, z) + lift;
+    for (let k = 0; k < zs.length - 1; k++) {
+      const a = zs[k], b = zs[k + 1];
+      if (b - a < 1e-6) continue;
+      S.face([x0, y(x0, a), a], [x0, y(x0, b), b], [x1, y(x1, b), b], [x1, y(x1, a), a], [0, 1, 0], ROAD);
+      // paint: a double yellow line down the middle, lane lines, white edge lines (not across the
+      // spur's lanes at the top)
+      const strip = (d0, d1, c) => P.face([N.x + d0, y(N.x + d0, a) + 0.02, a], [N.x + d0, y(N.x + d0, b) + 0.02, b], [N.x + d1, y(N.x + d1, b) + 0.02, b], [N.x + d1, y(N.x + d1, a) + 0.02, a], [0, 1, 0], c);
+      for (const sg of [-1, 1]) {
+        strip(sg * 0.1, sg * 0.25, YELLOW);
+        strip(sg * 0.35, sg * 0.5, YELLOW);
+        strip(sg * 6.9, sg * 7.05, WHITE);
+        if (a > A && Math.floor((a - A) / 2) % 3 === 0) strip(sg * 3.45, sg * 3.6, WHITE);
+      }
+    }
+    // and a stop line across its lanes at the top (heading north, they're on its -x side)
+    P.face([N.x - 7.05, ROAD_Y + 0.045, N.z1 - 3], [N.x - 7.05, ROAD_Y + 0.045, N.z1 - 2.5], [N.x, ROAD_Y + 0.045, N.z1 - 2.5], [N.x, ROAD_Y + 0.045, N.z1 - 3], [0, 1, 0], WHITE);
+    // ranch fences either side from the ring's fence up to the spur's
+    const segs = [];
+    for (const sg of [-1, 1]) {
+      const fx = N.x + sg * N.fence, z0 = RING_N, z1 = ZW - FENCE, n = Math.ceil((z1 - z0) / 4);
+      for (let k = 0; k < n; k++) segs.push({ x: fx, z: lerp(z0, z1, (k + 0.5) / n), rot: 0, len: (z1 - z0) / n });
+    }
+    this.fence(city, segs, this.north);
+    // a sign at the top of the bank for the way out of town
+    this.sign(B, this.north, city, '⬆  STUNT YARD', N.x - N.hw - 3.4, A + 6, Math.PI, road(N.x - N.hw, A + 6));
+    this.meshes(this.north, B, S, P);
   }
 
   // ---------- the north spur ----------
@@ -278,7 +369,8 @@ export class Links {
         const xm = (p.x + q.x) / 2;
         if (xm > BR0 && xm < BR1) continue; // (the bridge is drawn whole, below)
         sweep(S, p, q, -HW2, HW2, top, top, UP, ROAD);
-        for (const d of [-HW2 + 0.5, HW2 - 0.65]) sweep(P, p, q, d, d + 0.15, lift, lift, UP, WHITE);
+        const atNorth = p.s > S4 && Math.abs(xm - NORTH.x) < NORTH.hw + 1; // (open on its right, south, where the north link joins)
+        for (const d of [-HW2 + 0.5, HW2 - 0.65]) if (!(atNorth && d > 0)) sweep(P, p, q, d, d + 0.15, lift, lift, UP, WHITE);
         if (Math.floor(dash / 6) % 2 === 0) sweep(P, p, q, -0.08, 0.08, lift, lift, UP, YELLOW);
         continue;
       }
@@ -370,7 +462,12 @@ export class Links {
         const a = spurAlong(s), b = spurAlong(Math.min(S4, s + STEP));
         runFence(a.x - a.fz * sg * FENCE, a.z + a.fx * sg * FENCE, b.x - b.fz * sg * FENCE, b.z + b.fx * sg * FENCE);
       }
-      runFence(Math.min(C2[0], spurAlong(Math.max(sG, S4)).x), fz, RIVER_BAND[1], fz);
+      const xs = Math.min(C2[0], spurAlong(Math.max(sG, S4)).x);
+      if (sg < 0) {
+        // (open where the north link comes up from town)
+        runFence(xs, fz, NORTH.x + NORTH.fence, fz);
+        runFence(NORTH.x - NORTH.fence, fz, RIVER_BAND[1], fz);
+      } else runFence(xs, fz, RIVER_BAND[1], fz);
       runFence(RIVER_BAND[0], fz, XE, fz);
       for (const xb of RIVER_BAND) runFence(xb, ZW + sg * BRW, xb, fz);
     }
@@ -393,6 +490,10 @@ export class Links {
     }
     // and coming along the run west, before the bridge (outside the fence, on its right)
     this.sign(B, this.spur, null, '⬆  STUNT YARD', BR1 + 60, ZW - FENCE - 3.4, Math.PI / 2, PLAIN);
+    // where the north link comes in: across the top of it, and either way along it for town
+    this.sign(B, this.spur, null, 'STUNT YARD  ➡', NORTH.x, ZW + FENCE + 3.4, Math.PI, PLAIN);
+    this.sign(B, this.spur, null, 'TOWN  ➡', NORTH.x + 70, ZW - FENCE - 3.4, Math.PI / 2, PLAIN);
+    this.sign(B, this.spur, null, '⬅  TOWN', NORTH.x - 70, ZW + FENCE + 3.4, -Math.PI / 2, PLAIN);
 
     this.meshes(this.spur, B, S, P);
     // for the minimap: the deck, then the road on the plain
@@ -428,7 +529,7 @@ export class Links {
   }
 
   // ranch fences (as Harbor Road's), all one instanced mesh, solid
-  fence(city, segs) {
+  fence(city, segs, group = this.spur) {
     const parts = [
       new THREE.BoxGeometry(0.2, 1.4, 0.2).translate(0, 0.7, 2),
       new THREE.BoxGeometry(0.08, 0.16, 4).translate(0, 1.15, 0),
@@ -452,7 +553,7 @@ export class Links {
     });
     // (no shadow: it's one long instanced mesh, so it'd be drawn whole into the shadow map every frame)
     im.computeBoundingSphere();
-    this.spur.add(im);
+    group.add(im);
   }
 
   // one mesh each for the solid parts, the road and the paint
@@ -473,13 +574,16 @@ export class Links {
   // street), the spur from the north-east, up on the highway, out on the north side or from the yard
   update(player) {
     this.east.visible = player.x > 120;
-    this.spur.visible = player.x > 240 || player.z > 300 || (player.x < -330 && player.z > 150) || player.y > 14;
+    const upNorth = Math.abs(player.x - NORTH.x) < NORTH.hw + 4 && player.z > 100; // (looking up the street it carries on from, near enough to see out of the fog)
+    this.spur.visible = player.x > 240 || player.z > 300 || (player.x < -330 && player.z > 150) || player.y > 14 || upNorth;
+    this.north.visible = player.z > 200 || upNorth || (this.spur.visible && player.z > 100);
   }
 
   // the minimap: the east link and the spur's road on the plain, then its deck over them
   drawMap(ctx, tx, tz, k) {
     ctx.fillStyle = '#5b5f68';
     ctx.fillRect(tx(EAST.x1), tz(EAST.z + EAST.hw), (EAST.x1 - EAST.x0) * k, 2 * EAST.hw * k);
+    ctx.fillRect(tx(NORTH.x + NORTH.hw), tz(NORTH.z1), 2 * NORTH.hw * k, (NORTH.z1 - NORTH.z0) * k);
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#5b5f68';
     ctx.lineWidth = 2 * HW2 * k;

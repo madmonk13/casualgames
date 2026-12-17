@@ -23,7 +23,7 @@ import { HR_HW, HR_FENCE } from './harborroad.js';
 import { mulberry32 } from './rng.js';
 import { ParkedCars } from './parked.js';
 import { YARD } from './stunts.js';
-import { SPUR_ZW } from './links.js';
+import { SPUR_ZW, YARD_LINK, yardLinkLine } from './links.js';
 import { River, RIVER_BAND, SPAN0, riverX, channelY } from './river.js';
 
 const PLAIN = -0.4; // the plain's height
@@ -114,6 +114,9 @@ export class Suburb {
     street('Elm St', line(CX, -RZ, CX, RZ), STREET_HW, { paint: true });
     // and on south from the foot of Elm St, out through the fence: Harbor Road, down to the harbor
     street('Harbor Rd', line(CX, -RZ, CX, WEST.z0), HR_HW, { paint: true });
+    // and Yard Rd, from the loop's north-east corner up past the stunt course to where the north spur
+    // comes in off the highway (links.js): out in the fields, so no houses or sidewalks along it
+    street('Yard Rd', yardLinkLine(loopZ(YARD_LINK.x, 1)), YARD_LINK.hw, { paint: true, walks: false, lots: false, edges: true });
     // the cul-de-sacs: from a point on a street, out a way, ending in a turning circle
     const culs = [
       [loopX(140, -1), 140, -1, 0, 55], [loopX(-140, -1), -140, -1, 0, 55],
@@ -210,6 +213,12 @@ export class Suburb {
       }
       if (s.paint) {
         const py = (x, z, pt) => roadY(x, z, pt) + 0.02;
+        if (s.edges) {
+          // white edge lines (as the spur's it carries on from), stopping short of the loop
+          const nearStart = (p) => Math.hypot(p.x - s.pts[0].x, p.z - s.pts[0].z) < 14;
+          strip(P, s, -s.hw + 0.5, -s.hw + 0.65, py, PAINT_W, nearStart);
+          strip(P, s, s.hw - 0.65, s.hw - 0.5, py, PAINT_W, nearStart);
+        }
         if (s.entry) {
           // a double yellow line, and white edge lines
           strip(P, s, -0.3, -0.12, py, PAINT_Y, (p, q) => nearJoin(p, q, 10) || onBridge(p, q));

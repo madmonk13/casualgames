@@ -77,6 +77,10 @@ export const HIGHWAY_GAP = 20; // half width of the gap left for it in the east 
 // road (links.js)
 export const EAST_LINK_Z = 1 * BLOCK - (BLOCKS * BLOCK) / 2;
 const EAST_LINK_GAP = ROAD_W / 2 + 1; // half width of its gap in the east edge buildings
+// and the middle north-south street (the tunnel's) carries on out through the north edge, down the
+// bank and up to the north spur (links.js)
+export const NORTH_LINK_X = TUNNEL_X;
+const NORTH_LINK_GAP = ROAD_W / 2 + 1; // half width of its gap in the north edge buildings
 // The suburb (see suburb.js): these east-west streets carry on out through gaps in the west edge
 // of town, down the bank and across to it
 export const SUBURB_STREETS = [2, 6];
@@ -532,7 +536,11 @@ export class City {
     const cuts = [];
     for (let i = 0; i <= BLOCKS; i++) cuts.push(streetAt(i) - ROAD_W / 2, streetAt(i) + ROAD_W / 2);
     const xs = [-wall, ...cuts, wall], inner = [-edge, ...cuts.filter((c) => c > -edge && c < edge), edge];
-    ground.strip(xs, edge, wall, 'x', CURB, pavement); // north
+    // north, leaving out the roadway where the middle street carries on (links.js draws it)
+    for (let k = 0; k < xs.length - 1; k++) {
+      if (Math.abs((xs[k] + xs[k + 1]) / 2 - NORTH_LINK_X) < ROAD_W / 2) continue;
+      ground.strip([xs[k], xs[k + 1]], edge, wall, 'x', CURB, pavement);
+    }
     // south, leaving out the roadway where the tunnel street carries on (it's the harbor's to draw)
     const tunnelRoad = (c) => Math.abs(c - TUNNEL_X) < ROAD_W / 2;
     for (let k = 0; k < xs.length - 1; k++) {
@@ -549,7 +557,10 @@ export class City {
       if (Math.abs(mid - EAST_LINK_Z) > ROAD_W / 2) ground.strip([sideCuts[k], sideCuts[k + 1]], edge, wall, 'z', CURB, pavement); // (links.js draws the east link there)
       if (!suburbRoadAt(mid)) ground.strip([sideCuts[k], sideCuts[k + 1]], -wall, -edge, 'z', CURB, pavement);
     }
-    ground.skirt(-edge, edge, edge, edge, 0, -1, 6, pavement);
+    ground.skirt(-edge, edge, NORTH_LINK_X - ROAD_W / 2, edge, 0, -1, 6, pavement);
+    ground.skirt(NORTH_LINK_X + ROAD_W / 2, edge, edge, edge, 0, -1, 6, pavement);
+    ground.skirt(NORTH_LINK_X - ROAD_W / 2, edge, NORTH_LINK_X - ROAD_W / 2, wall, 1, 0, 6, pavement);
+    ground.skirt(NORTH_LINK_X + ROAD_W / 2, edge, NORTH_LINK_X + ROAD_W / 2, wall, -1, 0, 6, pavement);
     ground.skirt(-edge, -edge, TUNNEL_X - ROAD_W / 2, -edge, 0, 1, 6, pavement);
     ground.skirt(TUNNEL_X + ROAD_W / 2, -edge, edge, -edge, 0, 1, 6, pavement);
     ground.skirt(edge, -edge, edge, EAST_LINK_Z - ROAD_W / 2, -1, 0, 6, pavement);
@@ -613,7 +624,7 @@ export class City {
       [-LIMIT, LIMIT, (t0, t1, d) => [-LIMIT - d, t0, -LIMIT, t1]], // west
     ];
     for (const [a, b, rect] of sides) {
-      const south = rect === sides[1][2], east = rect === sides[2][2], west = rect === sides[3][2];
+      const north = rect === sides[0][2], south = rect === sides[1][2], east = rect === sides[2][2], west = rect === sides[3][2];
       const westGap = (t) => SUBURB_STREETS.map(streetAt).find((zs) => t >= zs - SUBURB_GAP && t < zs + SUBURB_GAP);
       const westNext = (t, w) => SUBURB_STREETS.map(streetAt).find((zs) => t < zs - SUBURB_GAP && t + w > zs - SUBURB_GAP);
       for (let t = a; t < b;) {
@@ -648,6 +659,11 @@ export class City {
           t = HIGHWAY_Z + HIGHWAY_GAP;
           continue;
         }
+        // on the north side, one for the north link
+        if (north && t >= NORTH_LINK_X - NORTH_LINK_GAP && t < NORTH_LINK_X + NORTH_LINK_GAP) {
+          t = NORTH_LINK_X + NORTH_LINK_GAP;
+          continue;
+        }
         // and one for the east link
         if (east && t >= EAST_LINK_Z - EAST_LINK_GAP && t < EAST_LINK_Z + EAST_LINK_GAP) {
           t = EAST_LINK_Z + EAST_LINK_GAP;
@@ -655,6 +671,7 @@ export class City {
         }
         let w = Math.min(b - t, 12 + r() * 16);
         if (south && t < TUNNEL_X - PORTAL_HW && t + w > TUNNEL_X - PORTAL_HW) w = TUNNEL_X - PORTAL_HW - t;
+        if (north && t < NORTH_LINK_X - NORTH_LINK_GAP && t + w > NORTH_LINK_X - NORTH_LINK_GAP) w = NORTH_LINK_X - NORTH_LINK_GAP - t;
         if (east && t < HIGHWAY_Z - HIGHWAY_GAP && t + w > HIGHWAY_Z - HIGHWAY_GAP) w = HIGHWAY_Z - HIGHWAY_GAP - t;
         if (east && t < EAST_LINK_Z - EAST_LINK_GAP && t + w > EAST_LINK_Z - EAST_LINK_GAP) w = EAST_LINK_Z - EAST_LINK_GAP - t;
         if ((east || west) && t < RAIL_Z - RAIL_HW && t + w > RAIL_Z - RAIL_HW) w = RAIL_Z - RAIL_HW - t;
