@@ -176,14 +176,43 @@ body.lefty #row{flex-direction:row-reverse;}
 #expName{padding:8px 10px;border-radius:9px;border:1px solid #ffd54a;background:rgba(29,22,48,.9);color:#fff;font:700 1rem 'Segoe UI',Arial,sans-serif;}
 #expText{flex:1;min-height:200px;height:40vh;font:600 .68rem/1.4 ui-monospace,Menlo,monospace;background:#0c0f16;color:#bfe;border:1px solid #33405a;border-radius:8px;padding:8px;resize:vertical;}
 #expDlg .exp-btns{display:flex;gap:8px;justify-content:flex-end;}
-#histPanel{display:none;flex-direction:column;align-items:center;gap:8px;width:min(94vw,460px);max-height:calc(100dvh - 40px);overflow-y:auto;-webkit-overflow-scrolling:touch;}
+/* History: the same card again; the month calendar in a panel at the top, the chosen day's rounds as rows below */
+#histPanel{position:fixed;inset:0;z-index:44;display:none;align-items:center;justify-content:center;background:rgba(2,2,8,.6);box-sizing:border-box;
+  padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));}
 #histPanel.open{display:flex;}
-.hist-open .iconbtn{visibility:hidden;} .hist-open #ov{background:rgba(6,4,12,.88);}   /* the calendar is wide: nothing peeks over or through it */
+#histPanel .hd-card{width:min(100%,540px);max-height:min(100%,820px);display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;color:#ece6f8;background:rgba(18,14,28,.98);border:1px solid rgba(255,255,255,.18);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,.6);}
+#histPanel .hd-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 14px 10px;}
+#histPanel h3{margin:0;color:#ffd54a;font-size:1.2rem;letter-spacing:1px;}
+#histClose{width:40px;height:40px;flex:none;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;font-size:1.05rem;cursor:pointer;} #histClose:hover{background:rgba(255,255,255,.08);}
+#histPanel .hd-body{display:flex;flex-direction:column;gap:8px;padding:0 14px 14px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;min-height:0;scrollbar-color:#5a4a80 transparent;scrollbar-width:thin;}
+#histPanel .hd-sec{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid #3d3058;border-radius:11px;background:rgba(29,22,48,.9);}
+#histPanel .cal-head .mini{width:40px;height:40px;padding:0;border-radius:9px;border-color:transparent;background:rgba(255,255,255,.06);font-size:1.3rem;line-height:1;}
+#histPanel .cal-head .mini:not(:disabled):hover{background:#ffd54a;color:#181000;}
+#histPanel .cal-day{min-width:0;box-sizing:border-box;background:rgba(255,255,255,.05);border-color:transparent;}
+#histPanel .cal-day.has{border-color:#5d4c82;background:rgba(255,255,255,.08);}
+#histPanel .cal-day.sel{background:#ffd54a;border-color:#ffd54a;color:#181000;}
+#histPanel .cal-day.sel .cnt{color:#181000;}
+#histPanel .cal-sum{text-align:center;color:#d0c2ec;font-size:.8rem;font-weight:600;}
+#histPanel .cal-sum .mini{border-color:#ffd54a;background:transparent;}
+#histPanel .hrow{border:1px solid #3d3058;border-radius:11px;background:rgba(29,22,48,.9);}
+#histPanel .hhead{padding:10px 12px;min-height:56px;}
+#histPanel .hhead .hwhen,#histPanel .hhead .hopt{color:#d0c2ec;}
+#histPanel .hhead .hscore small{color:#d0c2ec;font-weight:700;}
+#histPanel .hcard{padding:2px 10px 10px;}
+#histPanel .hdel{flex-wrap:wrap;margin-top:8px;}
+#histPanel .hdel .mini{min-height:40px;border-radius:9px;border-color:#ffd54a;background:transparent;font-size:.8rem;}
+#histPanel .hdel .mini:hover,#histPanel .hdel .mini:active{background:#ffd54a;color:#181000;}
+#histPanel .hdel [data-act=replay]{background:#ffd54a;color:#181000;}
+#histPanel .hdel [data-act=del],#histPanel .hdel [data-act=no]{border-color:rgba(255,255,255,.25);}
+#histPanel .hdel [data-act=del]:hover,#histPanel .hdel [data-act=no]:hover{background:rgba(255,255,255,.08);color:#fff;}
+#histPanel button:focus-visible,#histPanel .cal-day:focus-visible{outline:2px solid #fff;outline-offset:2px;}
+@media (max-width:400px){ #histPanel .hd-body{padding:0 10px 12px;} #histPanel .hd-head{padding:12px 10px 8px;} #histPanel .hd-sec{padding:8px;} #histPanel .cal-grid{gap:3px;} }
+@media (max-height:480px){ #histPanel .hd-head{padding:10px 12px 6px;} #histPanel h3{font-size:1.05rem;} }
 #histList{width:100%;display:flex;flex-direction:column;gap:6px;}
 .cal-head{display:flex;align-items:center;justify-content:space-between;width:100%;}
 #calTitle{font-weight:800;color:#f2ecff;font-size:1.05rem;}
 .cal-head .mini:disabled{opacity:.3;cursor:default;}
-.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;width:100%;}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;width:100%;}
 .cal-dow{color:#a08cc0;font-size:.68rem;font-weight:700;text-align:center;padding-bottom:2px;}
 .cal-day{aspect-ratio:1;border-radius:8px;background:rgba(29,22,48,.75);border:1px solid #3a2d50;color:#9b8cb8;font:600 .72rem 'Segoe UI',Arial,sans-serif;display:flex;flex-direction:column;align-items:center;padding:3px 0 0;position:relative;}
 .cal-day.blank{visibility:hidden;}
@@ -218,11 +247,10 @@ body.lefty #row{flex-direction:row-reverse;}
 #coursePick .cp-course{grid-column:1/-1;text-align:center;color:#ffd54a;font-size:.85rem;font-weight:800;letter-spacing:2px;text-transform:uppercase;margin-bottom:-2px;}
 #coursePick button{justify-content:center;padding:13px 10px;font-size:1rem;}
 #ov p:empty,#cpLabel:empty{display:none;}
-#ov.panel>p{display:none;}
-#coursePick .cp-label,#histPanel .cp-label{color:#a08cc0;font-size:.78rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;}
-#coursePick .cp-row,#histPanel .cp-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;}
-#coursePick button,#histPanel .cp-row button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:92px;padding:10px 14px;border-radius:9px;border:1px solid #ffd54a;background:rgba(29,22,48,.9);color:#f2ecff;font-weight:800;font-size:.95rem;cursor:pointer;}
-#coursePick button small,#histPanel .cp-row button small{font-weight:600;font-size:.68rem;color:#bfb2d8;}
+#coursePick .cp-label{color:#a08cc0;font-size:.78rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;}
+#coursePick .cp-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;}
+#coursePick button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:92px;padding:10px 14px;border-radius:9px;border:1px solid #ffd54a;background:rgba(29,22,48,.9);color:#f2ecff;font-weight:800;font-size:.95rem;cursor:pointer;}
+#coursePick button small{font-weight:600;font-size:.68rem;color:#bfb2d8;}
 #coursePick button.last{background:#ffd54a;color:#181000;} #coursePick button.last small{color:#4a3a00;}
 #startbtn{margin-top:6px;padding:11px 34px;background:#ffd54a;color:#181000;border:none;border-radius:8px;
   font-size:clamp(.95rem,2.6vw,1.15rem);font-weight:800;cursor:pointer;letter-spacing:1px;}
@@ -435,13 +463,17 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
   <p></p>
   <div id="coursePick"><div class="cp-label" id="cpLabel">Choose a course</div>
     <div class="cp-grid"><button data-c="courses" class="wide">Courses</button><button data-c="gen" class="wide">Course Generator</button><button data-c="range" class="wide">Driving Range</button><button data-c="hist" class="wide">History</button></div></div>
-  <div id="histPanel"><div class="cp-label">History</div>
-    <div class="cal-head"><button class="mini" id="calPrev" aria-label="Previous month">‹</button><span id="calTitle"></span><button class="mini" id="calNext" aria-label="Next month">›</button></div>
-    <div class="cal-grid" id="calGrid"></div><div class="cal-sum" id="calSum"></div><div id="histList"></div>
-    <div class="cp-row"><button id="histBack">Back<small>to courses</small></button></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.46 · Updated Dec 17, 2026</div>
+  <div id="ver">Version 0.9.47 · Updated Dec 17, 2026</div>
 </div>
+<div id="histPanel" role="dialog" aria-modal="true" aria-labelledby="hdTitle"><div class="hd-card">
+  <div class="hd-head"><h3 id="hdTitle">History</h3><button id="histClose" aria-label="Close">✕</button></div>
+  <div class="hd-body">
+   <div class="hd-sec"><div class="cal-head"><button class="mini" id="calPrev" aria-label="Previous month">‹</button><span id="calTitle"></span><button class="mini" id="calNext" aria-label="Next month">›</button></div>
+    <div class="cal-grid" id="calGrid"></div><div class="cal-sum" id="calSum"></div></div>
+   <div id="histList"></div>
+  </div>
+</div></div>
 <div id="genPanel" role="dialog" aria-modal="true" aria-labelledby="gdTitle"><div class="gd-card">
   <div class="gd-head"><h3 id="gdTitle">Course Generator</h3><button id="gdClose" aria-label="Close">✕</button></div>
   <div class="gd-body">
@@ -4602,7 +4634,7 @@ function drawTour(){ if(!tour.open) return; const S=TOUR[tour.i], W=innerWidth, 
     else if(U.t-12>=ch+8){ x=cx-cw/2; y=U.t-12-ch; }
     else { const room=Math.max(W-U.r,U.l)-24; cw=Math.min(340,room); card.style.width=cw+'px'; ch=card.offsetHeight; x=W-U.r>U.l?U.r+12:U.l-12-cw; y=cy-ch/2; } }
   card.style.left=Math.max(12,Math.min(W-cw-12,x))+'px'; card.style.top=Math.max(12,Math.min(Hh-ch-12,y))+'px'; }
-function showStart(mode,show){ const ov=document.getElementById('ov'), sb=document.getElementById('startbtn'); ov.classList.remove('panel'); delete ov.dataset.t; if(document.getElementById('histPanel').classList.contains('open')) openHist(false); document.getElementById('genPanel').classList.remove('open'); document.getElementById('coursePick').style.display=''; delete sb.dataset.was;
+function showStart(mode,show){ const ov=document.getElementById('ov'), sb=document.getElementById('startbtn'); if(document.getElementById('histPanel').classList.contains('open')) openHist(false); document.getElementById('genPanel').classList.remove('open'); document.getElementById('coursePick').style.display=''; delete sb.dataset.was;
   sb.style.display=mode==='resume'||mode==='newgame'?'':'none'; sb.textContent=mode==='resume'?'CONTINUE ROUND':'BACK TO ROUND';
   if(mode==='resume'&&resumeSave){ const g=resumeSave, sm=document.createElement('small'); let nm='', no=g.holeIdx+1;
     try{ if(g.course==='range') nm='Driving Range'; else if(g.course==='gen'&&g.gen) nm=courseTitle(g.gen); else if(g.course!=='test'){ nm=builtinLabel(g.course); if((courseOf(g.course)||{}).part==='back') no+=9; } }catch(e){}
@@ -4612,9 +4644,6 @@ function showStart(mode,show){ const ov=document.getElementById('ov'), sb=docume
   if(mode==='newgame'){ ov.querySelector('h2').textContent=OV_TITLE; ov.querySelector('p').innerHTML='Starting a new round ends the one you\'re playing.'; }
   if(show!==false) ov.classList.add('show'); }
 let OV_TITLE='';
-// the Generated Course and History panels take over the card: the round's scorecard and score title step aside, and come back on Back
-function ovPanel(on){ const ov=document.getElementById('ov'), h=ov.querySelector('h2'); if(on===ov.classList.contains('panel')) return; ov.classList.toggle('panel',on);
-  if(on){ ov.dataset.t=h.textContent; if(OV_TITLE) h.textContent=OV_TITLE; } else if(ov.dataset.t!=null){ h.textContent=ov.dataset.t; delete ov.dataset.t; } }
 // ── Generate: pick a theme and a seed (a fresh one is offered; type one to replay a course), or a saved course ──
 let genTheme='default', genDiff='normal', genHoles=18, genOpt=parseOpt('');
 function openGen(on){ document.getElementById('genPanel').classList.toggle('open',on);   /* a modal over the home screen */
@@ -4664,10 +4693,7 @@ document.getElementById('expDlg').addEventListener('click',e=>{ if(e.target.id==
 document.getElementById('genExport').addEventListener('click',()=>{ const sd=cleanSeed(document.getElementById('genSeed').value)||newSeed(); document.getElementById('genSeed').value=sd;
   const c={seed:sd,theme:genTheme,diff:genDiff,holes:genHoles,opt:optKey(genOpt)}, e=savedFind(c); showExport(c,e&&e.name||''); });
 // ── History: every finished round, tap one for its scorecard ──
-function openHist(on){ document.getElementById('histPanel').classList.toggle('open',on); ovPanel(on); document.body.classList.toggle('hist-open',on); document.getElementById('coursePick').style.display=on?'none':'';
-  const sb=document.getElementById('startbtn'), p=document.querySelector('#ov p'), h2=document.querySelector('#ov h2');
-  if(on){ sb.dataset.hwas=sb.style.display; sb.style.display='none'; p.dataset.hwas=p.style.display; p.style.display='none'; h2.dataset.hwas=h2.style.display; h2.style.display='none'; openCal(); }
-  else { if(sb.dataset.hwas!=null){ sb.style.display=sb.dataset.hwas; delete sb.dataset.hwas; } if(p.dataset.hwas!=null){ p.style.display=p.dataset.hwas; delete p.dataset.hwas; } if(h2.dataset.hwas!=null){ h2.style.display=h2.dataset.hwas; delete h2.dataset.hwas; } } }
+function openHist(on){ document.getElementById('histPanel').classList.toggle('open',on); if(on) openCal(); }   /* a modal over the home screen */
 // History is a month calendar: a day you played shows the ball you finished with (a count if there's more than one round);
 // tap it for that day's rounds, and a round for its scorecard
 const cal={y:0,m:0,day:null}, thumbCache={};
@@ -4711,10 +4737,12 @@ function drawHist(){ const all=roundHistory(), first=new Date(cal.y,cal.m,1), da
     box.appendChild(row); } }
 document.getElementById('calPrev').addEventListener('click',()=>{ if(--cal.m<0){ cal.m=11; cal.y--; } cal.day=null; drawHist(); });
 document.getElementById('calNext').addEventListener('click',()=>{ if(++cal.m>11){ cal.m=0; cal.y++; } cal.day=null; drawHist(); });
-document.getElementById('histBack').addEventListener('click',()=>openHist(false));
-// the Courses picker, grouped by difficulty (easiest first within each group). A course not listed here goes under Normal
+document.getElementById('histClose').addEventListener('click',()=>openHist(false));
+document.getElementById('histPanel').addEventListener('click',e=>{ if(e.target.id==='histPanel') openHist(false); });
+window.addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.getElementById('histPanel').classList.contains('open')&&!document.getElementById('expDlg').classList.contains('open')) openHist(false); });
+// the Courses picker, grouped by difficulty and listed alphabetically within each group. A course not listed here goes under Normal
 const COURSE_TIERS=[['Easy',['vineridge','pixelpines','cactuswren','haybale','starfall']],['Normal',['founders','kestrel','parrotcreek','snowcap','loonlake']],['Hard',['amberleaf','echogorge','ashfield','sandpiper','palmcrest']],['Extreme',['cinder','redrock','driftstone','highrise','frostreach']]];
-const tierCourses=i=>{ const listed=new Set(COURSE_TIERS.flatMap(t=>t[1])), [lbl,ids]=COURSE_TIERS[i]; return ids.map(id=>COURSES.find(C=>C.id===id)).filter(Boolean).concat(lbl==='Normal'?COURSES.filter(C=>!listed.has(C.id)):[]); };
+const tierCourses=i=>{ const listed=new Set(COURSE_TIERS.flatMap(t=>t[1])), [lbl,ids]=COURSE_TIERS[i]; return ids.map(id=>COURSES.find(C=>C.id===id)).filter(Boolean).concat(lbl==='Normal'?COURSES.filter(C=>!listed.has(C.id)):[]).sort((a,b)=>a.name.localeCompare(b.name)); };   /* alphabetical within each tab */
 const courseYds=C=>Math.round(C.holes.reduce((a,h)=>a+(h.len||0)*YD,0)/10)*10;
 let cdTier=0;
 function cdShow(i){ cdTier=i; const tabs=document.getElementById('cdTabs'), list=document.getElementById('cdList');
