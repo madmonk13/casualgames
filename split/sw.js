@@ -1,9 +1,9 @@
-// Split service worker: precaches the app shell so the game plays offline.
+// Containment service worker: precaches the app shell so the game plays offline.
 // Bump VERSION when shipping changes to force a fresh precache.
-const VERSION='split-v2';
+const VERSION='split-v15';
 const SHELL=[
   './', 'index.html', 'manifest.webmanifest',
-  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
 ];
 
 self.addEventListener('install', e=>{

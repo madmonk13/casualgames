@@ -3,69 +3,97 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<title>Split</title>
+<title>Containment</title>
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0a0e1a">
+<meta name="theme-color" content="#05101a">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Split">
+<meta name="apple-mobile-web-app-title" content="Containment">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{width:100dvw;height:100dvh;background:#0a0e1a;font-family:'Segoe UI',Arial,sans-serif;color:#fff;
+html,body{width:100dvw;height:100dvh;background:#05101a;font-family:'Segoe UI',Arial,sans-serif;color:#fff;
   user-select:none;-webkit-user-select:none;touch-action:none;overflow:hidden;display:flex;flex-direction:column;}
-#hud{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;padding-top:max(6px,env(safe-area-inset-top));background:rgba(0,0,0,.55);z-index:6;}
-#stats{flex:1;display:flex;align-items:center;justify-content:center;gap:clamp(8px,3vw,26px);font-weight:800;font-size:clamp(.82rem,3.4vw,1.15rem);letter-spacing:.5px;}
-#stats .st{display:flex;flex-direction:column;align-items:center;line-height:1.1;}
-#stats .st small{font-size:.6em;font-weight:700;letter-spacing:1.5px;color:#8090b4;}
-#stats .fill b{color:#ffd54a;} #stats .lives b{color:#ff6b7d;}
-.ib{border:none;background:none;color:#cfd8ea;width:38px;height:38px;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:.9;padding:0;flex-shrink:0;}
-.ib:hover{opacity:1;} .ib svg{width:26px;height:26px;display:block;}
-#orient{width:auto;padding:0 10px;gap:6px;border:1px solid #33405a;border-radius:9px;background:#1a2130;font-weight:800;font-size:.8rem;}
-#orient svg{width:22px;height:22px;}
+/* top bar: padded by the safe-area insets so nothing sits under the Dynamic Island or notch (top in portrait, left/right in landscape) */
+#hud{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:6px;z-index:21;
+  padding:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));
+  position:relative;background:linear-gradient(180deg,rgba(0,6,12,.85),rgba(2,12,20,.6));}
+/* hazard tape under the top bar */
+#hud::after{content:'';position:absolute;left:0;right:0;bottom:-3px;height:3px;background:repeating-linear-gradient(-45deg,#f5b700 0 7px,#14181c 7px 14px);opacity:.85;}
+#stats{flex:1;min-width:0;display:flex;align-items:stretch;justify-content:center;gap:clamp(4px,1.6vw,12px);font-variant-numeric:tabular-nums;}
+#stats .st{flex:0 1 auto;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;
+  padding:4px clamp(6px,2.2vw,14px);border-radius:10px;background:rgba(80,180,230,.07);border:1px solid rgba(120,210,255,.12);}
+#stats .st small{font-size:clamp(.5rem,2vw,.66rem);font-weight:700;letter-spacing:1px;color:#7fa0b8;}
+#stats .st b{font-size:clamp(.95rem,4.2vw,1.2rem);font-weight:800;white-space:nowrap;}
+#stats .fill b{color:#7fe8ff;text-shadow:0 0 10px rgba(60,200,255,.6);} #stats .lives b{color:#ff6b7d;}
+#stats .score{min-width:clamp(58px,17vw,92px);}
+.ib{border:none;background:none;color:#cfd8ea;width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:.9;padding:0;flex-shrink:0;-webkit-tap-highlight-color:transparent;}
+.ib:hover{opacity:1;} .ib:active{background:rgba(255,255,255,.1);} .ib svg{width:26px;height:26px;display:block;}
+#orient{border:1px solid #2c4658;background:#10202c;}
+#orient svg{width:24px;height:24px;}
 #orient.hide{display:none;}
+/* on touchscreens the wall-direction button floats where a thumb can reach it */
+#orient.fab{position:absolute;z-index:7;width:58px;height:58px;border-radius:50%;background:#10202c;border:2px solid #f5b700;color:#f5b700;
+  box-shadow:0 6px 18px rgba(0,0,0,.5);opacity:1;}
+#orient.fab svg{width:30px;height:30px;}
+#orient.fab.bottom{right:calc(14px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));}
+#orient.fab.side{right:calc(10px + env(safe-area-inset-right));top:50%;transform:translateY(-50%);}
+#safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}
+/* phones on their side: one slim row with the labels beside the numbers */
+@media (orientation:landscape) and (max-height:500px){
+  #hud{padding-top:max(4px,env(safe-area-inset-top));padding-bottom:4px;}
+  #stats .st{flex-direction:row;align-items:baseline;gap:6px;padding:3px 10px;}
+  #stats .st b{font-size:1rem;}
+  .ib{width:40px;height:40px;}
+}
 #stage{flex:1;position:relative;min-height:0;overflow:hidden;}
 #stage canvas{display:block;width:100%;height:100%;}
 #msg{position:absolute;top:50%;left:0;right:0;transform:translateY(-50%);text-align:center;font-size:clamp(1.8rem,9vw,3.8rem);font-weight:900;letter-spacing:3px;
-  pointer-events:none;z-index:5;opacity:0;transition:opacity .2s;color:#ffd54a;text-shadow:0 0 30px rgba(0,0,0,.85),0 4px 0 rgba(0,0,0,.5);}
+  pointer-events:none;z-index:5;opacity:0;transition:opacity .2s;color:#8ff0ff;text-shadow:0 0 26px rgba(60,200,255,.7),0 4px 0 rgba(0,0,0,.5);}
 #msg.show{opacity:1;}
-#hint{position:absolute;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));text-align:center;font-size:.8rem;color:#8090b4;pointer-events:none;z-index:4;transition:opacity .4s;}
+#hint{position:absolute;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));text-align:center;font-size:.8rem;color:#6f8ea6;pointer-events:none;z-index:4;transition:opacity .4s;padding:0 16px;}
 #hint.gone{opacity:0;}
-#ov{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;
-  background:radial-gradient(ellipse at center,rgba(6,10,20,.6) 0%,rgba(6,10,20,.9) 100%);opacity:0;pointer-events:none;transition:opacity .25s;}
+#hint.withfab{text-align:left;padding:0 86px 0 calc(16px + env(safe-area-inset-left));bottom:calc(28px + env(safe-area-inset-bottom));}
+#ov{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;
+  padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+  background:radial-gradient(ellipse at center,rgba(6,40,60,.6) 0%,rgba(2,10,16,.93) 100%);opacity:0;pointer-events:none;transition:opacity .25s;}
 #ov.show{opacity:1;pointer-events:auto;}
-#ov h2{font-size:clamp(2rem,9vw,3.4rem);letter-spacing:3px;color:#ffd54a;text-shadow:0 0 24px rgba(255,170,0,.5);}
-#ov p{color:#cfd8ea;font-size:clamp(.85rem,2.6vw,1rem);line-height:1.6;max-width:420px;}
-#ov p b{color:#ffd54a;}
+#ov h2{font-size:clamp(1.7rem,8.5vw,3.2rem);letter-spacing:3px;color:#f5b700;text-shadow:0 0 24px rgba(255,170,0,.45);}
+#ov .tref{width:clamp(54px,16vw,78px);height:auto;fill:#f5b700;filter:drop-shadow(0 0 14px rgba(255,180,0,.45));}
+#ov p{color:#cfe2ec;font-size:clamp(.85rem,2.6vw,1rem);line-height:1.6;max-width:420px;}
+#ov p b{color:#7fe8ff;}
 .modes{display:flex;flex-direction:column;gap:9px;width:min(320px,86vw);}
-.btn{flex:1;padding:12px 10px;border:1px solid #33405a;border-radius:10px;background:#1a2130;color:#e6ecf8;font-size:1rem;font-weight:800;cursor:pointer;letter-spacing:.5px;}
-.btn:hover{border-color:#5a6a90;}
-.btn.primary{background:#ffd54a;border-color:#ffd54a;color:#181000;}
+.btn{flex:1;padding:12px 10px;border:1px solid #2c4658;border-radius:10px;background:#10202c;color:#e2eef6;font-size:1rem;font-weight:800;cursor:pointer;letter-spacing:.5px;}
+.btn:hover{border-color:#4f7890;}
+.btn.primary{background:#f5b700;border-color:#f5b700;color:#1a1200;}
 .btn small{display:block;font-size:.7rem;font-weight:600;opacity:.7;margin-top:2px;}
 .btn.hide{display:none;}
-a.back{color:#67769c;font-size:.8rem;text-decoration:none;margin-top:4px;}
-a.back:hover{color:#9fb0d8;text-decoration:underline;}
 #settings{position:fixed;inset:0;z-index:26;display:none;align-items:center;justify-content:center;background:rgba(2,4,8,.62);}
 #settings.open{display:flex;}
-.modal-card{width:min(94vw,440px);max-height:88vh;overflow:auto;display:flex;flex-direction:column;gap:16px;background:rgba(14,18,28,.98);
+.modal-card{width:min(94vw,440px);max-height:88vh;overflow:auto;display:flex;flex-direction:column;gap:16px;background:rgba(6,18,28,.98);
   border:1px solid rgba(255,255,255,.15);border-radius:16px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.6);}
-@media (max-width:520px){ .modal-card{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:none;} }
+@media (max-width:520px){ .modal-card{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:none;
+  padding:max(22px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));} }
+#settingsClose{min-width:44px;min-height:44px;}
 .modal-head{display:flex;align-items:center;justify-content:space-between;}
-.modal-head h3{color:#ffd54a;font-size:1.2rem;letter-spacing:1px;}
+.modal-head h3{color:#f5b700;font-size:1.2rem;letter-spacing:1px;}
 #settingsClose{background:none;border:none;color:#9fb0d8;font-size:1.3rem;cursor:pointer;padding:4px 6px;}
 .sec-label{color:#9fb0d8;font-size:.8rem;letter-spacing:.5px;margin-bottom:8px;text-transform:uppercase;}
-.seg{display:flex;border:1px solid #3d3058;border-radius:9px;overflow:hidden;}
+.seg{display:flex;border:1px solid #2c4658;border-radius:9px;overflow:hidden;}
 .seg label{flex:1;cursor:pointer;display:flex;}
 .seg input{position:absolute;opacity:0;pointer-events:none;}
-.seg span{flex:1;display:flex;flex-direction:column;justify-content:center;padding:9px 4px;text-align:center;background:#1d1630;color:#ddd3ee;font-size:.88rem;font-weight:700;border-left:1px solid #3d3058;}
+.seg span{flex:1;display:flex;flex-direction:column;justify-content:center;padding:9px 4px;text-align:center;background:#0f1c27;color:#d3e4ee;font-size:.88rem;font-weight:700;border-left:1px solid #2c4658;}
 .seg label:first-child span{border-left:none;}
 .seg span small{display:block;font-size:.68rem;font-weight:600;opacity:.75;}
-.seg input:checked+span{background:#ffd54a;color:#181000;}
+.seg input:checked+span{background:#f5b700;color:#1a1200;}
 .seg input:focus-visible+span{outline:2px solid #fff;outline-offset:-3px;}
+.lvlrow{display:flex;gap:8px;}
+.lvlrow select{flex:1;min-width:0;padding:10px;border:1px solid #2c4658;border-radius:10px;background:#0f1c27;color:#e2eef6;font-size:.9rem;font-weight:700;}
+.lvlrow .btn{flex:0 0 auto;padding:10px 18px;}
 .help{color:#8f9cbd;font-size:.82rem;line-height:1.55;}
-.help b{color:#cfd8ea;}
+.help b{color:#cfe2ec;}
 </style>
 </head>
 <body>
@@ -74,21 +102,22 @@ a.back:hover{color:#9fb0d8;text-decoration:underline;}
   <div id="stats">
     <div class="st"><small>LEVEL</small><b id="sLevel">1</b></div>
     <div class="st lives"><small>LIVES</small><b id="sLives">2</b></div>
-    <div class="st fill"><small>FILLED</small><b id="sFill">0%</b></div>
-    <div class="st"><small>SCORE</small><b id="sScore">0</b></div>
+    <div class="st fill"><small>CONTAINED</small><b id="sFill">0%</b></div>
+    <div class="st score"><small>SCORE</small><b id="sScore">0</b></div>
   </div>
   <button class="ib" id="orient" title="Wall direction (Space / right-click)" aria-label="Wall direction"></button>
   <button class="ib" id="mute" title="Mute" aria-label="Mute"></button>
 </div>
 <div id="stage"><div id="msg"></div><div id="hint"></div></div>
+<div id="safe"></div>
 <div id="ov" class="show">
-  <h2 id="ovTitle">SPLIT</h2>
-  <p id="ovText">Build walls to <b>box in the bouncing orbs</b>. Any space with no orb in it fills up. Fill <b>75%</b> of the field to clear the level. If an orb touches a wall while it's still growing, that half breaks and you lose a life.</p>
+  <svg class="tref" viewBox="-50 -50 100 100" aria-hidden="true"><path d="M9.60 0A9.60 9.60 0 1 0 -9.60 0A9.60 9.60 0 1 0 9.60 0ZM7.20 12.47L24.00 41.57A48 48 0 0 1 -24.00 41.57L-7.20 12.47A14.40 14.40 0 0 0 7.20 12.47ZM-14.40 0.00L-48.00 0.00A48 48 0 0 1 -24.00 -41.57L-7.20 -12.47A14.40 14.40 0 0 0 -14.40 0.00ZM7.20 -12.47L24.00 -41.57A48 48 0 0 1 48.00 -0.00L14.40 -0.00A14.40 14.40 0 0 0 7.20 -12.47Z"/></svg>
+  <h2 id="ovTitle">CONTAINMENT</h2>
+  <p id="ovText">Build walls to <b>trap the loose neutrons</b>. Any space with no neutron in it is sealed off. Contain <b>75%</b> of the core to clear the level. If a neutron touches a wall while it's still building, that half breaks and you lose a life.</p>
   <div class="modes">
     <button class="btn primary" id="playBtn">Play</button>
     <button class="btn hide" id="resumeBtn">Resume</button>
   </div>
-  <a class="back" href="../index.html">← All games</a>
 </div>
 <div id="settings">
   <div class="modal-card">
@@ -109,6 +138,9 @@ a.back:hover{color:#9fb0d8;text-decoration:underline;}
     <div class="modes" style="width:100%">
       <button class="btn" id="restartBtn">Restart from level 1</button>
     </div>
+    <div><div class="sec-label"><label for="lvlSel">Level select (testing)</label></div>
+      <div class="lvlrow"><select id="lvlSel"></select><button class="btn" id="lvlGo">Start</button></div>
+    </div>
   </div>
 </div>
 <script>
@@ -117,6 +149,33 @@ a.back:hover{color:#9fb0d8;text-decoration:underline;}
 const EMPTY=0, SOLID=1, ARM_A=2, ARM_B=3;
 const GOAL=0.75;
 const BALL_R=0.42;
+const TUNNEL_MAX=1;
+const XE_R=0.62, XE_CAP=3, XE_WARN=1.5, XE_COOL=1.2, XE_RANGE=4.5;
+const XE_PULL=2;
+const NUC_R=0.72, FAST_R=0.34, FAST_LIFE=5, FAST_MAX=6, NUC_COOL=1.2;
+// hand-tuned opening levels (neutrons, nuclei, quantum particles), then a slow climb with caps so the core never gets impossibly crowded
+// columns: neutrons, nuclei, quantum particles, xenon; xenon is relief, so it shows up on the busier levels
+const LEVELS=[[2,0,0,0],[3,0,0,0],[2,1,0,0],[3,1,0,0],[4,0,0,1],[3,2,0,0],[4,1,0,1],[4,2,0,1],[3,1,1,0],[4,1,1,1],[3,2,1,0],[4,2,1,1]];
+const FIRST_NUCLEUS=LEVELS.findIndex(l=>l[1]>0)+1;
+const FIRST_QUANTUM=LEVELS.findIndex(l=>l[2]>0)+1;
+const FIRST_XENON=LEVELS.findIndex(l=>l[3]>0)+1;
+function levelSpec(n){
+  if(n<=LEVELS.length){ const [a,b,c,d]=LEVELS[n-1]; return {neutrons:a, nuclei:b, quanta:c, xenon:d}; }
+  const k=n-LEVELS.length, neutrons=Math.min(6,4+Math.floor(k/3));
+  return {neutrons, nuclei:Math.min(3,2+Math.floor(k/4)), quanta:Math.min(2,1+Math.floor(k/4)), xenon:1};
+}
+function describeSpec(sp){
+  const a=[`<b>${sp.neutrons}</b> neutron${sp.neutrons===1?'':'s'}`];
+  if(sp.nuclei) a.push(`<b>${sp.nuclei}</b> nucle${sp.nuclei===1?'us':'i'}`);
+  if(sp.quanta) a.push(`<b>${sp.quanta}</b> quantum particle${sp.quanta===1?'':'s'}`);
+  if(sp.xenon) a.push(`<b>${sp.xenon}</b> xenon`);
+  return a.length>2?a.slice(0,-1).join(', ')+' and '+a[a.length-1]:a.join(' and ');
+}
+const INTRO={
+  [FIRST_NUCLEUS]:'<b>New: fissile nucleus.</b> When a neutron strikes it, it throws off a fast neutron that fades after 5 seconds. Fast neutrons break walls like any other, but can\'t keep an area from sealing. Seal one in for a bonus.',
+  [FIRST_XENON]:'<b>New: xenon.</b> A neutron poison that helps you. It pulls in nearby neutrons and soaks them up, up to three. When it\'s full it flashes red and bursts, letting them all go. It never breaks walls, but like any particle it keeps its area from sealing.',
+  [FIRST_QUANTUM]:'<b>New: quantum particle.</b> It tunnels straight through single-thickness walls. To hold it, build walls in pairs or up against existing shielding. It breaks walls that are still building, like a neutron.'
+};
 const WALL_SPEED=14;
 const HELP={
   click:'<b>Click or tap</b> an empty spot to start a wall there; it grows both ways until it reaches the edge or another wall. <b>Space</b>, <b>right-click</b> or the ↔ button switches between horizontal and vertical.',
@@ -142,7 +201,9 @@ let level=1, lives=2, score=0, interior=0, filled=0;
 let orient='h';
 let phase='menu';
 let flashes=[];
+let labels=[];
 let shake=0;
+const LABEL_LIFE=1.5;
 
 const $=id=>document.getElementById(id);
 const stage=$('stage'), cv=document.createElement('canvas'), ctx=cv.getContext('2d');
@@ -160,11 +221,34 @@ function tone(freq, dur, type, vol, slide){
   g.gain.setValueAtTime(vol||0.15,t); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
   o.connect(g).connect(a.destination); o.start(t); o.stop(t+dur+0.02);
 }
+// Geiger-counter tick: a tiny decaying noise burst, throttled so a busy core crackles rather than roars
+let noiseBuf=null, lastTick=0;
+function tick(){
+  if(settings.muted || !ac || ac.state!=='running') return;
+  const now=ac.currentTime;
+  if(now-lastTick<0.035 || Math.random()<0.35) return;
+  lastTick=now;
+  if(!noiseBuf){
+    noiseBuf=ac.createBuffer(1,Math.round(ac.sampleRate*0.012),ac.sampleRate);
+    const d=noiseBuf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);
+  }
+  const src=ac.createBufferSource(), g=ac.createGain();
+  src.buffer=noiseBuf; g.gain.value=0.09+Math.random()*0.05;
+  src.connect(g).connect(ac.destination); src.start();
+}
 const sfx={
-  place(){ tone(520,0.08,'triangle',0.12); },
-  done(){ tone(660,0.09,'triangle',0.13); setTimeout(()=>tone(880,0.12,'triangle',0.12),70); },
-  fill(){ tone(440,0.25,'sine',0.12,880); },
-  broke(){ tone(220,0.35,'sawtooth',0.12,70); },
+  tick,
+  tunnel(){ tone(1100,0.18,'sine',0.06,320); setTimeout(()=>tone(700,0.12,'sine',0.04,1400),60); },
+  fission(){ tone(1500,0.08,'square',0.045,600); tone(260,0.3,'sine',0.11,820); },
+  xeGulp(){ tone(320,0.16,'sine',0.12,140); },
+  xeWarn(){ [0,250,500,750,1000].forEach(d=>setTimeout(()=>tone(980,0.06,'square',0.04),d)); },
+  xeBurst(){ tone(140,0.35,'sawtooth',0.1,520); setTimeout(()=>tone(660,0.2,'triangle',0.08,1200),40); },
+  absorb(){ tone(880,0.14,'sine',0.09,1320); },
+  place(){ tone(180,0.07,'square',0.06,120); },
+  done(){ tone(150,0.12,'square',0.08,70); setTimeout(()=>tone(95,0.16,'sine',0.14),40); },
+  fill(){ tone(220,0.35,'sine',0.12,660); setTimeout(()=>tone(330,0.3,'sine',0.07,990),60); },
+  broke(){ [0,150,300].forEach((d,i)=>setTimeout(()=>tone(i%2?470:620,0.13,'square',0.07),d)); },
   clear(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,0.2,'triangle',0.13),i*110)); },
   over(){ [392,330,262].forEach((f,i)=>setTimeout(()=>tone(f,0.3,'triangle',0.13),i*180)); }
 };
@@ -175,27 +259,34 @@ function set(x,y,v){ grid[y*cols+x]=v; }
 
 function startLevel(n){
   level=n;
-  const r=stage.getBoundingClientRect();
-  const portrait=r.height>r.width*1.1;
+  const r=stage.getBoundingClientRect(), s=safeInsets();
+  const portrait=(r.height-s.b)>(r.width-s.l-s.r)*1.1;
   const longSide=36, shortSide=22;
   cols=(portrait?shortSide:longSide)+2;
   rows=(portrait?longSide:shortSide)+2;
   grid=new Uint8Array(cols*rows);
   for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) if(x===0||y===0||x===cols-1||y===rows-1) set(x,y,SOLID);
   interior=(cols-2)*(rows-2); filled=0;
-  arms=[]; flashes=[];
-  lives=n+1;
+  arms=[]; flashes=[]; labels=[]; clearPending=false;
+  const sp=levelSpec(n);
+  lives=Math.max(2,sp.neutrons+sp.nuclei+sp.quanta);
   balls=[];
-  const speed=Math.min(7+n*0.45,13);
-  for(let i=0;i<n+1;i++){
+  const speed=Math.min(7+n*0.3,11);
+  const kinds=[...Array(sp.nuclei).fill('nucleus'),...Array(sp.xenon).fill('xenon'),...Array(sp.neutrons).fill('n'),...Array(sp.quanta).fill('quantum')];
+  for(const kind of kinds){
     let x,y,tries=0;
     do{ x=2+Math.random()*(cols-4); y=2+Math.random()*(rows-4); tries++; }
-    while(tries<50 && balls.some(b=>Math.hypot(b.x-x,b.y-y)<3));
-    balls.push({x,y,vx:(Math.random()<.5?-1:1)*speed,vy:(Math.random()<.5?-1:1)*speed,hue:(i*67+190)%360});
+    while(tries<50 && balls.some(b=>Math.hypot(b.x-x,b.y-y)<3.5));
+    const v=kind==='nucleus'?speed*0.45:kind==='xenon'?speed*0.5:speed;
+    const b={x,y,kind,r:kind==='nucleus'?NUC_R:kind==='xenon'?XE_R:BALL_R,vx:(Math.random()<.5?-1:1)*v,vy:(Math.random()<.5?-1:1)*v,seed:Math.random()*100};
+    if(kind==='nucleus'){ b.cool=0; b.flash=0; }
+    if(kind==='xenon'){ b.held=0; b.warn=0; b.cool=0; b.flash=0; b.nspeed=speed; }
+    balls.push(b);
   }
   resize(); updateHud();
   phase='play';
-  showMsg('LEVEL '+n, 1100);
+  showMsg('CORE '+n, 1100);
+  saveSession();
 }
 
 // ---------- walls ----------
@@ -230,6 +321,7 @@ function stepArms(dt){
 function completeArm(a){
   a.done=true; a.prog=0;
   for(const [x,y] of a.cells) set(x,y,SOLID);
+  ejectQuanta();
   filled+=a.cells.length;
   score+=a.cells.length;
   sfx.done();
@@ -244,12 +336,23 @@ function breakArm(a){
   arms=arms.filter(x=>!x.done);
   updateHud();
   if(lives<=0) gameOver();
+  else { addLivesLabel(a.cells); saveSession(); }
+}
+// flash the lives left where the wall broke, in red, kept inside the field
+function addLivesLabel(cells){
+  let sx=0,sy=0;
+  for(const [x,y] of cells){ sx+=x; sy+=y; }
+  const size=3;
+  const x=Math.max(1+size*0.9,Math.min(cols-1-size*0.9,sx/cells.length+.5));
+  const y=Math.max(1+size*0.6,Math.min(rows-1-size*0.6,sy/cells.length+.5));
+  labels.push({x,y,size,text:'\u2665 '+lives,sub:lives===1?'LAST LIFE!':'LIVES LEFT',t:0,fill:'#ff6b7d',glow:'rgba(255,60,90,.85)',subFill:'#ffd6dc'});
 }
 // fill every region of the field that no orb can reach; growing walls count as open space
 function fillEnclosed(){
   const seen=new Uint8Array(cols*rows);
   const stack=[];
   for(const b of balls){
+    if(b.kind==='fast') continue;
     const i=(b.y|0)*cols+(b.x|0);
     if(!seen[i] && grid[i]!==SOLID){ seen[i]=1; stack.push(i); }
   }
@@ -266,41 +369,143 @@ function fillEnclosed(){
     filled+=newly.length;
     score+=newly.length*2*level;
     flashes.push({cells:newly,t:0,kind:'fill'});
+    addCaptureLabel(newly);
     sfx.fill();
   }
+  absorbFast();
   updateHud();
+  saveSession();
   if(filled/interior>=GOAL) levelClear();
 }
 
-// ---------- orbs ----------
+// flash the running total inside the biggest area that just filled; sizes are kept in cells so a resize can't break them
+function addCaptureLabel(cells){
+  const mark=new Map();
+  for(const [x,y] of cells) mark.set(y*cols+x,-1);
+  let bestComp=null;
+  for(const [k] of mark){
+    if(mark.get(k)!==-1) continue;
+    const comp=[], stack=[k]; mark.set(k,0);
+    while(stack.length){
+      const i=stack.pop(); comp.push(i);
+      for(const j of [i-1,i+1,i-cols,i+cols]) if(mark.get(j)===-1){ mark.set(j,0); stack.push(j); }
+    }
+    if(!bestComp || comp.length>bestComp.length) bestComp=comp;
+  }
+  let sx=0,sy=0,x0=cols,y0=rows,x1=0,y1=0;
+  for(const i of bestComp){
+    const x=i%cols, y=(i/cols)|0;
+    sx+=x; sy+=y; x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y);
+  }
+  const mx=sx/bestComp.length, my=sy/bestComp.length;
+  let px=0,py=0,bd=Infinity;
+  for(const i of bestComp){
+    const x=i%cols, y=(i/cols)|0, d=(x-mx)**2+(y-my)**2;
+    if(d<bd){ bd=d; px=x; py=y; }
+  }
+  const bw=x1-x0+1, bh=y1-y0+1;
+  const size=Math.min(bh*0.6, bw/2.1, 5);
+  const gain=Math.round(cells.length/interior*100);
+  labels.push({x:px+.5, y:py+.5, size, text:Math.floor(filled/interior*100)+'%', sub:gain>=1?'+'+gain+'%':'', t:0});
+}
+
+// a quantum particle or xenon left inside a wall as it finishes pops out to the nearest open cell, preferring the way it was heading
+function ejectQuanta(){
+  for(const b of balls){
+    if((b.kind!=='quantum' && b.kind!=='xenon') || cellAt(b.x,b.y)!==SOLID) continue;
+    const sx=Math.sign(b.vx)||1, sy=Math.sign(b.vy)||1;
+    const dirs=[[sx,0],[0,sy],[-sx,0],[0,-sy]];
+    const start=(b.y|0)*cols+(b.x|0), seen=new Set([start]), q=[start];
+    while(q.length){
+      const i=q.shift();
+      if(grid[i]===EMPTY){ b.x=i%cols+.5; b.y=((i/cols)|0)+.5; break; }
+      for(const [dx,dy] of dirs){
+        const x=i%cols+dx, y=((i/cols)|0)+dy, j=y*cols+x;
+        if(x>0&&y>0&&x<cols-1&&y<rows-1&&!seen.has(j)){ seen.add(j); q.push(j); }
+      }
+    }
+  }
+}
+// fast neutrons sealed into shielding are absorbed for a bonus
+function absorbFast(){
+  let got=false;
+  balls=balls.filter(b=>{
+    if(b.kind!=='fast' || cellAt(b.x,b.y)!==SOLID) return true;
+    const pts=25*level; score+=pts; got=true;
+    labels.push({x:b.x,y:b.y,size:1.6,text:'+'+pts,sub:'',t:0,fill:'#ffc36b',glow:'rgba(255,140,30,.85)'});
+    return false;
+  });
+  if(got) sfx.absorb();
+}
+
+// ---------- particles ----------
 function cellAt(x,y){ return grid[(y|0)*cols+(x|0)]; }
 function hitArm(id){
   const a=arms.find(a=>a.id===id && !a.done);
   if(a) breakArm(a);
 }
+function isBorder(x,y){ x|=0; y|=0; return x<=0||y<=0||x>=cols-1||y>=rows-1; }
+// how a quantum particle gets through: when its leading edge meets finished wall, count the wall cells straight ahead on its centre line;
+// thin enough (and not the outer frame) and it hops across in one step, but only if the spot just past the wall is completely open
+function wallRun(x,y,dx,dy){
+  x|=0; y|=0;
+  let n=0;
+  while(at(x,y)===SOLID){
+    if(isBorder(x,y) || ++n>TUNNEL_MAX) return 0;
+    x+=dx; y+=dy;
+  }
+  return n;
+}
+function boxClear(cx,cy,r){
+  for(let y=Math.floor(cy-r);y<=Math.floor(cy+r);y++) for(let x=Math.floor(cx-r);x<=Math.floor(cx+r);x++){
+    if(x<1||y<1||x>=cols-1||y>=rows-1) return false;
+    if(at(x,y)!==EMPTY) return false;
+  }
+  return true;
+}
+function tryHop(b,axis,s,edge){
+  const e=0.002, r=b.r, w=Math.floor(edge);
+  if(axis==='x'){
+    const n=wallRun(w,b.y,s,0);
+    if(!n) return false;
+    const nx=s>0 ? w+n+r+e : w-n+1-r-e;
+    if(!boxClear(nx,b.y,r)) return false;
+    b.hop={x:b.x,y:b.y,t:0.3}; b.x=nx;
+  }else{
+    const n=wallRun(b.x,w,0,s);
+    if(!n) return false;
+    const ny=s>0 ? w+n+r+e : w-n+1-r-e;
+    if(!boxClear(b.x,ny,r)) return false;
+    b.hop={x:b.x,y:b.y,t:0.3}; b.y=ny;
+  }
+  sfx.tunnel();
+  return true;
+}
 function moveBall(b,dt){
-  const r=BALL_R, e=0.001;
+  const r=b.r, e=0.001, q=b.kind==='quantum';
   let nx=b.x+b.vx*dt;
   const sx=Math.sign(b.vx), edgeX=nx+sx*r;
-  let bounced=false;
-  for(const yy of [b.y-r+e,b.y+r-e]){
+  let bounced=false, wall=false;
+  for(const yy of [b.y-r+e,b.y,b.y+r-e]){
     const c=cellAt(edgeX,yy);
-    if(c===SOLID){ bounced=true; }
-    else if(c===ARM_A||c===ARM_B){ hitArm(c); bounced=true; }
+    if(c===SOLID){ bounced=true; wall=true; }
+    else if(c===ARM_A||c===ARM_B){ if(b.kind!=='xenon') hitArm(c); bounced=true; }
     if(phase!=='play') return;
   }
-  if(bounced){ b.vx=-b.vx; nx=b.x; }
+  if(bounced && q && wall && tryHop(b,'x',sx,edgeX)) return;
+  if(bounced){ b.vx=-b.vx; nx=b.x; sfx.tick(); }
   b.x=nx;
   let ny=b.y+b.vy*dt;
   const sy=Math.sign(b.vy), edgeY=ny+sy*r;
-  bounced=false;
-  for(const xx of [b.x-r+e,b.x+r-e]){
+  bounced=false; wall=false;
+  for(const xx of [b.x-r+e,b.x,b.x+r-e]){
     const c=cellAt(xx,edgeY);
-    if(c===SOLID){ bounced=true; }
-    else if(c===ARM_A||c===ARM_B){ hitArm(c); bounced=true; }
+    if(c===SOLID){ bounced=true; wall=true; }
+    else if(c===ARM_A||c===ARM_B){ if(b.kind!=='xenon') hitArm(c); bounced=true; }
     if(phase!=='play') return;
   }
-  if(bounced){ b.vy=-b.vy; ny=b.y; }
+  if(bounced && q && wall && tryHop(b,'y',sy,edgeY)) return;
+  if(bounced){ b.vy=-b.vy; ny=b.y; sfx.tick(); }
   b.y=ny;
 }
 function stepBalls(dt){
@@ -311,11 +516,98 @@ function stepBalls(dt){
     stepArms(h);
     if(phase!=='play') return;
     for(const b of balls){ overlapArms(b); if(phase!=='play') return; }
+    collide(h);
   }
+  balls=balls.filter(b=>b.kind!=='fast' || b.age<b.life);
+}
+// turn a particle back off a nucleus by flipping whichever of its velocity components points into it
+function deflect(b,nx,ny){
+  let hit=false;
+  if(Math.abs(nx)>0.38 && b.vx*nx<0){ b.vx=-b.vx; hit=true; }
+  if(Math.abs(ny)>0.38 && b.vy*ny<0){ b.vy=-b.vy; hit=true; }
+  return hit;
+}
+// xenon soaks up neutrons that touch it; once full it warns, then bursts them back out in four diagonals
+function xenonStep(h,born){
+  for(const x of balls){
+    if(x.kind!=='xenon') continue;
+    x.cool=Math.max(0,x.cool-h);
+    if(x.warn>0){
+      x.warn-=h;
+      if(x.warn<=0){
+        x.warn=0; x.cool=XE_COOL; x.flash=0.5;
+        const dirs=[[1,1],[-1,-1],[1,-1],[-1,1]];
+        for(let i=0;i<x.held;i++){
+          const [dx,dy]=dirs[i%4];
+          born.push({x:x.x,y:x.y,kind:'n',r:BALL_R,vx:dx*x.nspeed,vy:dy*x.nspeed,seed:Math.random()*100});
+        }
+        x.held=0; sfx.xeBurst();
+      }
+      continue;
+    }
+    if(x.cool>0 || x.held>=XE_CAP) continue;
+    // pull: a neutron in range turns its heading toward the xenon at constant speed; the turn rate grows as 1/distance, so once it's well inside it can't orbit and always lands
+    for(const b of balls){
+      if(b.kind!=='n') continue;
+      const dx=x.x-b.x, dy=x.y-b.y, d=Math.hypot(dx,dy);
+      if(d>=XE_RANGE || d<0.01) continue;
+      b.pulled=true;
+      const sp=Math.hypot(b.vx,b.vy), want=Math.atan2(dy,dx), cur=Math.atan2(b.vy,b.vx);
+      let diff=want-cur; diff=Math.atan2(Math.sin(diff),Math.cos(diff));
+      const turn=Math.min(Math.abs(diff), XE_PULL*(1-d/XE_RANGE)*sp/d*h);
+      const a=cur+Math.sign(diff)*turn;
+      b.vx=Math.cos(a)*sp; b.vy=Math.sin(a)*sp;
+    }
+    for(const b of balls){
+      if(b.kind!=='n' || b.dead) continue;
+      if(Math.hypot(b.x-x.x,b.y-x.y)>=x.r+b.r) continue;
+      b.dead=true; x.held++; sfx.xeGulp();
+      if(x.held>=XE_CAP){ x.warn=XE_WARN; sfx.xeWarn(); break; }
+    }
+  }
+  if(balls.some(b=>b.dead)) balls=balls.filter(b=>!b.dead);
+  for(const b of balls){
+    if(b.kind!=='n') continue;
+    if(b.pulled){ b.pulled=false; continue; }
+    const sp=Math.hypot(b.vx,b.vy), lo=sp*0.3;
+    if(Math.abs(b.vx)>=lo && Math.abs(b.vy)>=lo) continue;
+    if(Math.abs(b.vx)<lo) b.vx=(Math.sign(b.vx)||1)*lo;
+    if(Math.abs(b.vy)<lo) b.vy=(Math.sign(b.vy)||1)*lo;
+    const m=Math.hypot(b.vx,b.vy); b.vx*=sp/m; b.vy*=sp/m;
+  }
+  for(const a of balls) if(a.kind==='xenon') for(const b of balls){
+    if(b===a || b.kind!=='xenon' || b.seed<a.seed) continue;
+    const dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy)||0.001;
+    if(d<a.r+b.r){ deflect(b,dx/d,dy/d); deflect(a,-dx/d,-dy/d); }
+  }
+}
+// neutrons bounce off nuclei and knock out a short-lived fast neutron; fast neutrons pass through, so there's no runaway chain
+function collide(h){
+  const born=[];
+  for(const b of balls) if(b.kind==='fast') b.age+=h;
+  xenonStep(h,born);
+  for(const u of balls){
+    if(u.kind!=='nucleus') continue;
+    u.cool=Math.max(0,u.cool-h);
+    for(const b of balls){
+      if(b===u || b.kind==='fast' || b.kind==='quantum') continue;
+      const dx=b.x-u.x, dy=b.y-u.y, d=Math.hypot(dx,dy)||0.001;
+      if(d>=u.r+b.r) continue;
+      if(b.kind==='nucleus' || b.kind==='xenon'){ deflect(b,dx/d,dy/d); continue; }
+      if(!deflect(b,dx/d,dy/d) || u.cool>0) continue;
+      if(balls.filter(x=>x.kind==='fast').length+born.length>=FAST_MAX) continue;
+      u.cool=NUC_COOL; u.flash=0.5;
+      const fs=Math.hypot(b.vx,b.vy)/Math.SQRT2*1.3;
+      born.push({x:u.x,y:u.y,kind:'fast',r:FAST_R,vx:(dx>0?-1:1)*fs,vy:(dy>0?-1:1)*fs,age:0,life:FAST_LIFE,seed:Math.random()*100});
+      sfx.fission();
+    }
+  }
+  balls.push(...born);
 }
 // a wall started on top of an orb, or grown into one, breaks even if the orb isn't moving toward it
 function overlapArms(b){
-  const r=BALL_R;
+  if(b.kind==='xenon') return;
+  const r=b.r;
   for(let y=Math.floor(b.y-r);y<=Math.floor(b.y+r);y++) for(let x=Math.floor(b.x-r);x<=Math.floor(b.x+r);x++){
     const c=at(x,y);
     if(c!==ARM_A && c!==ARM_B) continue;
@@ -325,28 +617,70 @@ function overlapArms(b){
 }
 
 // ---------- game flow ----------
+// reaching the goal freezes the neutrons and blocks input, but a wall half that's still building gets to finish before the results show
+let clearPending=false;
 function levelClear(){
-  phase='clear';
+  if(phase!=='play') return;
+  phase='clear'; clearPending=true;
+}
+function finishClear(){
+  clearPending=false;
   const pct=Math.round(filled/interior*100);
   const bonus=lives*100*level + Math.max(0,pct-75)*50*level;
   score+=bonus;
   saveBest(); updateHud();
+  try{ sessionStorage.setItem(SESSION_KEY, JSON.stringify({next:level+1, score})); }catch(e){}
   sfx.clear();
   setTimeout(()=>{
-    showOverlay('LEVEL '+level+' CLEAR', `Filled <b>${pct}%</b> with <b>${lives}</b> ${lives===1?'life':'lives'} to spare. Bonus <b>+${bonus.toLocaleString()}</b>.<br>Next up: <b>${level+2}</b> orbs.`, 'Next level', ()=>startLevel(level+1));
+    showOverlay('CORE '+level+' CONTAINED', `Contained <b>${pct}%</b> with <b>${lives}</b> ${lives===1?'life':'lives'} to spare. Bonus <b>+${bonus.toLocaleString()}</b>.<br>Next up: ${describeSpec(levelSpec(level+1))}.${INTRO[level+1]?'<br><br>'+INTRO[level+1]:''}`, 'Next level', ()=>startLevel(level+1));
   }, 700);
 }
 function gameOver(){
   phase='over';
+  try{ sessionStorage.removeItem(SESSION_KEY); }catch(e){}
   const isBest=score>best;
   saveBest();
   sfx.over();
   setTimeout(()=>{
-    showOverlay('GAME OVER', `You reached level <b>${level}</b> with <b>${score.toLocaleString()}</b> points.${isBest?'<br><b>New best!</b>':'<br>Best: <b>'+best.toLocaleString()+'</b>'}`, 'Play again', newGame);
+    showOverlay('MELTDOWN', `You reached level <b>${level}</b> with <b>${score.toLocaleString()}</b> points.${isBest?'<br><b>New best!</b>':'<br>Best: <b>'+best.toLocaleString()+'</b>'}`, 'Play again', newGame);
   }, 800);
 }
 function saveBest(){ if(score>best){ best=score; try{ localStorage.setItem('split.best',best); }catch(e){} } }
 function newGame(){ score=0; startLevel(1); }
+
+// ---------- session save ----------
+// the game in progress lives in sessionStorage, so a reload or a trip away from the tab picks up where you left off; walls still building are dropped
+const SESSION_KEY='split.session';
+function saveSession(){
+  if(phase!=='play' && phase!=='paused') return;
+  try{
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({
+      level, score, lives, cols, rows, filled, interior, orient,
+      grid:Array.from(grid,v=>v===SOLID?1:0).join(''),
+      balls:balls.map(b=>({...b}))
+    }));
+  }catch(e){}
+}
+function restoreSession(){
+  let d=null;
+  try{ d=JSON.parse(sessionStorage.getItem(SESSION_KEY)||'null'); }catch(e){}
+  if(!d) return false;
+  if(d.next || d.filled/d.interior>=GOAL){
+    const nxt=d.next||d.level+1;
+    score=d.score; level=nxt-1; updateHud();
+    showOverlay('WELCOME BACK', `<b>${score.toLocaleString()}</b> points so far.<br>Next up, core <b>${nxt}</b>: ${describeSpec(levelSpec(nxt))}.${INTRO[nxt]?'<br><br>'+INTRO[nxt]:''}`, 'Continue', ()=>startLevel(nxt));
+    return true;
+  }
+  if(!d.grid || d.grid.length!==d.cols*d.rows) return false;
+  level=d.level; score=d.score; lives=d.lives; cols=d.cols; rows=d.rows;
+  filled=d.filled; interior=d.interior; orient=d.orient||'h';
+  grid=Uint8Array.from(d.grid,ch=>+ch);
+  balls=d.balls; arms=[]; flashes=[]; labels=[]; clearPending=false;
+  resize(); updateHud(); updateOrientBtn();
+  phase='play'; pause();
+  $('ovTitle').textContent='WELCOME BACK';
+  return true;
+}
 
 let ovAction=null, pausedFrom=null;
 function showOverlay(title, html, label, action){
@@ -360,7 +694,7 @@ function pause(){
   if(phase!=='play') return;
   pausedFrom='play'; phase='paused';
   $('ovTitle').textContent='PAUSED';
-  $('ovText').innerHTML=`Level <b>${level}</b> · <b>${Math.floor(filled/interior*100)}%</b> filled · <b>${score.toLocaleString()}</b> points`;
+  $('ovText').innerHTML=`Level <b>${level}</b> · <b>${Math.floor(filled/interior*100)}%</b> contained · <b>${score.toLocaleString()}</b> points`;
   $('playBtn').textContent='New game'; ovAction=newGame;
   $('resumeBtn').classList.remove('hide');
   $('ov').classList.add('show');
@@ -376,16 +710,37 @@ function updateHud(){
   $('sFill').textContent=interior?Math.floor(filled/interior*100)+'%':'0%';
   $('sScore').textContent=score.toLocaleString();
 }
+// touchscreens get a floating button near the thumb (bottom in portrait, right edge in landscape); mouse users keep it in the top bar
+function fabMode(){ return isTouch && settings.ctl==='click'; }
 function updateOrientBtn(){
   const b=$('orient');
   b.innerHTML=orient==='h'?ICON_H:ICON_V;
   b.classList.toggle('hide', settings.ctl!=='click');
+  const fab=fabMode();
+  if(fab && b.parentNode!==stage) stage.appendChild(b);
+  if(!fab && b.parentNode!==$('hud')) $('hud').insertBefore(b,$('mute'));
+  b.classList.toggle('fab',fab);
+  placeFab();
+}
+function placeFab(){
+  const b=$('orient'), side=fabMode() && fabSide();
+  b.classList.toggle('side',side);
+  b.classList.toggle('bottom',fabMode() && !side);
+  $('hint').classList.toggle('withfab',fabMode() && !side);
+}
+function safeInsets(){
+  const s=getComputedStyle($('safe'));
+  return {t:parseFloat(s.paddingTop)||0,r:parseFloat(s.paddingRight)||0,b:parseFloat(s.paddingBottom)||0,l:parseFloat(s.paddingLeft)||0};
+}
+function fabSide(){
+  const r=stage.getBoundingClientRect(), s=safeInsets();
+  return (r.width-s.l-s.r) > (r.height-s.b);
 }
 function updateMuteBtn(){ $('mute').innerHTML=settings.muted?ICON_MUTE:ICON_SND; }
 function toggleOrient(){ orient=orient==='h'?'v':'h'; updateOrientBtn(); }
 let hintShown=true;
 function showHint(){
-  $('hint').textContent=settings.ctl==='swipe'?'Swipe across the field to build a wall':(isTouch?'Tap to build a wall · ↔ button switches direction':'Click to build a wall · Space or right-click switches direction');
+  $('hint').textContent=settings.ctl==='swipe'?'Swipe across the field to build a wall':(isTouch?'Tap to build a wall · the round button switches direction':'Click to build a wall · Space or right-click switches direction');
   $('hint').classList.remove('gone'); hintShown=true;
 }
 function hideHint(){ if(hintShown){ $('hint').classList.add('gone'); hintShown=false; } }
@@ -397,23 +752,145 @@ function resize(){
   dpr=Math.min(window.devicePixelRatio||1,3);
   W=r.width; H=r.height;
   cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  placeFab();
   if(!cols) return;
+  // keep the field clear of the home indicator, side notch/island and the floating button; the canvas itself still fills edge to edge
+  const s=safeInsets(), fab=fabMode(), side=fab && fabSide();
+  const x0=s.l, x1=W-s.r-(side?76:0), y0=0, y1=H-s.b-(fab&&!side?74:18);
   const pad=Math.min(12,W*0.02);
-  cell=Math.max(4,Math.floor(Math.min((W-pad*2)/cols,(H-pad*2-18)/rows)*dpr)/dpr);
-  ox=Math.round((W-cell*cols)/2*dpr)/dpr; oy=Math.round((H-cell*rows)/2*dpr)/dpr;
+  cell=Math.max(4,Math.floor(Math.min((x1-x0-pad*2)/cols,(y1-y0-pad*2)/rows)*dpr)/dpr);
+  ox=Math.round((x0+(x1-x0-cell*cols)/2)*dpr)/dpr; oy=Math.round((y0+(y1-y0-cell*rows)/2)*dpr)/dpr;
   pattern=null;
 }
 let pattern=null;
-function fillPattern(){
-  if(pattern) return pattern;
-  const s=Math.max(6,Math.round(cell*dpr*0.9));
+// cached tile patterns, drawn in device pixels and mapped back so one tile is exactly one cell
+function tile(draw){
+  const s=Math.max(4,Math.round(cell*dpr));
   const p=document.createElement('canvas'); p.width=p.height=s;
-  const g=p.getContext('2d');
-  g.fillStyle='#24305a'; g.fillRect(0,0,s,s);
-  g.strokeStyle='rgba(120,150,255,.22)'; g.lineWidth=Math.max(1,s/8);
-  g.beginPath(); g.moveTo(0,s); g.lineTo(s,0); g.moveTo(-s/2,s/2); g.lineTo(s/2,-s/2); g.moveTo(s/2,s*1.5); g.lineTo(s*1.5,s/2); g.stroke();
-  pattern=ctx.createPattern(p,'repeat');
+  draw(p.getContext('2d'),s);
+  const pat=ctx.createPattern(p,'repeat');
+  if(pat.setTransform) pat.setTransform(new DOMMatrix().scale(1/dpr));
+  return pat;
+}
+function patterns(){
+  if(pattern) return pattern;
+  pattern={
+    // fuel-assembly lattice: a faint pin ring in every cell
+    lattice:tile((g,s)=>{
+      g.strokeStyle='rgba(110,210,255,.07)'; g.lineWidth=1; g.strokeRect(.5,.5,s,s);
+      g.strokeStyle='rgba(120,220,255,.075)'; g.lineWidth=Math.max(1,s/14);
+      g.beginPath(); g.arc(s/2,s/2,s*0.27,0,Math.PI*2); g.stroke();
+    }),
+    // contained area: cooled lead-grey shielding plate with a hatch
+    shield:tile((g,s)=>{
+      g.fillStyle='#262e36'; g.fillRect(0,0,s,s);
+      g.strokeStyle='rgba(255,255,255,.055)'; g.lineWidth=Math.max(1,s/9);
+      g.beginPath(); g.moveTo(0,s); g.lineTo(s,0); g.moveTo(-s/2,s/2); g.lineTo(s/2,-s/2); g.moveTo(s/2,s*1.5); g.lineTo(s*1.5,s/2); g.stroke();
+      g.fillStyle='rgba(0,0,0,.18)'; g.fillRect(0,s-Math.max(1,s/12),s,Math.max(1,s/12));
+    }),
+    // hazard tape for the outer frame
+    hazard:tile((g,s)=>{
+      g.fillStyle='#14181c'; g.fillRect(0,0,s,s);
+      g.fillStyle='#e0a800'; g.beginPath();
+      g.moveTo(0,0); g.lineTo(s/2,0); g.lineTo(0,s/2); g.closePath();
+      g.moveTo(s,0); g.lineTo(s,s/2); g.lineTo(s/2,s); g.lineTo(0,s); g.closePath();
+      g.fill();
+    })
+  };
   return pattern;
+}
+// a nucleus is a slowly turning cluster of protons (amber) and neutrons (pale steel) with an amber glow; a fission sends a ring outward
+function drawNucleus(b,px,py,rr,t){
+  const halo=ctx.createRadialGradient(px,py,rr*0.4,px,py,rr*2.2);
+  halo.addColorStop(0,'rgba(255,170,40,.45)'); halo.addColorStop(1,'rgba(255,120,0,0)');
+  ctx.fillStyle=halo; ctx.fillRect(px-rr*2.2,py-rr*2.2,rr*4.4,rr*4.4);
+  if(b.flash>0){
+    const k=b.flash/0.5;
+    ctx.strokeStyle=`rgba(255,220,150,${k})`; ctx.lineWidth=Math.max(1.5,rr*0.18);
+    ctx.beginPath(); ctx.arc(px,py,rr*(1+(1-k)*2.4),0,Math.PI*2); ctx.stroke();
+  }
+  const rot=t/1500+b.seed, sr=rr*0.44;
+  const pts=[];
+  for(let i=0;i<6;i++){ const a=rot+i*Math.PI/3; pts.push([px+Math.cos(a)*rr*0.54,py+Math.sin(a)*rr*0.54,i%2===0]); }
+  pts.push([px,py,false]);
+  for(const [x,y,proton] of pts){
+    const g=ctx.createRadialGradient(x-sr*.35,y-sr*.35,sr*.1,x,y,sr);
+    if(proton){ g.addColorStop(0,'#fff0c8'); g.addColorStop(.5,'#ffb02e'); g.addColorStop(1,'#9a5200'); }
+    else { g.addColorStop(0,'#f2fbff'); g.addColorStop(.5,'#9fb8c8'); g.addColorStop(1,'#3e5666'); }
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,sr,0,Math.PI*2); ctx.fill();
+  }
+}
+// a quantum particle never quite sits in one place: violet ghosts jitter around a core, with a probability ripple
+function drawQuantum(b,px,py,rr,t){
+  if(b.hop){
+    const k=b.hop.t/0.3, hx=b.hop.x*cell, hy=b.hop.y*cell;
+    const g=ctx.createLinearGradient(hx,hy,px,py);
+    g.addColorStop(0,`rgba(200,150,255,${0.15*k})`); g.addColorStop(1,`rgba(235,210,255,${0.85*k})`);
+    ctx.strokeStyle=g; ctx.lineWidth=rr*1.4*k+1; ctx.beginPath(); ctx.moveTo(hx,hy); ctx.lineTo(px,py); ctx.stroke();
+    ctx.fillStyle=`rgba(210,170,255,${0.5*k})`; ctx.beginPath(); ctx.arc(hx,hy,rr*(1+(1-k)),0,Math.PI*2); ctx.fill();
+  }
+  const halo=ctx.createRadialGradient(px,py,0,px,py,rr*3);
+  halo.addColorStop(0,'rgba(190,130,255,.5)'); halo.addColorStop(1,'rgba(150,80,255,0)');
+  ctx.fillStyle=halo; ctx.fillRect(px-rr*3,py-rr*3,rr*6,rr*6);
+  const ph=(t/700+b.seed)%1;
+  ctx.strokeStyle=`rgba(210,170,255,${0.5*(1-ph)})`; ctx.lineWidth=Math.max(1,rr*0.15);
+  ctx.beginPath(); ctx.arc(px,py,rr*(1.1+ph*1.6),0,Math.PI*2); ctx.stroke();
+  for(let k=0;k<3;k++){
+    const a=t/90*(k+1)+b.seed*(k+3), d=rr*0.55;
+    ctx.fillStyle='rgba(200,150,255,.32)';
+    ctx.beginPath(); ctx.arc(px+Math.cos(a)*d,py+Math.sin(a*1.3)*d,rr*0.85,0,Math.PI*2); ctx.fill();
+  }
+  const core=ctx.createRadialGradient(px,py,0,px,py,rr);
+  core.addColorStop(0,'#ffffff'); core.addColorStop(.45,'#ead6ff'); core.addColorStop(1,'#9a5cff');
+  ctx.fillStyle=core; ctx.beginPath(); ctx.arc(px,py,rr*0.9,0,Math.PI*2); ctx.fill();
+}
+// xenon: a dark green globe with three slots round the rim that light as it fills; full, it throbs red before bursting
+function drawXenon(b,px,py,rr,t){
+  const warn=b.warn>0, k=warn?0.5+0.5*Math.sin(t/60):0;
+  // pull field: a faint green well with rings drifting inward, shown only while it can absorb
+  if(!warn && b.cool<=0 && b.held<XE_CAP){
+    const R=XE_RANGE*cell;
+    const well=ctx.createRadialGradient(px,py,rr,px,py,R);
+    well.addColorStop(0,'rgba(60,230,140,.10)'); well.addColorStop(1,'rgba(60,230,140,0)');
+    ctx.fillStyle=well; ctx.beginPath(); ctx.arc(px,py,R,0,Math.PI*2); ctx.fill();
+    ctx.lineWidth=1;
+    for(let i=0;i<2;i++){
+      const ph=((t/1600+b.seed+i/2)%1), rad=R*(1-ph)+rr*ph;
+      ctx.strokeStyle=`rgba(110,255,170,${0.22*Math.sin(Math.PI*ph)})`;
+      ctx.beginPath(); ctx.arc(px,py,rad,0,Math.PI*2); ctx.stroke();
+    }
+  }
+  const halo=ctx.createRadialGradient(px,py,rr*0.5,px,py,rr*2.4);
+  halo.addColorStop(0,warn?`rgba(255,60,60,${0.45+0.35*k})`:'rgba(60,230,140,.35)'); halo.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle=halo; ctx.fillRect(px-rr*2.4,py-rr*2.4,rr*4.8,rr*4.8);
+  if(b.flash>0){
+    const f=b.flash/0.5;
+    ctx.strokeStyle=`rgba(150,255,200,${f})`; ctx.lineWidth=Math.max(1.5,rr*0.16);
+    ctx.beginPath(); ctx.arc(px,py,rr*(1+(1-f)*2.6),0,Math.PI*2); ctx.stroke();
+  }
+  const g=ctx.createRadialGradient(px-rr*.3,py-rr*.35,rr*.1,px,py,rr);
+  g.addColorStop(0,warn?'#ffb3a8':'#a8ffd0'); g.addColorStop(.45,warn?'#b3262b':'#1d8a56'); g.addColorStop(1,warn?'#3a0608':'#06301d');
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(px,py,rr,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle=warn?'rgba(255,140,130,.9)':'rgba(120,255,180,.7)'; ctx.lineWidth=Math.max(1,rr*0.1);
+  ctx.beginPath(); ctx.arc(px,py,rr*0.97,0,Math.PI*2); ctx.stroke();
+  for(let i=0;i<XE_CAP;i++){
+    const a=-Math.PI/2+i*Math.PI*2/XE_CAP+t/2400, sx=px+Math.cos(a)*rr*0.55, sy=py+Math.sin(a)*rr*0.55, on=i<b.held;
+    ctx.fillStyle=on?(warn?'#fff2f0':'#e6fff1'):'rgba(0,0,0,.45)';
+    if(on){ ctx.shadowColor=warn?'#ff5a5a':'#5dffa8'; ctx.shadowBlur=rr*0.6; }
+    ctx.beginPath(); ctx.arc(sx,sy,rr*0.2,0,Math.PI*2); ctx.fill();
+    ctx.shadowBlur=0;
+  }
+}
+// radiation trefoil: hub plus three 60-degree blades, one pointing down
+function trefoil(cx,cy,R){
+  const r=R*0.2, ri=R*0.3;
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2);
+  for(const c of [90,210,330]){
+    const a0=(c-30)*Math.PI/180, a1=(c+30)*Math.PI/180;
+    ctx.moveTo(cx+ri*Math.cos(a0),cy+ri*Math.sin(a0));
+    ctx.arc(cx,cy,R,a0,a1); ctx.arc(cx,cy,ri,a1,a0,true); ctx.closePath();
+  }
+  ctx.fill();
 }
 const preview={on:false,cx:0,cy:0,o:'h'};
 function wallExtent(cx,cy,o){
@@ -424,32 +901,42 @@ function wallExtent(cx,cy,o){
   return [cx-dx*a,cy-dy*a,cx+dx*b,cy+dy*b];
 }
 function draw(t){
+  t=t||performance.now();
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.fillStyle='#0a0e1a'; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#05101a'; ctx.fillRect(0,0,W,H);
   if(!grid) return;
   let sx=0,sy=0;
   if(shake>0){ sx=(Math.random()-.5)*6*shake/0.25; sy=(Math.random()-.5)*6*shake/0.25; }
   ctx.translate(ox+sx,oy+sy);
-  // empty field
-  ctx.fillStyle='#101830'; ctx.fillRect(0,0,cols*cell,rows*cell);
-  ctx.strokeStyle='rgba(120,140,200,.07)'; ctx.lineWidth=1;
+  const FW=cols*cell, FH=rows*cell, P=patterns();
+  // the core: a reactor pool lit Cherenkov blue, with a slow shimmer
+  const pulse=0.5+0.5*Math.sin(t/1400);
+  const pool=ctx.createRadialGradient(FW/2,FH/2,0,FW/2,FH/2,Math.hypot(FW,FH)*0.6);
+  pool.addColorStop(0,`rgb(${12+pulse*6},${70+pulse*14},${104+pulse*14})`); pool.addColorStop(.55,'#08324a'); pool.addColorStop(1,'#041520');
+  ctx.fillStyle=pool; ctx.fillRect(0,0,FW,FH);
+  const sh=ctx.createRadialGradient(FW*(0.5+0.3*Math.sin(t/3100)),FH*(0.5+0.3*Math.cos(t/3700)),0,FW/2,FH/2,Math.max(FW,FH)*0.55);
+  sh.addColorStop(0,'rgba(120,230,255,.10)'); sh.addColorStop(1,'rgba(120,230,255,0)');
+  ctx.fillStyle=sh; ctx.fillRect(0,0,FW,FH);
+  ctx.fillStyle=P.lattice; ctx.fillRect(0,0,FW,FH);
+  ctx.fillStyle='rgba(140,230,255,.05)'; trefoil(FW/2,FH/2,Math.min(FW,FH)*0.3);
+  // contained area
+  ctx.fillStyle=P.shield;
   ctx.beginPath();
-  for(let x=1;x<cols;x++){ ctx.moveTo(x*cell,0); ctx.lineTo(x*cell,rows*cell); }
-  for(let y=1;y<rows;y++){ ctx.moveTo(0,y*cell); ctx.lineTo(cols*cell,y*cell); }
-  ctx.stroke();
-  // filled area
-  ctx.fillStyle=fillPattern();
-  ctx.beginPath();
-  for(let y=0;y<rows;y++){
-    let x=0;
-    while(x<cols){
-      if(grid[y*cols+x]===SOLID){ let e=x; while(e<cols&&grid[y*cols+e]===SOLID) e++; ctx.rect(x*cell,y*cell,(e-x)*cell,cell); x=e; }
+  for(let y=1;y<rows-1;y++){
+    let x=1;
+    while(x<cols-1){
+      if(grid[y*cols+x]===SOLID){ let e=x; while(e<cols-1&&grid[y*cols+e]===SOLID) e++; ctx.rect(x*cell,y*cell,(e-x)*cell,cell); x=e; }
       else x++;
     }
   }
   ctx.fill();
-  // edges where filled meets open field
-  ctx.strokeStyle='rgba(150,180,255,.55)'; ctx.lineWidth=1.5;
+  // hazard-tape frame
+  ctx.fillStyle=P.hazard;
+  ctx.beginPath(); ctx.rect(0,0,FW,FH); ctx.rect(cell,cell,FW-cell*2,FH-cell*2); ctx.fill('evenodd');
+  ctx.strokeStyle='rgba(0,0,0,.6)'; ctx.lineWidth=1; ctx.strokeRect(cell-.5,cell-.5,FW-cell*2+1,FH-cell*2+1);
+  // glowing seam where shielding meets open water
+  ctx.save();
+  ctx.strokeStyle='rgba(120,230,255,.85)'; ctx.lineWidth=1.5; ctx.shadowColor='rgba(60,200,255,.9)'; ctx.shadowBlur=8;
   ctx.beginPath();
   for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
     if(grid[y*cols+x]!==SOLID) continue;
@@ -459,57 +946,113 @@ function draw(t){
     if(y>0 && grid[(y-1)*cols+x]!==SOLID){ ctx.moveTo(x*cell,y*cell); ctx.lineTo((x+1)*cell,y*cell); }
   }
   ctx.stroke();
-  // fill / break flashes
+  ctx.restore();
+  // seal / breach flashes
   for(const f of flashes){
     const k=1-f.t/0.5;
-    ctx.fillStyle=f.kind==='fill'?`rgba(255,213,74,${0.55*k})`:`rgba(255,80,100,${0.8*k})`;
+    ctx.fillStyle=f.kind==='fill'?`rgba(130,235,255,${0.55*k})`:`rgba(255,110,40,${0.8*k})`;
     for(const [x,y] of f.cells) ctx.fillRect(x*cell,y*cell,cell,cell);
   }
   // placement preview
   if(preview.on && canPlace(preview.cx,preview.cy)){
     const [x0,y0,x1,y1]=wallExtent(preview.cx,preview.cy,preview.o);
-    ctx.fillStyle='rgba(255,255,255,.12)';
+    ctx.fillStyle='rgba(245,183,0,.13)';
     ctx.fillRect(x0*cell,y0*cell,(x1-x0+1)*cell,(y1-y0+1)*cell);
-    ctx.fillStyle='rgba(255,255,255,.45)';
+    ctx.fillStyle='rgba(245,183,0,.5)';
     ctx.fillRect(preview.cx*cell,preview.cy*cell,cell,cell);
   }
-  // growing walls
+  // walls being built: brushed steel with a hot leading edge
   for(const a of arms){
-    const col=a.id===ARM_A?'#39e6ff':'#ff9f2e';
-    ctx.fillStyle=col; ctx.shadowColor=col; ctx.shadowBlur=10;
-    for(const [x,y] of a.cells) ctx.fillRect(x*cell+1,y*cell+1,cell-2,cell-2);
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+    for(const [x,y] of a.cells){ x0=Math.min(x0,x); y0=Math.min(y0,y); x1=Math.max(x1,x); y1=Math.max(y1,y); }
     const [hx,hy]=a.cells[a.cells.length-1];
-    const p=a.prog, nx=hx+a.dx, ny=hy+a.dy;
-    if(at(nx,ny)===EMPTY && p>0){
-      if(a.dx) ctx.fillRect(a.dx>0?nx*cell:(nx+1-p)*cell, ny*cell+1, p*cell, cell-2);
-      else ctx.fillRect(nx*cell+1, a.dy>0?ny*cell:(ny+1-p)*cell, cell-2, p*cell);
-    }
-    ctx.shadowBlur=0;
+    const p=at(hx+a.dx,hy+a.dy)===EMPTY?a.prog:0;
+    let rx=x0*cell, ry=y0*cell, rw=(x1-x0+1)*cell, rh=(y1-y0+1)*cell;
+    if(a.dx>0) rw+=p*cell; else if(a.dx<0){ rx-=p*cell; rw+=p*cell; }
+    if(a.dy>0) rh+=p*cell; else if(a.dy<0){ ry-=p*cell; rh+=p*cell; }
+    const horiz=a.dx!==0, inset=Math.max(1,cell*0.1);
+    if(horiz){ ry+=inset; rh-=inset*2; } else { rx+=inset; rw-=inset*2; }
+    const g=horiz?ctx.createLinearGradient(0,ry,0,ry+rh):ctx.createLinearGradient(rx,0,rx+rw,0);
+    g.addColorStop(0,'#59646f'); g.addColorStop(.3,'#dfe6ec'); g.addColorStop(.55,'#9aa6b1'); g.addColorStop(1,'#3a424b');
+    ctx.fillStyle=g; ctx.fillRect(rx,ry,rw,rh);
+    // leading edge
+    const ex=a.dx>0?rx+rw:a.dx<0?rx:rx+rw/2, ey=a.dy>0?ry+rh:a.dy<0?ry:ry+rh/2;
+    const glow=ctx.createRadialGradient(ex,ey,0,ex,ey,cell*1.3);
+    glow.addColorStop(0,'rgba(255,240,200,.95)'); glow.addColorStop(.3,'rgba(255,140,30,.75)'); glow.addColorStop(1,'rgba(255,90,0,0)');
+    ctx.fillStyle=glow; ctx.fillRect(ex-cell*1.3,ey-cell*1.3,cell*2.6,cell*2.6);
   }
-  // orbs
+  // particles: nuclei (amber clusters), neutrons (blue-white) and fast neutrons (orange, flickering, fading)
+  ctx.lineCap='round';
   for(const b of balls){
-    const px=b.x*cell, py=b.y*cell, rr=BALL_R*cell;
-    const g=ctx.createRadialGradient(px-rr*.35,py-rr*.35,rr*.1,px,py,rr);
-    g.addColorStop(0,`hsl(${b.hue},100%,88%)`); g.addColorStop(.55,`hsl(${b.hue},90%,58%)`); g.addColorStop(1,`hsl(${b.hue},80%,32%)`);
-    ctx.shadowColor=`hsl(${b.hue},100%,60%)`; ctx.shadowBlur=rr*1.6;
-    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(px,py,rr,0,Math.PI*2); ctx.fill();
-    ctx.shadowBlur=0;
+    const px=b.x*cell, py=b.y*cell, rr=b.r*cell;
+    if(b.kind==='nucleus'){ drawNucleus(b,px,py,rr,t); continue; }
+    if(b.kind==='quantum'){ drawQuantum(b,px,py,rr,t); continue; }
+    if(b.kind==='xenon'){ drawXenon(b,px,py,rr,t); continue; }
+    const fast=b.kind==='fast';
+    ctx.save();
+    if(fast){
+      const left=b.life-b.age;
+      ctx.globalAlpha=Math.min(1,left/1.5)*(0.78+0.22*Math.sin(t/28+b.seed));
+    }
+    const tl=fast?0.1:0.07;
+    const tx=px-b.vx*cell*tl, ty=py-b.vy*cell*tl;
+    const tr=ctx.createLinearGradient(tx,ty,px,py);
+    tr.addColorStop(0,fast?'rgba(255,150,40,0)':'rgba(90,210,255,0)'); tr.addColorStop(1,fast?'rgba(255,200,120,.75)':'rgba(150,235,255,.7)');
+    ctx.strokeStyle=tr; ctx.lineWidth=rr*1.3; ctx.beginPath(); ctx.moveTo(tx,ty); ctx.lineTo(px,py); ctx.stroke();
+    const halo=ctx.createRadialGradient(px,py,0,px,py,rr*2.6);
+    halo.addColorStop(0,fast?'rgba(255,170,60,.6)':'rgba(120,225,255,.55)'); halo.addColorStop(1,fast?'rgba(255,110,0,0)':'rgba(60,180,255,0)');
+    ctx.fillStyle=halo; ctx.fillRect(px-rr*2.6,py-rr*2.6,rr*5.2,rr*5.2);
+    const core=ctx.createRadialGradient(px,py,0,px,py,rr);
+    core.addColorStop(0,'#ffffff'); core.addColorStop(.45,fast?'#ffe2b0':'#c9f6ff'); core.addColorStop(1,fast?'#ff8a1e':'#2bb4ff');
+    ctx.fillStyle=core; ctx.beginPath(); ctx.arc(px,py,rr,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  // captured-percentage and lives flashes: pop in, hold, fade
+  for(const l of labels){
+    const t=l.t;
+    const scale=t<0.14?0.6+0.55*(t/0.14):t<0.28?1.15-0.15*((t-0.14)/0.14):1;
+    const alpha=t<0.9?1:Math.max(0,1-(t-0.9)/(LABEL_LIFE-0.9));
+    const px=Math.max(16,Math.min(84,l.size*cell))*scale;
+    const cx=l.x*cell, cy=l.y*cell;
+    ctx.save();
+    ctx.globalAlpha=alpha;
+    ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round';
+    ctx.font=`900 ${px}px 'Segoe UI',Arial,sans-serif`;
+    const showSub=l.sub && px>=30;
+    const ty=showSub?cy-px*0.18:cy;
+    ctx.lineWidth=Math.max(3,px*0.14); ctx.strokeStyle='rgba(2,10,18,.9)';
+    ctx.strokeText(l.text,cx,ty);
+    ctx.shadowColor=l.glow||'rgba(60,200,255,.85)'; ctx.shadowBlur=px*0.35;
+    ctx.fillStyle=l.fill||'#8ff0ff'; ctx.fillText(l.text,cx,ty);
+    if(showSub){
+      ctx.shadowBlur=0;
+      const sp=px*0.38;
+      ctx.font=`800 ${sp}px 'Segoe UI',Arial,sans-serif`;
+      ctx.lineWidth=Math.max(2,sp*0.16);
+      ctx.strokeText(l.sub,cx,cy+px*0.48);
+      ctx.fillStyle=l.subFill||'#dcf9ff'; ctx.fillText(l.sub,cx,cy+px*0.48);
+    }
+    ctx.restore();
   }
   // swipe trail
   if(swipe && swipe.moved){
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    ctx.strokeStyle='rgba(255,213,74,.5)'; ctx.lineWidth=3; ctx.lineCap='round';
+    ctx.strokeStyle='rgba(245,183,0,.55)'; ctx.lineWidth=3; ctx.lineCap='round';
     ctx.beginPath(); ctx.moveTo(swipe.x0,swipe.y0); ctx.lineTo(swipe.x,swipe.y); ctx.stroke();
   }
 }
 
 // ---------- loop ----------
-let last=performance.now();
+let last=performance.now(), saveT=0;
 function loop(t){
   let dt=Math.min(0.05,(t-last)/1000); last=t;
-  if(phase==='play') stepBalls(dt);
+  if(phase==='play'){ stepBalls(dt); saveT+=dt; if(saveT>1){ saveT=0; saveSession(); } }
+  else if(phase==='clear' && clearPending){ stepArms(dt); if(!arms.length) finishClear(); }
   for(const f of flashes) f.t+=dt;
   flashes=flashes.filter(f=>f.t<0.5);
+  for(const l of labels) l.t+=dt;
+  for(const b of balls){ if(b.flash>0) b.flash=Math.max(0,b.flash-dt); if(b.hop && (b.hop.t-=dt)<=0) b.hop=null; }
+  labels=labels.filter(l=>l.t<LABEL_LIFE);
   if(shake>0) shake=Math.max(0,shake-dt);
   draw(t);
   requestAnimationFrame(loop);
@@ -581,20 +1124,30 @@ function closeSettings(){ $('settings').classList.remove('open'); if(phase==='pa
 $('settingsClose').addEventListener('click',closeSettings);
 $('settings').addEventListener('click',e=>{ if(e.target.id==='settings') closeSettings(); });
 $('restartBtn').addEventListener('click',()=>{ $('settings').classList.remove('open'); hideOverlay(); newGame(); });
+// testing aid: jump straight to any level with a fresh score; each option lists what that level holds
+for(let n=1;n<=20;n++){
+  const sp=levelSpec(n), o=document.createElement('option');
+  o.value=n; o.textContent=`${n} · ${sp.neutrons}n`+(sp.nuclei?` · ${sp.nuclei} nucle${sp.nuclei===1?'us':'i'}`:'')+(sp.quanta?` · ${sp.quanta} quantum`:'')+(sp.xenon?` · ${sp.xenon} xenon`:'');
+  $('lvlSel').appendChild(o);
+}
+$('lvlGo').addEventListener('click',()=>{ $('settings').classList.remove('open'); hideOverlay(); audio(); score=0; startLevel(+$('lvlSel').value); });
 function syncSettingsUi(){
   document.querySelector(`input[name=ctl][value=${settings.ctl}]`).checked=true;
   document.querySelector(`input[name=snd][value=${settings.muted?'off':'on'}]`).checked=true;
   $('ctlHelp').innerHTML=HELP[settings.ctl];
+  if(level) $('lvlSel').value=Math.min(20,level);
 }
-document.querySelectorAll('input[name=ctl]').forEach(i=>i.addEventListener('change',()=>{ settings.ctl=i.value; saveSettings(); syncSettingsUi(); updateOrientBtn(); preview.on=false; showHint(); }));
+document.querySelectorAll('input[name=ctl]').forEach(i=>i.addEventListener('change',()=>{ settings.ctl=i.value; saveSettings(); syncSettingsUi(); updateOrientBtn(); resize(); preview.on=false; showHint(); }));
 document.querySelectorAll('input[name=snd]').forEach(i=>i.addEventListener('change',()=>{ settings.muted=i.value==='off'; saveSettings(); updateMuteBtn(); }));
-document.addEventListener('visibilitychange',()=>{ if(document.hidden) pause(); });
+document.addEventListener('visibilitychange',()=>{ if(document.hidden){ pause(); saveSession(); } });
+addEventListener('pagehide',saveSession);
 new ResizeObserver(resize).observe(stage);
 
 // ---------- boot ----------
 ovAction=newGame;
 updateOrientBtn(); updateMuteBtn(); showHint();
 resize();
+restoreSession();
 requestAnimationFrame(t=>{ last=t; loop(t); });
 if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
