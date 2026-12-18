@@ -70,6 +70,7 @@ html,body{width:100dvw;height:100dvh;background:#05101a;font-family:'Segoe UI',A
 .btn.primary{background:#f5b700;border-color:#f5b700;color:#1a1200;}
 .btn small{display:block;font-size:.7rem;font-weight:600;opacity:.7;margin-top:2px;}
 .btn.hide{display:none;}
+.btn:disabled{opacity:.6;cursor:default;border-color:#2c4658;}
 /* particle intro card: a looping demo plus a short explanation */
 #intro{position:fixed;inset:0;z-index:24;display:none;align-items:center;justify-content:center;background:rgba(2,8,14,.72);
   padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));}
@@ -79,8 +80,18 @@ html,body{width:100dvw;height:100dvh;background:#05101a;font-family:'Segoe UI',A
 #intro .tag{font-size:.7rem;font-weight:800;letter-spacing:2px;color:#f5b700;}
 #intro h3{font-size:clamp(1.3rem,6vw,1.6rem);letter-spacing:1.5px;color:#e8f6ff;margin-top:-6px;}
 #intro canvas{width:100%;aspect-ratio:16/9;display:block;border-radius:10px;border:1px solid rgba(120,210,255,.18);background:#041520;}
-#intro p{color:#cfe2ec;font-size:.92rem;line-height:1.55;}
-#intro p b{color:#7fe8ff;}
+#intro .txt{color:#cfe2ec;font-size:.92rem;line-height:1.5;}
+#intro .txt b{color:#7fe8ff;}
+#intro .how{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;}
+#intro .how dt{color:#f5b700;font-weight:800;}
+/* phones on their side: demo on the left, words and button on the right */
+@media (orientation:landscape) and (max-height:500px){
+  #intro .card{width:min(780px,100%);display:grid;grid-template-columns:1fr 1.1fr;grid-template-rows:auto auto 1fr auto;gap:6px 16px;padding:14px;}
+  #intro canvas{grid-column:1;grid-row:1 / 5;align-self:center;}
+  #intro .tag,#intro h3,#intro .txt,#intro .row{grid-column:2;}
+  #intro h3{font-size:1.2rem;margin-top:0;}
+  #intro .txt{font-size:.82rem;line-height:1.4;}
+}
 #intro .row{display:flex;align-items:center;gap:10px;}
 #intro .dots{flex:1;display:flex;gap:6px;}
 #intro .dots i{width:7px;height:7px;border-radius:50%;background:#2c4658;}
@@ -140,7 +151,7 @@ html,body{width:100dvw;height:100dvh;background:#05101a;font-family:'Segoe UI',A
     <div class="tag" id="introTag">NEW PARTICLE</div>
     <h3 id="introName"></h3>
     <canvas id="introCv"></canvas>
-    <p id="introText"></p>
+    <div class="txt" id="introText"></div>
     <div class="row"><div class="dots" id="introDots"></div><button class="btn primary" id="introBtn">Got it</button></div>
   </div>
 </div>
@@ -161,7 +172,8 @@ html,body{width:100dvw;height:100dvh;background:#05101a;font-family:'Segoe UI',A
       </div>
     </div>
     <div class="modes" style="width:100%">
-      <button class="btn" id="guideBtn">Particle guide</button>
+      <button class="btn" id="guideBtn">How to play &amp; particle guide</button>
+      <button class="btn" id="resetIntroBtn">Reset intro cards</button>
       <button class="btn" id="restartBtn">Restart from level 1</button>
     </div>
     <div><div class="sec-label"><label for="lvlSel">Level select (testing)</label></div>
@@ -199,12 +211,24 @@ function describeSpec(sp){
 }
 // what each particle does, shown on its intro card with a looping demo
 const PARTICLE_INFO={
-  n:{name:'Neutron',text:'Neutrons bounce around the core. Build a wall to split it: <b>any area with no neutron in it seals off</b> as shielding. If a neutron touches a wall while it\'s still building, that half breaks and <b>you lose a life</b>.'},
+  n:{name:'Neutron',text:'The basic particle. It bounces around the core in straight lines and never stops. It <b>breaks walls that are still building</b>, but bounces off finished ones, and <b>keeps its area from sealing</b>. Trap neutrons in as small a space as you can.'},
   nucleus:{name:'Fissile nucleus',text:'A slow, heavy nucleus. When a neutron strikes it, it throws off a <b>fast neutron</b>. Fast neutrons break walls that are still building, but <b>fade after 5 seconds</b> and can\'t keep an area from sealing. Seal one in for a bonus.'},
   xenon:{name:'Xenon',text:'A neutron poison that works for you. It <b>pulls in nearby neutrons</b> and holds up to three. When it\'s full it flashes red and <b>bursts them back out</b>. It never breaks walls, but it does keep its area from sealing.'},
   quantum:{name:'Quantum particle',text:'It <b>hops straight through finished walls one cell thick</b>. Double walls, walls built against shielding and the outer frame stop it. It breaks walls that are still building, like a neutron.'}
 };
 const PARTICLE_ORDER=['n','nucleus','xenon','quantum'];
+// the very first card: the goal, why walls matter, and how to draw them with the controls in use
+function howToText(){
+  const draw=settings.ctl==='swipe'
+    ? 'Swipe from where the wall should start: <b>sideways</b> for a horizontal wall, <b>up or down</b> for a vertical one.'
+    : isTouch
+      ? '<b>Tap</b> an open spot. The <b>round gold button</b> switches between horizontal and vertical.'
+      : '<b>Click</b> an open spot. <b>Space</b> or <b>right-click</b> switches between horizontal and vertical.';
+  return `<dl class="how"><dt>Goal</dt><dd>Contain <b>75% of the core</b> to clear the level.</dd>
+<dt>Why</dt><dd>A finished wall divides the core. Any side with <b>no neutrons in it</b> seals off and counts toward your total.</dd>
+<dt>How</dt><dd>${draw} The wall grows both ways until it hits something, one wall at a time.</dd>
+<dt>Risk</dt><dd>If a neutron hits a wall that's still growing, that half breaks and <b>you lose a life</b>. Wait for a gap.</dd></dl>`;
+}
 const WALL_SPEED=14;
 const HELP={
   click:'<b>Click or tap</b> an empty spot to start a wall there; it grows both ways until it reaches the edge or another wall. <b>Space</b>, <b>right-click</b> or the ↔ button switches between horizontal and vertical.',
@@ -317,6 +341,7 @@ function startLevel(n){
   phase='play';
   saveSession();
   const fresh=PARTICLE_ORDER.filter(k=>kinds.includes(k) && !seenKinds.has(k));
+  if(!seenKinds.has('howto')) fresh.unshift('howto');
   if(fresh.length){
     phase='intro';
     showIntro(fresh,true,()=>{ phase='play'; last=performance.now(); showMsg('CORE '+n, 1100); });
@@ -1162,9 +1187,20 @@ $('cog').addEventListener('click',()=>{ if(phase==='play') { pausedFrom='play'; 
 function closeSettings(){ $('settings').classList.remove('open'); if(phase==='paused' && !$('ov').classList.contains('show')){ phase='play'; last=performance.now(); } }
 $('settingsClose').addEventListener('click',closeSettings);
 $('settings').addEventListener('click',e=>{ if(e.target.id==='settings') closeSettings(); });
+// forget which intro cards have been seen; they come back as levels start
+$('resetIntroBtn').addEventListener('click',()=>{
+  seenKinds.clear();
+  try{ localStorage.removeItem('split.seen'); }catch(e){}
+  syncResetIntro();
+});
+function syncResetIntro(){
+  const b=$('resetIntroBtn'), none=!seenKinds.size;
+  b.disabled=none;
+  b.innerHTML=none?'Intro cards reset<small>they show again when a level starts</small>':'Reset intro cards';
+}
 $('guideBtn').addEventListener('click',()=>{
   $('settings').classList.remove('open');
-  showIntro(PARTICLE_ORDER,false,()=>{ if(phase==='paused' && !$('ov').classList.contains('show')){ phase='play'; last=performance.now(); } });
+  showIntro(['howto',...PARTICLE_ORDER],false,()=>{ if(phase==='paused' && !$('ov').classList.contains('show')){ phase='play'; last=performance.now(); } });
 });
 $('restartBtn').addEventListener('click',()=>{ $('settings').classList.remove('open'); hideOverlay(); newGame(); });
 // testing aid: jump straight to any level with a fresh score; each option lists what that level holds
@@ -1178,6 +1214,7 @@ function syncSettingsUi(){
   document.querySelector(`input[name=ctl][value=${settings.ctl}]`).checked=true;
   document.querySelector(`input[name=snd][value=${settings.muted?'off':'on'}]`).checked=true;
   $('ctlHelp').innerHTML=HELP[settings.ctl];
+  syncResetIntro();
   if(level) $('lvlSel').value=Math.min(20,level);
 }
 document.querySelectorAll('input[name=ctl]').forEach(i=>i.addEventListener('change',()=>{ settings.ctl=i.value; saveSettings(); syncSettingsUi(); updateOrientBtn(); resize(); preview.on=false; showHint(); }));
@@ -1190,17 +1227,18 @@ new ResizeObserver(resize).observe(stage);
 // the first time a particle type appears, a card shows a looping demo of what it does; Settings > Particle guide replays them all
 let seenKinds=new Set();
 try{ seenKinds=new Set(JSON.parse(localStorage.getItem('split.seen')||'[]')); }catch(e){}
-let introQueue=[], introIdx=0, introDone=null;
+let introQueue=[], introIdx=0, introDone=null, introNew=false;
 function showIntro(kinds,isNew,done){
   introQueue=kinds; introIdx=0; introDone=done;
   for(const k of kinds) seenKinds.add(k);
   try{ localStorage.setItem('split.seen',JSON.stringify([...seenKinds])); }catch(e){}
-  $('introTag').textContent=isNew?(kinds.length>1?'NEW PARTICLES':'NEW PARTICLE'):'PARTICLE GUIDE';
+  introNew=isNew;
   $('intro').classList.add('open');
   renderIntroCard();
 }
 function renderIntroCard(){
-  const k=introQueue[introIdx], info=PARTICLE_INFO[k];
+  const k=introQueue[introIdx], how=k==='howto', info=how?{name:'Contain the core',text:howToText()}:PARTICLE_INFO[k];
+  $('introTag').textContent=how?'HOW TO PLAY':introNew?'NEW PARTICLE':'PARTICLE GUIDE';
   $('introName').textContent=info.name;
   $('introText').innerHTML=info.text;
   $('introDots').innerHTML=introQueue.length>1?introQueue.map((_,i)=>`<i class="${i===introIdx?'on':''}"></i>`).join(''):'';
@@ -1298,7 +1336,59 @@ function bounds(p){
   if(p.x-r<0){ p.x=r; p.vx=Math.abs(p.vx); } else if(p.x+r>DW){ p.x=DW-r; p.vx=-Math.abs(p.vx); }
   if(p.y-r<0){ p.y=r; p.vy=Math.abs(p.vy); } else if(p.y+r>DH){ p.y=DH-r; p.vy=-Math.abs(p.vy); }
 }
+// the same steel wall lying on its side: swap the axes and reuse the vertical one
+function demoSteelH(y,x0,x1,tips){ ctx.save(); ctx.transform(0,1,1,0,0,0); demoSteel(y,x0,x1,tips); ctx.restore(); }
+// the finger or pointer that draws a wall: a tap ripple, or a drag when swipe controls are on
+function demoGesture(T,at,x,y,dx,dy){
+  const k=(T-(at-0.6))/0.6;
+  if(k<0 || T>at+0.35) return;
+  const swipe=settings.ctl==='swipe', m=swipe?Math.min(1,k):0, px=(x+dx*m)*cell, py=(y+dy*m)*cell;
+  const after=Math.max(0,(T-at)/0.35);
+  ctx.save(); ctx.globalAlpha=Math.min(1,k*3)*(1-after);
+  if(swipe){ ctx.strokeStyle='rgba(245,183,0,.7)'; ctx.lineWidth=cell*0.25; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(x*cell,y*cell); ctx.lineTo(px,py); ctx.stroke(); }
+  ctx.fillStyle='rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(px,py,cell*0.38,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#f5b700'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(px,py,cell*(0.6+after*0.9),0,Math.PI*2); ctx.stroke();
+  ctx.restore();
+}
+// contained total with the 75% goal marked
+function demoMeter(v){
+  const X=cell*0.5, W=(DW-1)*cell, H=cell*0.42, Y=DH*cell-H-cell*0.35;
+  ctx.fillStyle='rgba(2,10,18,.85)'; ctx.fillRect(X-2,Y-2,W+4,H+4);
+  ctx.fillStyle=v>=0.75?'#7dffb2':'#5fdcff'; ctx.fillRect(X,Y,W*v,H);
+  const gx=X+W*0.75;
+  ctx.fillStyle='#f5b700'; ctx.fillRect(gx-1.5,Y-cell*0.2,3,H+cell*0.4);
+  ctx.font=`800 ${Math.max(10,cell*0.6)}px 'Segoe UI',Arial,sans-serif`; ctx.textAlign='center'; ctx.textBaseline='bottom';
+  ctx.fillText('GOAL 75%',gx,Y-cell*0.25);
+}
 const SCENES={
+  // two walls drawn while the neutron is out of the way: half the core seals, then enough to pass the goal
+  howto:{dur:6.8,
+    init:()=>({nb:{x:5,y:3.3,vx:-2.2,vy:-1.6,r:BALL_R,kind:'n',seed:1},a:null,b:null,aT:-1,bT:-1,turn:false,v:0,texts:[]}),
+    step(st,h,T){
+      const b=st.nb, g=5*h;
+      if(!st.a && T>=0.8) st.a={lo:4,hi:5};
+      if(!st.b && T>=2.7) st.b={lo:3,hi:4};
+      if(!st.turn && T>=1.9){ st.turn=true; if(settings.ctl!=='swipe') demoText(st,'SWITCH',3.5,6.8,'#ffd777'); }
+      if(st.a && st.aT<0){ st.a.lo=Math.max(0,st.a.lo-g); st.a.hi=Math.min(DH,st.a.hi+g); if(st.a.lo===0 && st.a.hi===DH){ st.aT=T; demoText(st,'50%',12,4,'#8ff0ff'); } }
+      if(st.b && st.bT<0){ st.b.lo=Math.max(0,st.b.lo-g); st.b.hi=Math.min(8,st.b.hi+g); if(st.b.lo===0 && st.b.hi===8){ st.bT=T; demoText(st,'78%',4,6.4,'#8ff0ff'); } }
+      b.x+=b.vx*h; b.y+=b.vy*h; bounds(b);
+      if(st.a && b.x+b.r>8){ b.x=8-b.r; b.vx=-Math.abs(b.vx); }
+      if(st.b && b.y+b.r>4){ b.y=4-b.r; b.vy=-Math.abs(b.vy); }
+      const goal=st.bT>=0?112/144:st.aT>=0?0.5:0;
+      st.v+=Math.min(goal-st.v,1.2*h);
+      ageTexts(st,h);
+    },
+    draw(st,T,t){
+      const b=st.nb;
+      if(st.aT>=0) demoShield(8,0,DW,DH,0.35+0.65*Math.min(1,(T-st.aT)/0.4));
+      else if(st.a) demoSteel(8,st.a.lo,st.a.hi,[st.a.lo,st.a.hi]);
+      if(st.bT>=0) demoShield(0,4,8,DH,0.35+0.65*Math.min(1,(T-st.bT)/0.4));
+      else if(st.b) demoSteelH(4,st.b.lo,st.b.hi,[st.b.lo,st.b.hi]);
+      drawNeutron(b,b.x*cell,b.y*cell,b.r*cell,t);
+      demoGesture(T,0.8,8.5,4.5,0,2);
+      demoGesture(T,2.7,3.5,4.5,2,0);
+      demoMeter(st.v);
+    }},
   // a wall built into a neutron's path breaks; one built while it's away seals off the empty half
   n:{dur:6.8,
     init:()=>({nb:{x:3.5,y:2.5,vx:3,vy:3,r:BALL_R,kind:'n',seed:1},wall:null,placed:0,sealed:-1,brk:null,texts:[]}),
