@@ -70,6 +70,22 @@ html,body{width:100dvw;height:100dvh;background:#05101a;font-family:'Segoe UI',A
 .btn.primary{background:#f5b700;border-color:#f5b700;color:#1a1200;}
 .btn small{display:block;font-size:.7rem;font-weight:600;opacity:.7;margin-top:2px;}
 .btn.hide{display:none;}
+/* particle intro card: a looping demo plus a short explanation */
+#intro{position:fixed;inset:0;z-index:24;display:none;align-items:center;justify-content:center;background:rgba(2,8,14,.72);
+  padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));}
+#intro.open{display:flex;}
+#intro .card{width:min(420px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px;background:rgba(6,18,28,.98);
+  border:1px solid rgba(120,210,255,.2);border-radius:16px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.6);}
+#intro .tag{font-size:.7rem;font-weight:800;letter-spacing:2px;color:#f5b700;}
+#intro h3{font-size:clamp(1.3rem,6vw,1.6rem);letter-spacing:1.5px;color:#e8f6ff;margin-top:-6px;}
+#intro canvas{width:100%;aspect-ratio:16/9;display:block;border-radius:10px;border:1px solid rgba(120,210,255,.18);background:#041520;}
+#intro p{color:#cfe2ec;font-size:.92rem;line-height:1.55;}
+#intro p b{color:#7fe8ff;}
+#intro .row{display:flex;align-items:center;gap:10px;}
+#intro .dots{flex:1;display:flex;gap:6px;}
+#intro .dots i{width:7px;height:7px;border-radius:50%;background:#2c4658;}
+#intro .dots i.on{background:#f5b700;}
+#intro .btn{flex:0 0 auto;padding:11px 26px;}
 #settings{position:fixed;inset:0;z-index:26;display:none;align-items:center;justify-content:center;background:rgba(2,4,8,.62);}
 #settings.open{display:flex;}
 .modal-card{width:min(94vw,440px);max-height:88vh;overflow:auto;display:flex;flex-direction:column;gap:16px;background:rgba(6,18,28,.98);
@@ -119,6 +135,15 @@ html,body{width:100dvw;height:100dvh;background:#05101a;font-family:'Segoe UI',A
     <button class="btn hide" id="resumeBtn">Resume</button>
   </div>
 </div>
+<div id="intro" role="dialog" aria-modal="true" aria-labelledby="introName">
+  <div class="card">
+    <div class="tag" id="introTag">NEW PARTICLE</div>
+    <h3 id="introName"></h3>
+    <canvas id="introCv"></canvas>
+    <p id="introText"></p>
+    <div class="row"><div class="dots" id="introDots"></div><button class="btn primary" id="introBtn">Got it</button></div>
+  </div>
+</div>
 <div id="settings">
   <div class="modal-card">
     <div class="modal-head"><h3>Settings</h3><button id="settingsClose" aria-label="Close">✕</button></div>
@@ -136,6 +161,7 @@ html,body{width:100dvw;height:100dvh;background:#05101a;font-family:'Segoe UI',A
       </div>
     </div>
     <div class="modes" style="width:100%">
+      <button class="btn" id="guideBtn">Particle guide</button>
       <button class="btn" id="restartBtn">Restart from level 1</button>
     </div>
     <div><div class="sec-label"><label for="lvlSel">Level select (testing)</label></div>
@@ -171,11 +197,14 @@ function describeSpec(sp){
   if(sp.xenon) a.push(`<b>${sp.xenon}</b> xenon`);
   return a.length>2?a.slice(0,-1).join(', ')+' and '+a[a.length-1]:a.join(' and ');
 }
-const INTRO={
-  [FIRST_NUCLEUS]:'<b>New: fissile nucleus.</b> When a neutron strikes it, it throws off a fast neutron that fades after 5 seconds. Fast neutrons break walls like any other, but can\'t keep an area from sealing. Seal one in for a bonus.',
-  [FIRST_XENON]:'<b>New: xenon.</b> A neutron poison that helps you. It pulls in nearby neutrons and soaks them up, up to three. When it\'s full it flashes red and bursts, letting them all go. It never breaks walls, but like any particle it keeps its area from sealing.',
-  [FIRST_QUANTUM]:'<b>New: quantum particle.</b> It tunnels straight through single-thickness walls. To hold it, build walls in pairs or up against existing shielding. It breaks walls that are still building, like a neutron.'
+// what each particle does, shown on its intro card with a looping demo
+const PARTICLE_INFO={
+  n:{name:'Neutron',text:'Neutrons bounce around the core. Build a wall to split it: <b>any area with no neutron in it seals off</b> as shielding. If a neutron touches a wall while it\'s still building, that half breaks and <b>you lose a life</b>.'},
+  nucleus:{name:'Fissile nucleus',text:'A slow, heavy nucleus. When a neutron strikes it, it throws off a <b>fast neutron</b>. Fast neutrons break walls that are still building, but <b>fade after 5 seconds</b> and can\'t keep an area from sealing. Seal one in for a bonus.'},
+  xenon:{name:'Xenon',text:'A neutron poison that works for you. It <b>pulls in nearby neutrons</b> and holds up to three. When it\'s full it flashes red and <b>bursts them back out</b>. It never breaks walls, but it does keep its area from sealing.'},
+  quantum:{name:'Quantum particle',text:'It <b>hops straight through finished walls one cell thick</b>. Double walls, walls built against shielding and the outer frame stop it. It breaks walls that are still building, like a neutron.'}
 };
+const PARTICLE_ORDER=['n','nucleus','xenon','quantum'];
 const WALL_SPEED=14;
 const HELP={
   click:'<b>Click or tap</b> an empty spot to start a wall there; it grows both ways until it reaches the edge or another wall. <b>Space</b>, <b>right-click</b> or the ↔ button switches between horizontal and vertical.',
@@ -206,7 +235,8 @@ let shake=0;
 const LABEL_LIFE=1.5;
 
 const $=id=>document.getElementById(id);
-const stage=$('stage'), cv=document.createElement('canvas'), ctx=cv.getContext('2d');
+const stage=$('stage'), cv=document.createElement('canvas');
+let ctx=cv.getContext('2d');
 stage.prepend(cv);
 
 // ---------- audio ----------
@@ -285,8 +315,12 @@ function startLevel(n){
   }
   resize(); updateHud();
   phase='play';
-  showMsg('CORE '+n, 1100);
   saveSession();
+  const fresh=PARTICLE_ORDER.filter(k=>kinds.includes(k) && !seenKinds.has(k));
+  if(fresh.length){
+    phase='intro';
+    showIntro(fresh,true,()=>{ phase='play'; last=performance.now(); showMsg('CORE '+n, 1100); });
+  }else showMsg('CORE '+n, 1100);
 }
 
 // ---------- walls ----------
@@ -632,7 +666,7 @@ function finishClear(){
   try{ sessionStorage.setItem(SESSION_KEY, JSON.stringify({next:level+1, score})); }catch(e){}
   sfx.clear();
   setTimeout(()=>{
-    showOverlay('CORE '+level+' CONTAINED', `Contained <b>${pct}%</b> with <b>${lives}</b> ${lives===1?'life':'lives'} to spare. Bonus <b>+${bonus.toLocaleString()}</b>.<br>Next up: ${describeSpec(levelSpec(level+1))}.${INTRO[level+1]?'<br><br>'+INTRO[level+1]:''}`, 'Next level', ()=>startLevel(level+1));
+    showOverlay('CORE '+level+' CONTAINED', `Contained <b>${pct}%</b> with <b>${lives}</b> ${lives===1?'life':'lives'} to spare. Bonus <b>+${bonus.toLocaleString()}</b>.<br>Next up: ${describeSpec(levelSpec(level+1))}.`, 'Next level', ()=>startLevel(level+1));
   }, 700);
 }
 function gameOver(){
@@ -652,7 +686,7 @@ function newGame(){ score=0; startLevel(1); }
 // the game in progress lives in sessionStorage, so a reload or a trip away from the tab picks up where you left off; walls still building are dropped
 const SESSION_KEY='split.session';
 function saveSession(){
-  if(phase!=='play' && phase!=='paused') return;
+  if(phase!=='play' && phase!=='paused' && phase!=='intro') return;
   try{
     sessionStorage.setItem(SESSION_KEY, JSON.stringify({
       level, score, lives, cols, rows, filled, interior, orient,
@@ -668,7 +702,7 @@ function restoreSession(){
   if(d.next || d.filled/d.interior>=GOAL){
     const nxt=d.next||d.level+1;
     score=d.score; level=nxt-1; updateHud();
-    showOverlay('WELCOME BACK', `<b>${score.toLocaleString()}</b> points so far.<br>Next up, core <b>${nxt}</b>: ${describeSpec(levelSpec(nxt))}.${INTRO[nxt]?'<br><br>'+INTRO[nxt]:''}`, 'Continue', ()=>startLevel(nxt));
+    showOverlay('WELCOME BACK', `<b>${score.toLocaleString()}</b> points so far.<br>Next up, core <b>${nxt}</b>: ${describeSpec(levelSpec(nxt))}.`, 'Continue', ()=>startLevel(nxt));
     return true;
   }
   if(!d.grid || d.grid.length!==d.cols*d.rows) return false;
@@ -881,6 +915,27 @@ function drawXenon(b,px,py,rr,t){
     ctx.shadowBlur=0;
   }
 }
+// neutrons (blue-white) and fast neutrons (orange, flickering, fading with age)
+function drawNeutron(b,px,py,rr,t){
+  const fast=b.kind==='fast';
+  ctx.save();
+  if(fast){
+    const left=b.life-b.age;
+    ctx.globalAlpha=Math.min(1,left/1.5)*(0.78+0.22*Math.sin(t/28+b.seed));
+  }
+  const tl=fast?0.1:0.07;
+  const tx=px-b.vx*cell*tl, ty=py-b.vy*cell*tl;
+  const tr=ctx.createLinearGradient(tx,ty,px,py);
+  tr.addColorStop(0,fast?'rgba(255,150,40,0)':'rgba(90,210,255,0)'); tr.addColorStop(1,fast?'rgba(255,200,120,.75)':'rgba(150,235,255,.7)');
+  ctx.strokeStyle=tr; ctx.lineWidth=rr*1.3; ctx.beginPath(); ctx.moveTo(tx,ty); ctx.lineTo(px,py); ctx.stroke();
+  const halo=ctx.createRadialGradient(px,py,0,px,py,rr*2.6);
+  halo.addColorStop(0,fast?'rgba(255,170,60,.6)':'rgba(120,225,255,.55)'); halo.addColorStop(1,fast?'rgba(255,110,0,0)':'rgba(60,180,255,0)');
+  ctx.fillStyle=halo; ctx.fillRect(px-rr*2.6,py-rr*2.6,rr*5.2,rr*5.2);
+  const core=ctx.createRadialGradient(px,py,0,px,py,rr);
+  core.addColorStop(0,'#ffffff'); core.addColorStop(.45,fast?'#ffe2b0':'#c9f6ff'); core.addColorStop(1,fast?'#ff8a1e':'#2bb4ff');
+  ctx.fillStyle=core; ctx.beginPath(); ctx.arc(px,py,rr,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
 // radiation trefoil: hub plus three 60-degree blades, one pointing down
 function trefoil(cx,cy,R){
   const r=R*0.2, ri=R*0.3;
@@ -988,24 +1043,7 @@ function draw(t){
     if(b.kind==='nucleus'){ drawNucleus(b,px,py,rr,t); continue; }
     if(b.kind==='quantum'){ drawQuantum(b,px,py,rr,t); continue; }
     if(b.kind==='xenon'){ drawXenon(b,px,py,rr,t); continue; }
-    const fast=b.kind==='fast';
-    ctx.save();
-    if(fast){
-      const left=b.life-b.age;
-      ctx.globalAlpha=Math.min(1,left/1.5)*(0.78+0.22*Math.sin(t/28+b.seed));
-    }
-    const tl=fast?0.1:0.07;
-    const tx=px-b.vx*cell*tl, ty=py-b.vy*cell*tl;
-    const tr=ctx.createLinearGradient(tx,ty,px,py);
-    tr.addColorStop(0,fast?'rgba(255,150,40,0)':'rgba(90,210,255,0)'); tr.addColorStop(1,fast?'rgba(255,200,120,.75)':'rgba(150,235,255,.7)');
-    ctx.strokeStyle=tr; ctx.lineWidth=rr*1.3; ctx.beginPath(); ctx.moveTo(tx,ty); ctx.lineTo(px,py); ctx.stroke();
-    const halo=ctx.createRadialGradient(px,py,0,px,py,rr*2.6);
-    halo.addColorStop(0,fast?'rgba(255,170,60,.6)':'rgba(120,225,255,.55)'); halo.addColorStop(1,fast?'rgba(255,110,0,0)':'rgba(60,180,255,0)');
-    ctx.fillStyle=halo; ctx.fillRect(px-rr*2.6,py-rr*2.6,rr*5.2,rr*5.2);
-    const core=ctx.createRadialGradient(px,py,0,px,py,rr);
-    core.addColorStop(0,'#ffffff'); core.addColorStop(.45,fast?'#ffe2b0':'#c9f6ff'); core.addColorStop(1,fast?'#ff8a1e':'#2bb4ff');
-    ctx.fillStyle=core; ctx.beginPath(); ctx.arc(px,py,rr,0,Math.PI*2); ctx.fill();
-    ctx.restore();
+    drawNeutron(b,px,py,rr,t);
   }
   // captured-percentage and lives flashes: pop in, hold, fade
   for(const l of labels){
@@ -1107,6 +1145,7 @@ cv.addEventListener('pointerleave',e=>{ if(e.pointerType==='mouse' && !swipe) pr
 cv.addEventListener('contextmenu',e=>{ e.preventDefault(); if(settings.ctl==='click'){ toggleOrient(); preview.o=orient; } });
 cv.addEventListener('wheel',e=>{ if(settings.ctl==='click'){ e.preventDefault(); toggleOrient(); preview.o=orient; } },{passive:false});
 addEventListener('keydown',e=>{
+  if($('intro').classList.contains('open')){ if(e.key==='Enter'||e.code==='Space'||e.key==='Escape'){ e.preventDefault(); nextIntro(); } return; }
   if(e.code==='Space'||e.key==='v'||e.key==='h'){
     if(e.key==='h') orient='h'; else if(e.key==='v') orient='v'; else orient=orient==='h'?'v':'h';
     updateOrientBtn(); preview.o=orient; e.preventDefault();
@@ -1123,6 +1162,10 @@ $('cog').addEventListener('click',()=>{ if(phase==='play') { pausedFrom='play'; 
 function closeSettings(){ $('settings').classList.remove('open'); if(phase==='paused' && !$('ov').classList.contains('show')){ phase='play'; last=performance.now(); } }
 $('settingsClose').addEventListener('click',closeSettings);
 $('settings').addEventListener('click',e=>{ if(e.target.id==='settings') closeSettings(); });
+$('guideBtn').addEventListener('click',()=>{
+  $('settings').classList.remove('open');
+  showIntro(PARTICLE_ORDER,false,()=>{ if(phase==='paused' && !$('ov').classList.contains('show')){ phase='play'; last=performance.now(); } });
+});
 $('restartBtn').addEventListener('click',()=>{ $('settings').classList.remove('open'); hideOverlay(); newGame(); });
 // testing aid: jump straight to any level with a fresh score; each option lists what that level holds
 for(let n=1;n<=20;n++){
@@ -1142,6 +1185,228 @@ document.querySelectorAll('input[name=snd]').forEach(i=>i.addEventListener('chan
 document.addEventListener('visibilitychange',()=>{ if(document.hidden){ pause(); saveSession(); } });
 addEventListener('pagehide',saveSession);
 new ResizeObserver(resize).observe(stage);
+
+// ---------- particle intro cards ----------
+// the first time a particle type appears, a card shows a looping demo of what it does; Settings > Particle guide replays them all
+let seenKinds=new Set();
+try{ seenKinds=new Set(JSON.parse(localStorage.getItem('split.seen')||'[]')); }catch(e){}
+let introQueue=[], introIdx=0, introDone=null;
+function showIntro(kinds,isNew,done){
+  introQueue=kinds; introIdx=0; introDone=done;
+  for(const k of kinds) seenKinds.add(k);
+  try{ localStorage.setItem('split.seen',JSON.stringify([...seenKinds])); }catch(e){}
+  $('introTag').textContent=isNew?(kinds.length>1?'NEW PARTICLES':'NEW PARTICLE'):'PARTICLE GUIDE';
+  $('intro').classList.add('open');
+  renderIntroCard();
+}
+function renderIntroCard(){
+  const k=introQueue[introIdx], info=PARTICLE_INFO[k];
+  $('introName').textContent=info.name;
+  $('introText').innerHTML=info.text;
+  $('introDots').innerHTML=introQueue.length>1?introQueue.map((_,i)=>`<i class="${i===introIdx?'on':''}"></i>`).join(''):'';
+  $('introBtn').textContent=introIdx<introQueue.length-1?'Next':'Got it';
+  startDemo(k);
+}
+function nextIntro(){
+  if(++introIdx<introQueue.length){ renderIntroCard(); return; }
+  stopDemo(); $('intro').classList.remove('open');
+  const d=introDone; introDone=null; if(d) d();
+}
+$('introBtn').addEventListener('click',nextIntro);
+
+// ---------- demo scenes ----------
+// each scene is a tiny scripted simulation on a 16x9-cell field, reset on a loop; it borrows the game's own particle drawing
+const DW=16, DH=9;
+const demo={g:$('introCv').getContext('2d'), cell:20, w:0, h:0, dpr:1, kind:null, st:null, T:0, last:0, raf:0};
+function sizeDemo(){
+  const c=$('introCv'), w=c.clientWidth||320;
+  demo.dpr=Math.min(window.devicePixelRatio||1,3); demo.w=w; demo.h=w*DH/DW;
+  c.width=Math.round(w*demo.dpr); c.height=Math.round(demo.h*demo.dpr);
+  demo.cell=w/DW;
+}
+function startDemo(kind){
+  stopDemo();
+  demo.kind=kind; demo.st=SCENES[kind].init(); demo.T=0; demo.last=performance.now();
+  demo.raf=requestAnimationFrame(now=>{ if(demo.kind!==kind) return; sizeDemo(); demo.last=now; demoFrame(now); });
+}
+function stopDemo(){ cancelAnimationFrame(demo.raf); demo.raf=0; demo.kind=null; }
+function demoFrame(now){
+  if(!demo.kind) return;
+  const sc=SCENES[demo.kind];
+  let dt=Math.min(0.05,(now-demo.last)/1000); demo.last=now;
+  while(dt>0){ const h=Math.min(dt,1/120); sc.step(demo.st,h,demo.T); demo.T+=h; dt-=h; }
+  if(demo.T>=sc.dur){ demo.st=sc.init(); demo.T=0; }
+  const sCtx=ctx, sCell=cell;
+  ctx=demo.g; cell=demo.cell;
+  try{
+    ctx.setTransform(demo.dpr,0,0,demo.dpr,0,0);
+    demoField();
+    sc.draw(demo.st,demo.T,now);
+    demoTexts(demo.st);
+  }finally{ ctx=sCtx; cell=sCell; }
+  demo.raf=requestAnimationFrame(demoFrame);
+}
+function demoField(){
+  const W=DW*cell, H=DH*cell;
+  const g=ctx.createRadialGradient(W/2,H/2,0,W/2,H/2,W*0.6);
+  g.addColorStop(0,'#0e4a68'); g.addColorStop(.6,'#08324a'); g.addColorStop(1,'#041520');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(110,210,255,.07)'; ctx.lineWidth=1; ctx.beginPath();
+  for(let x=1;x<DW;x++){ ctx.moveTo(x*cell,0); ctx.lineTo(x*cell,H); }
+  for(let y=1;y<DH;y++){ ctx.moveTo(0,y*cell); ctx.lineTo(W,y*cell); }
+  ctx.stroke();
+}
+function demoShield(x0,y0,x1,y1,alpha){
+  ctx.save(); ctx.globalAlpha=alpha==null?1:alpha;
+  const X=x0*cell, Y=y0*cell, W=(x1-x0)*cell, H=(y1-y0)*cell;
+  ctx.fillStyle='#262e36'; ctx.fillRect(X,Y,W,H);
+  ctx.save(); ctx.beginPath(); ctx.rect(X,Y,W,H); ctx.clip();
+  ctx.strokeStyle='rgba(255,255,255,.06)'; ctx.lineWidth=Math.max(1,cell/9); ctx.beginPath();
+  for(let k=-H;k<W+H;k+=cell){ ctx.moveTo(X+k,Y+H); ctx.lineTo(X+k+H,Y); }
+  ctx.stroke(); ctx.restore();
+  ctx.strokeStyle='rgba(120,230,255,.85)'; ctx.lineWidth=1.5; ctx.shadowColor='rgba(60,200,255,.9)'; ctx.shadowBlur=6;
+  ctx.strokeRect(X,Y,W,H);
+  ctx.restore();
+}
+function demoSteel(x,y0,y1,tips){
+  const X=x*cell+cell*0.1, W=cell*0.8, Y=y0*cell, H=(y1-y0)*cell;
+  const g=ctx.createLinearGradient(X,0,X+W,0);
+  g.addColorStop(0,'#59646f'); g.addColorStop(.3,'#dfe6ec'); g.addColorStop(.55,'#9aa6b1'); g.addColorStop(1,'#3a424b');
+  ctx.fillStyle=g; ctx.fillRect(X,Y,W,H);
+  for(const ty of tips){
+    const ex=(x+0.5)*cell, ey=ty*cell, R=cell*1.3;
+    const gl=ctx.createRadialGradient(ex,ey,0,ex,ey,R);
+    gl.addColorStop(0,'rgba(255,240,200,.95)'); gl.addColorStop(.3,'rgba(255,140,30,.75)'); gl.addColorStop(1,'rgba(255,90,0,0)');
+    ctx.fillStyle=gl; ctx.fillRect(ex-R,ey-R,R*2,R*2);
+  }
+}
+function demoText(st,text,x,y,color){ st.texts.push({text,x,y,color,t:0}); }
+function demoTexts(st){
+  for(const l of st.texts){
+    const a=l.t<0.9?1:Math.max(0,1-(l.t-0.9)/0.6), px=Math.max(13,cell*1.1);
+    ctx.save(); ctx.globalAlpha=a; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.lineJoin='round';
+    ctx.font=`900 ${px}px 'Segoe UI',Arial,sans-serif`;
+    const y=(l.y-l.t*0.6)*cell;
+    ctx.lineWidth=Math.max(3,px*0.16); ctx.strokeStyle='rgba(2,10,18,.9)'; ctx.strokeText(l.text,l.x*cell,y);
+    ctx.fillStyle=l.color; ctx.fillText(l.text,l.x*cell,y);
+    ctx.restore();
+  }
+}
+function ageTexts(st,h){ for(const l of st.texts) l.t+=h; st.texts=st.texts.filter(l=>l.t<1.5); }
+function bounds(p){
+  const r=p.r;
+  if(p.x-r<0){ p.x=r; p.vx=Math.abs(p.vx); } else if(p.x+r>DW){ p.x=DW-r; p.vx=-Math.abs(p.vx); }
+  if(p.y-r<0){ p.y=r; p.vy=Math.abs(p.vy); } else if(p.y+r>DH){ p.y=DH-r; p.vy=-Math.abs(p.vy); }
+}
+const SCENES={
+  // a wall built into a neutron's path breaks; one built while it's away seals off the empty half
+  n:{dur:6.8,
+    init:()=>({nb:{x:3.5,y:2.5,vx:3,vy:3,r:BALL_R,kind:'n',seed:1},wall:null,placed:0,sealed:-1,brk:null,texts:[]}),
+    step(st,h,T){
+      const b=st.nb;
+      if((st.placed===0 && T>=0.3) || (st.placed===1 && T>=2.6)){ st.wall={top:4,bot:5,done:false}; st.placed++; }
+      const w=st.wall;
+      if(w && !w.done){
+        w.top=Math.max(0,w.top-3*h); w.bot=Math.min(DH,w.bot+3*h);
+        if(w.top===0 && w.bot===DH){ w.done=true; st.sealed=T; demoText(st,'50%',12.5,4.5,'#8ff0ff'); }
+      }
+      b.x+=b.vx*h; b.y+=b.vy*h; bounds(b);
+      if(w && b.x+b.r>8 && b.x-b.r<9){
+        if(!w.done && b.y+b.r>w.top && b.y-b.r<w.bot){
+          st.brk={top:w.top,bot:w.bot,t:0}; st.wall=null; b.vx=-Math.abs(b.vx);
+          demoText(st,'\u2665 \u22121',8.5,Math.min(7.5,Math.max(1.5,b.y)),'#ff6b7d');
+        }else if(w.done){ b.x=8-b.r; b.vx=-Math.abs(b.vx); }
+      }
+      if(st.brk && (st.brk.t+=h)>0.5) st.brk=null;
+      ageTexts(st,h);
+    },
+    draw(st,T,t){
+      const w=st.wall;
+      if(w && !w.done) demoSteel(8,w.top,w.bot,[w.top,w.bot]);
+      if(w && w.done) demoShield(8,0,9,DH);
+      if(st.sealed>=0) demoShield(8,0,DW,DH,Math.min(1,(T-st.sealed)/0.4));
+      if(st.brk){ ctx.fillStyle=`rgba(255,110,40,${0.8*(1-st.brk.t/0.5)})`; ctx.fillRect(8*cell,st.brk.top*cell,cell,(st.brk.bot-st.brk.top)*cell); }
+      const b=st.nb; drawNeutron(b,b.x*cell,b.y*cell,b.r*cell,t);
+    }},
+  // a neutron strikes the nucleus and knocks out a fast neutron, which flickers and fades
+  nucleus:{dur:5.6,
+    init:()=>({u:{x:8,y:4.5,r:NUC_R,kind:'nucleus',seed:2,flash:0},nb:{x:1.5,y:1.2,vx:3.4,vy:1.4,r:BALL_R,kind:'n',seed:3},fast:null,hit:false,texts:[]}),
+    step(st,h){
+      const u=st.u, b=st.nb;
+      b.x+=b.vx*h; b.y+=b.vy*h; bounds(b);
+      const dx=b.x-u.x, dy=b.y-u.y, d=Math.hypot(dx,dy)||0.001;
+      if(d<u.r+b.r && deflect(b,dx/d,dy/d) && !st.hit){
+        st.hit=true; u.flash=0.5;
+        st.fast={x:u.x,y:u.y,vx:(dx>0?-1:1)*4.4,vy:(dy>0?-1:1)*4.4,r:FAST_R,kind:'fast',age:0,life:3.4,seed:4};
+        demoText(st,'FISSION',u.x,u.y-1.6,'#ffc36b');
+      }
+      if(st.fast){ const f=st.fast; f.x+=f.vx*h; f.y+=f.vy*h; bounds(f); if((f.age+=h)>=f.life) st.fast=null; }
+      u.flash=Math.max(0,u.flash-h);
+      ageTexts(st,h);
+    },
+    draw(st,T,t){
+      const u=st.u, b=st.nb, f=st.fast;
+      drawNucleus(u,u.x*cell,u.y*cell,u.r*cell,t);
+      if(f) drawNeutron(f,f.x*cell,f.y*cell,f.r*cell,t);
+      drawNeutron(b,b.x*cell,b.y*cell,b.r*cell,t);
+    }},
+  // three neutrons get pulled in one after another; full, it throbs red and bursts them back out
+  xenon:{dur:7.9,
+    init:()=>({x:{x:11.5,y:4.5,r:XE_R,kind:'xenon',seed:5,held:0,warn:0,cool:0,flash:0},ns:[],spawned:0,texts:[]}),
+    step(st,h,T){
+      const x=st.x, starts=[[0.2,0.6,1.5,4.4,2.2],[1.3,0.6,7.5,4.4,-2.2],[2.4,0.6,4.0,4.6,1.2]];
+      while(st.spawned<starts.length && T>=starts[st.spawned][0]){
+        const [,sx,sy,vx,vy]=starts[st.spawned++];
+        st.ns.push({x:sx,y:sy,vx,vy,r:BALL_R,kind:'n',seed:10+st.spawned});
+      }
+      x.cool=Math.max(0,x.cool-h); x.flash=Math.max(0,x.flash-h);
+      if(x.warn>0 && (x.warn-=h)<=0){
+        x.warn=0; x.cool=XE_COOL; x.flash=0.5;
+        [[1,1],[-1,-1],[1,-1]].slice(0,x.held).forEach(([dx,dy],i)=>st.ns.push({x:x.x,y:x.y,vx:dx*3.4,vy:dy*3.4,r:BALL_R,kind:'n',seed:20+i}));
+        x.held=0; demoText(st,'BURST',x.x,x.y-1.7,'#ff8f8f');
+      }
+      const active=x.warn<=0 && x.cool<=0 && x.held<XE_CAP;
+      for(const b of st.ns){
+        const dx=x.x-b.x, dy=x.y-b.y, d=Math.hypot(dx,dy);
+        if(active && d<XE_RANGE && d>0.01){
+          const sp=Math.hypot(b.vx,b.vy), want=Math.atan2(dy,dx), cur=Math.atan2(b.vy,b.vx);
+          let diff=Math.atan2(Math.sin(want-cur),Math.cos(want-cur));
+          const a=cur+Math.sign(diff)*Math.min(Math.abs(diff),XE_PULL*(1-d/XE_RANGE)*sp/d*h);
+          b.vx=Math.cos(a)*sp; b.vy=Math.sin(a)*sp;
+        }
+        b.x+=b.vx*h; b.y+=b.vy*h; bounds(b);
+        if(active && x.held<XE_CAP && Math.hypot(b.x-x.x,b.y-x.y)<x.r+b.r){
+          b.dead=true; x.held++;
+          if(x.held>=XE_CAP){ x.warn=XE_WARN; demoText(st,'FULL',x.x,x.y-1.7,'#ff8f8f'); }
+        }
+      }
+      st.ns=st.ns.filter(b=>!b.dead);
+      ageTexts(st,h);
+    },
+    draw(st,T,t){
+      const x=st.x;
+      drawXenon(x,x.x*cell,x.y*cell,x.r*cell,t);
+      for(const b of st.ns) drawNeutron(b,b.x*cell,b.y*cell,b.r*cell,t);
+    }},
+  // it hops the single wall but bounces off the double one
+  quantum:{dur:7.2,
+    init:()=>({q:{x:2.5,y:2,vx:3.2,vy:2.4,r:BALL_R,kind:'quantum',seed:6,hop:null},texts:[]}),
+    step(st,h){
+      const q=st.q, e=0.002;
+      q.x+=q.vx*h; q.y+=q.vy*h;
+      if(q.vx>0 && q.x+q.r>5 && q.x<5){ q.hop={x:q.x,y:q.y,t:0.3}; q.x=6+q.r+e; demoText(st,'HOP',5.5,q.y-1.4,'#e3c8ff'); }
+      else if(q.vx<0 && q.x-q.r<6 && q.x>6){ q.hop={x:q.x,y:q.y,t:0.3}; q.x=5-q.r-e; demoText(st,'HOP',5.5,q.y-1.4,'#e3c8ff'); }
+      else if(q.vx>0 && q.x+q.r>11 && q.x<11){ q.x=11-q.r; q.vx=-q.vx; }
+      bounds(q);
+      if(q.hop && (q.hop.t-=h)<=0) q.hop=null;
+      ageTexts(st,h);
+    },
+    draw(st,T,t){
+      demoShield(5,0,6,DH); demoShield(11,0,13,DH);
+      const q=st.q;
+      drawQuantum(q,q.x*cell,q.y*cell,q.r*cell,t);
+    }}
+};
 
 // ---------- boot ----------
 ovAction=newGame;
