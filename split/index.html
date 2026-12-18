@@ -34,12 +34,6 @@ html,body{width:100dvw;height:100dvh;background:#05101a;font-family:'Segoe UI',A
 #orient{border:1px solid #2c4658;background:#10202c;}
 #orient svg{width:24px;height:24px;}
 #orient.hide{display:none;}
-/* on touchscreens the wall-direction button floats where a thumb can reach it */
-#orient.fab{position:absolute;z-index:7;width:58px;height:58px;border-radius:50%;background:#10202c;border:2px solid #f5b700;color:#f5b700;
-  box-shadow:0 6px 18px rgba(0,0,0,.5);opacity:1;}
-#orient.fab svg{width:30px;height:30px;}
-#orient.fab.bottom{right:calc(14px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));}
-#orient.fab.side{right:calc(10px + env(safe-area-inset-right));top:50%;transform:translateY(-50%);}
 #safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}
 /* phones on their side: one slim row with the labels beside the numbers */
 @media (orientation:landscape) and (max-height:500px){
@@ -55,7 +49,6 @@ html,body{width:100dvw;height:100dvh;background:#05101a;font-family:'Segoe UI',A
 #msg.show{opacity:1;}
 #hint{position:absolute;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));text-align:center;font-size:.8rem;color:#6f8ea6;pointer-events:none;z-index:4;transition:opacity .4s;padding:0 16px;}
 #hint.gone{opacity:0;}
-#hint.withfab{text-align:left;padding:0 86px 0 calc(16px + env(safe-area-inset-left));bottom:calc(28px + env(safe-area-inset-bottom));}
 #ov{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;
   padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
   background:radial-gradient(ellipse at center,rgba(6,40,60,.6) 0%,rgba(2,10,16,.93) 100%);opacity:0;pointer-events:none;transition:opacity .25s;}
@@ -158,13 +151,9 @@ html,body{width:100dvw;height:100dvh;background:#05101a;font-family:'Segoe UI',A
 <div id="settings">
   <div class="modal-card">
     <div class="modal-head"><h3>Settings</h3><button id="settingsClose" aria-label="Close">✕</button></div>
-    <div><div class="sec-label" id="ctlLbl">Wall controls</div>
-      <div class="seg" role="radiogroup" aria-labelledby="ctlLbl">
-        <label><input type="radio" name="ctl" value="click"><span>Click / Tap<small>tap to place</small></span></label>
-        <label><input type="radio" name="ctl" value="swipe"><span>Swipe<small>touchscreens</small></span></label>
-      </div>
+    <div><div class="sec-label">Wall controls</div>
+      <p class="help" id="ctlHelp"></p>
     </div>
-    <p class="help" id="ctlHelp"></p>
     <div><div class="sec-label" id="sndLbl">Sound</div>
       <div class="seg" role="radiogroup" aria-labelledby="sndLbl">
         <label><input type="radio" name="snd" value="on"><span>On</span></label>
@@ -219,11 +208,9 @@ const PARTICLE_INFO={
 const PARTICLE_ORDER=['n','nucleus','xenon','quantum'];
 // the very first card: the goal, why walls matter, and how to draw them with the controls in use
 function howToText(){
-  const draw=settings.ctl==='swipe'
+  const draw=CTL==='swipe'
     ? 'Swipe from where the wall should start: <b>sideways</b> for a horizontal wall, <b>up or down</b> for a vertical one.'
-    : isTouch
-      ? '<b>Tap</b> an open spot. The <b>round gold button</b> switches between horizontal and vertical.'
-      : '<b>Click</b> an open spot. <b>Space</b> or <b>right-click</b> switches between horizontal and vertical.';
+    : '<b>Click</b> an open spot. <b>Space</b> or <b>right-click</b> switches between horizontal and vertical.';
   return `<dl class="how"><dt>Goal</dt><dd>Contain <b>75% of the core</b> to clear the level.</dd>
 <dt>Why</dt><dd>A finished wall divides the core. Any side with <b>no neutrons in it</b> seals off and counts toward your total.</dd>
 <dt>How</dt><dd>${draw} The wall grows both ways until it hits something, one wall at a time.</dd>
@@ -231,7 +218,7 @@ function howToText(){
 }
 const WALL_SPEED=14;
 const HELP={
-  click:'<b>Click or tap</b> an empty spot to start a wall there; it grows both ways until it reaches the edge or another wall. <b>Space</b>, <b>right-click</b> or the ↔ button switches between horizontal and vertical.',
+  click:'<b>Click</b> an empty spot to start a wall there; it grows both ways until it reaches the edge or another wall. <b>Space</b>, <b>right-click</b> or the ↔ button switches between horizontal and vertical.',
   swipe:'<b>Swipe</b> from where you want the wall to start. Swipe sideways for a horizontal wall, up or down for a vertical one. A swipe shorter than a fingertip is ignored, so stray taps never place a wall.'
 };
 const ICON_H='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg>';
@@ -241,8 +228,10 @@ const ICON_MUTE='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
 
 // ---------- settings ----------
 const isTouch=matchMedia('(pointer:coarse)').matches;
-const settings={ ctl:isTouch?'swipe':'click', muted:false };
-try{ Object.assign(settings, JSON.parse(localStorage.getItem('split.settings')||'{}')); }catch(e){}
+// controls follow the device: swipe on phones and tablets, click with a mouse or trackpad
+const CTL=isTouch?'swipe':'click';
+const settings={ muted:false };
+try{ settings.muted=!!JSON.parse(localStorage.getItem('split.settings')||'{}').muted; }catch(e){}
 function saveSettings(){ try{ localStorage.setItem('split.settings', JSON.stringify(settings)); }catch(e){} }
 let best=0;
 try{ best=+localStorage.getItem('split.best')||0; }catch(e){}
@@ -769,37 +758,21 @@ function updateHud(){
   $('sFill').textContent=interior?Math.floor(filled/interior*100)+'%':'0%';
   $('sScore').textContent=score.toLocaleString();
 }
-// touchscreens get a floating button near the thumb (bottom in portrait, right edge in landscape); mouse users keep it in the top bar
-function fabMode(){ return isTouch && settings.ctl==='click'; }
+// the wall-direction button is only needed for clicking; a swipe already says which way
 function updateOrientBtn(){
   const b=$('orient');
   b.innerHTML=orient==='h'?ICON_H:ICON_V;
-  b.classList.toggle('hide', settings.ctl!=='click');
-  const fab=fabMode();
-  if(fab && b.parentNode!==stage) stage.appendChild(b);
-  if(!fab && b.parentNode!==$('hud')) $('hud').insertBefore(b,$('mute'));
-  b.classList.toggle('fab',fab);
-  placeFab();
-}
-function placeFab(){
-  const b=$('orient'), side=fabMode() && fabSide();
-  b.classList.toggle('side',side);
-  b.classList.toggle('bottom',fabMode() && !side);
-  $('hint').classList.toggle('withfab',fabMode() && !side);
+  b.classList.toggle('hide', CTL!=='click');
 }
 function safeInsets(){
   const s=getComputedStyle($('safe'));
   return {t:parseFloat(s.paddingTop)||0,r:parseFloat(s.paddingRight)||0,b:parseFloat(s.paddingBottom)||0,l:parseFloat(s.paddingLeft)||0};
 }
-function fabSide(){
-  const r=stage.getBoundingClientRect(), s=safeInsets();
-  return (r.width-s.l-s.r) > (r.height-s.b);
-}
 function updateMuteBtn(){ $('mute').innerHTML=settings.muted?ICON_MUTE:ICON_SND; }
 function toggleOrient(){ orient=orient==='h'?'v':'h'; updateOrientBtn(); }
 let hintShown=true;
 function showHint(){
-  $('hint').textContent=settings.ctl==='swipe'?'Swipe across the field to build a wall':(isTouch?'Tap to build a wall · the round button switches direction':'Click to build a wall · Space or right-click switches direction');
+  $('hint').textContent=CTL==='swipe'?'Swipe across the field to build a wall':'Click to build a wall · Space or right-click switches direction';
   $('hint').classList.remove('gone'); hintShown=true;
 }
 function hideHint(){ if(hintShown){ $('hint').classList.add('gone'); hintShown=false; } }
@@ -811,11 +784,10 @@ function resize(){
   dpr=Math.min(window.devicePixelRatio||1,3);
   W=r.width; H=r.height;
   cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
-  placeFab();
   if(!cols) return;
-  // keep the field clear of the home indicator, side notch/island and the floating button; the canvas itself still fills edge to edge
-  const s=safeInsets(), fab=fabMode(), side=fab && fabSide();
-  const x0=s.l, x1=W-s.r-(side?76:0), y0=0, y1=H-s.b-(fab&&!side?74:18);
+  // keep the field clear of the home indicator and side notch/island; the canvas itself still fills edge to edge
+  const s=safeInsets();
+  const x0=s.l, x1=W-s.r, y0=0, y1=H-s.b-18;
   const pad=Math.min(12,W*0.02);
   cell=Math.max(4,Math.floor(Math.min((x1-x0-pad*2)/cols,(y1-y0-pad*2)/rows)*dpr)/dpr);
   ox=Math.round((x0+(x1-x0-cell*cols)/2)*dpr)/dpr; oy=Math.round((y0+(y1-y0-cell*rows)/2)*dpr)/dpr;
@@ -1133,7 +1105,7 @@ cv.addEventListener('pointerdown',e=>{
   if(phase!=='play') return;
   if(e.button===2) return;
   const [cx,cy,lx,ly]=toCell(e.clientX,e.clientY);
-  if(settings.ctl==='click'){
+  if(CTL==='click'){
     placeWall(cx,cy,orient);
     if(e.pointerType!=='mouse') preview.on=false;
   }else{
@@ -1152,7 +1124,7 @@ cv.addEventListener('pointermove',e=>{
     }else{ swipe.moved=false; preview.on=false; }
     return;
   }
-  if(settings.ctl==='click' && e.pointerType==='mouse'){
+  if(CTL==='click' && e.pointerType==='mouse'){
     preview.on=true; preview.cx=cx; preview.cy=cy; preview.o=orient;
   }
 });
@@ -1167,8 +1139,8 @@ function endSwipe(e,commit){
 cv.addEventListener('pointerup',e=>endSwipe(e,true));
 cv.addEventListener('pointercancel',e=>endSwipe(e,false));
 cv.addEventListener('pointerleave',e=>{ if(e.pointerType==='mouse' && !swipe) preview.on=false; });
-cv.addEventListener('contextmenu',e=>{ e.preventDefault(); if(settings.ctl==='click'){ toggleOrient(); preview.o=orient; } });
-cv.addEventListener('wheel',e=>{ if(settings.ctl==='click'){ e.preventDefault(); toggleOrient(); preview.o=orient; } },{passive:false});
+cv.addEventListener('contextmenu',e=>{ e.preventDefault(); if(CTL==='click'){ toggleOrient(); preview.o=orient; } });
+cv.addEventListener('wheel',e=>{ if(CTL==='click'){ e.preventDefault(); toggleOrient(); preview.o=orient; } },{passive:false});
 addEventListener('keydown',e=>{
   if($('intro').classList.contains('open')){ if(e.key==='Enter'||e.code==='Space'||e.key==='Escape'){ e.preventDefault(); nextIntro(); } return; }
   if(e.code==='Space'||e.key==='v'||e.key==='h'){
@@ -1211,13 +1183,11 @@ for(let n=1;n<=20;n++){
 }
 $('lvlGo').addEventListener('click',()=>{ $('settings').classList.remove('open'); hideOverlay(); audio(); score=0; startLevel(+$('lvlSel').value); });
 function syncSettingsUi(){
-  document.querySelector(`input[name=ctl][value=${settings.ctl}]`).checked=true;
   document.querySelector(`input[name=snd][value=${settings.muted?'off':'on'}]`).checked=true;
-  $('ctlHelp').innerHTML=HELP[settings.ctl];
+  $('ctlHelp').innerHTML=HELP[CTL];
   syncResetIntro();
   if(level) $('lvlSel').value=Math.min(20,level);
 }
-document.querySelectorAll('input[name=ctl]').forEach(i=>i.addEventListener('change',()=>{ settings.ctl=i.value; saveSettings(); syncSettingsUi(); updateOrientBtn(); resize(); preview.on=false; showHint(); }));
 document.querySelectorAll('input[name=snd]').forEach(i=>i.addEventListener('change',()=>{ settings.muted=i.value==='off'; saveSettings(); updateMuteBtn(); }));
 document.addEventListener('visibilitychange',()=>{ if(document.hidden){ pause(); saveSession(); } });
 addEventListener('pagehide',saveSession);
@@ -1342,7 +1312,7 @@ function demoSteelH(y,x0,x1,tips){ ctx.save(); ctx.transform(0,1,1,0,0,0); demoS
 function demoGesture(T,at,x,y,dx,dy){
   const k=(T-(at-0.6))/0.6;
   if(k<0 || T>at+0.35) return;
-  const swipe=settings.ctl==='swipe', m=swipe?Math.min(1,k):0, px=(x+dx*m)*cell, py=(y+dy*m)*cell;
+  const swipe=CTL==='swipe', m=swipe?Math.min(1,k):0, px=(x+dx*m)*cell, py=(y+dy*m)*cell;
   const after=Math.max(0,(T-at)/0.35);
   ctx.save(); ctx.globalAlpha=Math.min(1,k*3)*(1-after);
   if(swipe){ ctx.strokeStyle='rgba(245,183,0,.7)'; ctx.lineWidth=cell*0.25; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(x*cell,y*cell); ctx.lineTo(px,py); ctx.stroke(); }
@@ -1368,7 +1338,7 @@ const SCENES={
       const b=st.nb, g=5*h;
       if(!st.a && T>=0.8) st.a={lo:4,hi:5};
       if(!st.b && T>=2.7) st.b={lo:3,hi:4};
-      if(!st.turn && T>=1.9){ st.turn=true; if(settings.ctl!=='swipe') demoText(st,'SWITCH',3.5,6.8,'#ffd777'); }
+      if(!st.turn && T>=1.9){ st.turn=true; if(CTL!=='swipe') demoText(st,'SWITCH',3.5,6.8,'#ffd777'); }
       if(st.a && st.aT<0){ st.a.lo=Math.max(0,st.a.lo-g); st.a.hi=Math.min(DH,st.a.hi+g); if(st.a.lo===0 && st.a.hi===DH){ st.aT=T; demoText(st,'50%',12,4,'#8ff0ff'); } }
       if(st.b && st.bT<0){ st.b.lo=Math.max(0,st.b.lo-g); st.b.hi=Math.min(8,st.b.hi+g); if(st.b.lo===0 && st.b.hi===8){ st.bT=T; demoText(st,'78%',4,6.4,'#8ff0ff'); } }
       b.x+=b.vx*h; b.y+=b.vy*h; bounds(b);
