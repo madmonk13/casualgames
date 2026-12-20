@@ -9,7 +9,7 @@
 // main.js hides the harbor while you're in town and parks the traffic while you're down here.
 
 import * as THREE from 'three';
-import { worldDetail } from './look.js';
+import { keepDry, worldDetail } from './look.js';
 import { Builder, HALF, LIMIT, ROAD_W, LANE_W, CURB, EDGE_DEPTH, TUNNEL_X, TUNNEL_HW, TUNNEL_H, heightAt, groundAO } from './city.js';
 import { addLamp } from './nightlights.js';
 import { mulberry32 } from './rng.js';
@@ -84,6 +84,8 @@ export class Harbor {
       }
       return s;
     };
+
+    keepDry(tx - TUNNEL_HW, zH, tx + TUNNEL_HW, -LIMIT); // (no rain in there)
 
     // ---------- the tunnel ----------
     const ASPHALT = C(0x55585f), KERB = C(0xc4c2bc), TILE = C(0xd8d2c2), DADO = C(0x6f747c), CEIL = C(0x4b4f56);
@@ -290,6 +292,7 @@ export class Harbor {
 
     // a lighthouse on the end of the long pier
     const lp = PIERS.find((p) => p.light), lx = tx + lp.x, lz = qz0 - lp.len + 7;
+    this.pierEnd = { x: lx, z: lz };
     for (let k = 0; k < 6; k++) {
       const seg = new THREE.Mesh(new THREE.CylinderGeometry(2.6 - k * 0.2, 2.8 - k * 0.2, 3, 16).translate(lx, QUAY_Y + 1.5 + k * 3, lz), new THREE.MeshLambertMaterial({ color: k % 2 ? 0xf2f2ee : 0xd8332a }));
       seg.castShadow = true;
@@ -316,8 +319,8 @@ export class Harbor {
       }
     }
 
-    // floodlights round the yard
-    const poles = [[-150, -97], [-60, -86], [60, -86], [150, -86], [-150, -170], [0, -175], [150, -170], [-30, -40], [30, -40]];
+    // floodlights round the yard (clear of the road along it, HARBOR_ROAD_Z: 86 from the cliff)
+    const poles = [[-150, -97], [-60, -99], [60, -99], [150, -99], [-150, -170], [0, -175], [150, -170], [-30, -40], [30, -40]];
     const poleMat = new THREE.MeshLambertMaterial({ color: 0x3b4048 });
     const headMat = new THREE.MeshLambertMaterial({ color: 0xfff2cc, emissive: 0x222018 });
     addLamp(headMat, 0xffe7a8);

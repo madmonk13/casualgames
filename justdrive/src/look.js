@@ -63,26 +63,55 @@ export function noiseTexture() {
   return noiseTex;
 }
 
+// How wet the ground is (0..1, setWet): shared by every material below. `sky` is what it reflects,
+// and `dry` a patch that's under cover: [x0, z0, x1, z1] (the tunnel)
+const wet = { level: { value: 0 }, sky: { value: new THREE.Color(0x9fb4c4) }, dry: { value: new THREE.Vector4() } };
+export function setWet(level, sky) {
+  wet.level.value = level;
+  wet.sky.value.copy(sky);
+}
+export function keepDry(x0, z0, x1, z1) {
+  wet.dry.value.set(x0, z0, x1, z1);
+}
+
 // Lay the noise over material mat by world position: fine grain every few metres, broad patches
-// every few tens of metres, each darkening or lightening its colour by up to `strength`
+// every few tens of metres, each darkening or lightening its colour by up to `strength`. In the rain it all goes darker, in
+// patches at first (and dries in patches), and what's grey (roads, paving) picks up a sheen
 export function worldDetail(mat, strength = 0.3, scale = 1) {
   const tex = noiseTexture();
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.detailMap = { value: tex };
     sh.uniforms.detailStrength = { value: strength };
     sh.uniforms.detailScale = { value: scale };
+    sh.uniforms.wetLevel = wet.level;
+    sh.uniforms.wetSky = wet.sky;
+    sh.uniforms.wetDry = wet.dry;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vDetailPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDetailPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vDetailPos;\nuniform sampler2D detailMap;\nuniform float detailStrength;\nuniform float detailScale;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vDetailPos;\nuniform sampler2D detailMap;\nuniform float detailStrength;\nuniform float detailScale;\nuniform float wetLevel;\nuniform vec3 wetSky;\nuniform vec4 wetDry;')
       .replace('#include <color_fragment>', `#include <color_fragment>
+        float wetSheen = 0.0;
         {
           vec2 dp = vDetailPos.xz * detailScale;
           float fine = texture2D(detailMap, dp * 0.31).r;
           float broad = texture2D(detailMap, dp * 0.027 + 0.37).g;
           diffuseColor.rgb *= 1.0 + ((fine - 0.5) * 1.3 + (broad - 0.5) * 2.6) * detailStrength;
-        }`);
+          if (wetLevel > 0.0) {
+            float w = smoothstep(0.0, 1.0, wetLevel * 1.7 - broad * 0.7);
+            vec2 d0 = step(wetDry.xy, vDetailPos.xz) * step(vDetailPos.xz, wetDry.zw);
+            w *= 1.0 - d0.x * d0.y;
+            float grey = 1.0 - smoothstep(0.06, 0.2, max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b) - min(min(diffuseColor.r, diffuseColor.g), diffuseColor.b));
+            diffuseColor.rgb *= 1.0 - w * (0.14 + 0.36 * grey);
+            wetSheen = w * grey * (1.0 - smoothstep(0.4, 0.6, broad));
+          }
+        }`)
+      .replace('#include <opaque_fragment>', `if (wetSheen > 0.0) {
+          float graze = 1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
+          outgoingLight = mix(outgoingLight, wetSky, wetSheen * 0.34 * pow(graze, 4.0));
+        }
+        #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => `detail${strength}:${scale}`;
   return mat;

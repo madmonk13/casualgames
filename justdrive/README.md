@@ -1,11 +1,12 @@
 # Just Drive
 
-A casual driving game for the browser, built with Three.js: one hilly city full of traffic, four ways to drive it. It grew out of No Brakes (the car, traffic models, sound and day/night come from there) by way of two forks, Drop Rush and Getaway, which it merges. There is no build step.
+A casual driving game for the browser, built with Three.js: one hilly city full of traffic, five ways to drive it. It grew out of No Brakes (the car, traffic models, sound and day/night come from there) by way of two forks, Drop Rush and Getaway, which it merges. There is no build step.
 
 - **🥡 Delivery:** pick up takeout from restaurants and race it to customers before the shift clock runs out.
 - **🚨 Getaway:** the police are after you. Stay free as long as you can.
 - **🏁 Relay:** one checkpoint after another, each against its own clock.
 - **🚗 Joyride:** no clock, no orders, no police.
+- **⏱️ Time Trial:** laps of a circuit on empty streets, against a ghost of your best lap.
 
 ## Run
 
@@ -25,7 +26,7 @@ Then open http://localhost:5176.
 
 - **Touch controls are split screen.** Put your left thumb down anywhere on the left half: push up to accelerate, pull down to brake, and keep pulling once stopped to reverse. Put your right thumb down anywhere on the right half and slide left or right to steer. Each joystick appears where your thumb lands and springs back when you let go.
 - **Mode intros:** the first time you start each mode, a few tips walk you through it, each pointing at the part of the screen it's about (like Just Golf's first-hole tips). Tick "Don't show again" to stop that mode's intro; Settings → Mode intros switches them all back on.
-- **Keyboard:** ↑/↓ or W/S for gas and brake (hold ↓ to reverse), ←/→ or A/D to steer, Space for the brake alone, P or Esc to pause, M to mute, C to switch between the view behind the car and the one from inside it. On the menu, 1 to 4 start Getaway, Delivery, Relay and Joyride (the buttons, top to bottom); Enter on the results goes again.
+- **Keyboard:** ↑/↓ or W/S for gas and brake (hold ↓ to reverse), ←/→ or A/D to steer, Space for the brake alone, P or Esc to pause, M to mute, C to switch between the view behind the car and the one from inside it. On the menu, 1 to 5 start Getaway, Delivery, Relay, Joyride and Time Trial (the buttons, top to bottom); Enter on the results goes again.
 - **Driving:** real brakes and reverse. Brake hard while steering at speed and the back steps out into a slide. Sidewalks and parks are drivable; buildings, trees and lamps aren't. A few blocks have an alley straight through the middle: no traffic or police use them, so they make good shortcuts and escape routes. The edge of town is an unbroken wall of tall buildings.
 - **Hills:** every intersection is level, each block of street between two of them is one straight grade, and the roads are level from kerb to kerb. Downhill you pick up speed, uphill you lose it, and where the grade tips over at an intersection, take it fast and you catch air.
 - **Damage:** every crash costs the car health: how much depends on how fast you hit and how hard the thing is (walls and buildings worst, traffic by its size, police rams, trees and lamp posts less, hard landings too). Below half it smokes and the paint dulls; below a quarter the engine misfires. At zero it's totaled: it rolls to a stop, which ends a shift, a getaway or a relay (on a joyride it gets patched up after a moment).
@@ -39,21 +40,22 @@ Then open http://localhost:5176.
 - **Stunts:** kickers in a few good spots. In town, an alley mouth jumps the street into the park across from it. In Maple Grove, a kicker on the lawn by the metro's west ramp jumps its cutting onto a landing ramp the far side. In the field north of Maple Grove there's a stunt yard, a dirt loop with a banked turn at each end: out through a ring of fire, a wall of crates and over a table top; back over a row of parked cars, some rollers, a gap between two containers and a spine. At the harbor there's a water jump: a gap in the quay wall west of the west pier, a kicker to the edge, and a car ferry moored offshore to land on (with parked cars to knock about, room to turn round, and a kicker to jump back). Fall short and it's a splash: you're put back on the quay facing the kicker. In Joyride, stunts within 3 seconds of each other chain into a combo (each worth half as much again as the last, up to ×4, with a counter under the HUD), and there are bonuses for going over the metro, or a train on it, through the ring of fire, over the parked cars, through the crates, leaping off a station platform and clearing the water jump.
 - **Graphics (Settings):** Auto, High or Low. Low is for older phones and tablets: no logarithmic depth buffer (writing depth from the shader stops the GPU skipping hidden pixels), no antialiasing, no sun shadows (the contact shadows stay), lower resolution and less traffic. Auto starts sharp and lowers the resolution while frames run slow; if that isn't enough it drops the shadows and starts on Low next time. Changing it restarts the game. The minimap redraws a dozen or so times a second either way.
 - **Carrying on:** a run in progress is saved every few seconds and whenever the page goes out of sight, so if the page reloads or the tablet closes the app in the background, the menu offers to continue it (for up to six hours): the score and clocks, where the car was and its damage, the time of day and weather, and the delivery order or relay checkpoint in hand. It comes back at a standstill with the countdown; traffic, trains and police are placed afresh. Starting another run or finishing this one lets it go.
-- **The country round it:** the town stands on a hill, and outside it a grassy bank comes down to farmland: fields, hedgerows, woods and farmsteads. The coast road runs between the fields and a beach, with wind turbines turning out at sea.
+- **The country round it:** the town stands on a hill, and outside it a grassy bank comes down to farmland: fields, hedgerows, woods and farmsteads. The coast road runs between the fields and a beach, with wind turbines turning out at sea, and gulls wheeling over the beach and the harbor's long pier.
 - **Parking garages:** three blocks have a four-level open parking garage across their street side, marked 🅿️ on the minimap. Drive in through the gap in the middle of the street side, then take the ramps up: they run along the long sides and switch back at the ends, up to an open roof. The roof has a striped gap in the wall at each end: drive off it and you fly out over the cross street (the landing costs the car about a fifth of its health). The camera stays under the deck above you, and it doesn't rain inside. Each district has its own shade of asphalt; streets have a shoulder (or a green bike lane) outside the traffic lanes, and some have bus stops. Roofs carry AC units and water tanks.
 - **Roadworks:** each time the game loads, two or three random blocks of street have a lane closed with cones, striped barriers and a flashing arrow board. Traffic changes lanes before them; no delivery address is inside one. The barriers and boards are solid, but the cones aren't: drive into one (or let a cop or a car do it) and it goes flying and lands on its side. They're stood back up at the start of each run.
 - **Skid marks** are left on the road (with a tyre screech) when you slide or brake hard; **speed lines** creep in round the edges of the screen above about 50 mph; and the camera dips on hard landings and leans into turns.
 - **Knock-downs:** hit a lamp post or traffic light faster than about 16 mph and it goes over, and you carry on a bit slower and a little dented (slower than that, it stops you). They're stood back up at the start of each run; the lights keep cycling for the traffic either way.
 - **Traffic lights** at every intersection alternate north–south and east–west (green, amber, then a moment of all-red), each intersection on its own offset. Traffic obeys them; you and the police don't have to.
 - **Traffic** drives on the right, two lanes each way. Cars signal and ease round corners at intersections, stop at red (and at amber unless they're too close to stop), queue behind each other and you, and on green a left turn still waits for a gap in the oncoming traffic. Shove one and it stops for a moment and honks. New cars only appear out of your sight.
-- **Day and night** cycle every twenty minutes, with lit windows and street lamps after dark, and rain showers now and then.
+- **Day and night** cycle every twenty minutes, with lit windows and street lamps after dark, and rain showers now and then. The roads darken and shine as they get wet, in patches at first, and take the best part of a minute to dry out (the tunnel stays dry).
+- **Off the road** the tyres kick up dust on dirt, and bits of turf on grass; less of it, and darker, when it's wet.
 - **Settings:** your car's body style and colours, how sharply touch steering responds, and the view: behind the car, or in it looking out over the bonnet. Shared by all the modes.
 
 ### 🥡 Delivery
 
 - Three orders glow orange outside restaurants, each labelled with its fare. Pull into one and stop to pick up. The customer's door then glows green across town, with an order timer. Stop in the green circle to deliver. An arrow over your car and the minimap point the way.
 - Each fare is $3 plus a bit per metre of the trip. The tip is up to 60% of the fare: the quicker you are and the less the food gets knocked about (every bump and hard landing rattles it), the bigger it is. Late orders pay half and no tip.
-- A shift starts with 2 minutes on the clock; each delivery adds 8 seconds plus up to 14 more for a fast one. Best shift earnings and most deliveries are saved.
+- You pick how long a shift to work: 2, 5 or 10 minutes on the clock. Each delivery adds 8 seconds plus up to 14 more for a fast one. Best earnings and most deliveries are saved for each length.
 
 ### 🚨 Getaway
 
@@ -75,13 +77,20 @@ Then open http://localhost:5176.
 
 ### 🚗 Joyride
 
-- Just the city, and stunts: points for **air** (100 a second, from a 0.3 s hop), **drifts** (brake hard into a turn: 80 a second) and **near misses** (passing traffic with under a metre to spare without touching it: 50 each). Your best stunt score and longest jump are saved. End it from the pause menu.
+- Just the city, and stunts: points for **air** (100 a second, from a 0.3 s hop) and **drifts** (brake hard into a turn: 80 a second). Squeeze past traffic and it honks at you, but near misses don't score (`NEAR_MISS_POINTS`). Your best stunt score and longest jump are saved. End it from the pause menu.
+
+### ⏱️ Time Trial
+
+- Two circuits, both starting by the tunnel's street in town: the **Harbor Loop** (2.6 km, 3 laps) goes up onto the highway, down the coast and back up through the tunnel; the **Grand Tour** (4.5 km, 2 laps) takes the highway, the spur, Maple Grove, Harbor Road and the tunnel.
+- There's no traffic, no trains and no roadworks on the circuits. Purple checkpoints about every 150 m have to be taken in order, so there's no cutting across the fields; the minimap shows the whole way round.
+- Your best lap on each circuit comes back as a ghost: a see-through car that can't be hit. At each checkpoint you see how far ahead of or behind it you are. Beat it, even in the middle of a run, and it becomes the new ghost.
+- The best lap and the best whole run are saved for each circuit. A trial that's broken off can't be carried on later, but laps already finished count.
 
 ## Layout
 
 | File | What it does |
 | --- | --- |
-| `src/main.js` | Renderer, game states (menu → ready → run → ending → results), the modes' rules (shift clock and pay, heat, busting and losing the cops, the relay's clock), damage and endings, chase camera, sounds |
+| `src/main.js` | Renderer, game states (menu → ready → run → ending → results), the modes' rules (shift clock and pay, heat, busting and losing the cops, the relay's clock, the trial's laps), damage and endings, chase camera, sounds |
 | `src/city.js` | The city: the hills (`heightAt`), street grid, lane markings and crossings, building blocks (merged into a few meshes per `CHUNK`, so what's out of view isn't drawn), parks, street trees and lamps, alleys, parking garages and the surfaces you can drive on at more than one height (`surfaceAt`, `ceilingAt`), the wall of buildings round the edge, collision boxes (some only at certain heights), line of sight, delivery addresses and restaurant signs |
 | `src/driving.js` | Car physics (yours and the police's): throttle, brakes, reverse, steering, grip and slides, slopes and jumps, collisions, damage |
 | `src/traffic.js` | City traffic: lane following, smooth turns with indicators, following distance, stopping for lights, giving way in intersections, getting shoved, the vehicle pool that follows the player |
@@ -96,10 +105,13 @@ Then open http://localhost:5176.
 | `src/skids.js` | Skid marks: a fixed pool of strips laid behind the rear wheels |
 | `src/signals.js` | Traffic lights: the cycle at each intersection, and the poles and lamps (instanced, so a few draw calls for all of them) |
 | `src/rail.js` | The metro: the loop and its three stretches above ground, the track and its drivable corridor, cuttings, tunnel mouths and their doors, level crossings (lights, bell, barriers), stations, fences, the trains and their running, holding traffic and the police at the crossings, and its minimap lines |
-| `src/look.js` | Generated surface detail: the noise laid over the ground's materials by world position, the cars' detail atlas (grilles, tyre tread, wheels, lamp lenses, plates), manhole and drain textures, baked body shading |
+| `src/look.js` | Generated surface detail: the noise laid over the ground's materials by world position, the cars' detail atlas (grilles, tyre tread, wheels, lamp lenses, plates), manhole and drain textures, baked body shading, the wet look the ground gets in the rain |
+| `src/ground.js` | What's under your wheels off the road (grass, dirt or neither), for the dust |
+| `src/gulls.js` | The gulls over the harbor and the beach |
 | `src/shadows.js` | Contact shadows: soft dark patches on the ground under the trees, lamps and every vehicle, one instanced mesh per lot |
 | `src/stunts.js` | Stunt pieces (kickers, landing ramps, table tops, spines, built from sloping decks with solid sides) and where they go: the alley jump, the jump over the metro, the stunt yard and the water jump with its ferry |
 | `src/relay.js` | Relay: the areas and the ways between them, where checkpoints can be, picking the next one, its time, the marker and arrow |
+| `src/trial.js` | Time Trial: the two circuits' lines and checkpoints, lap timing, recording laps and playing back the ghost, the start line |
 | `src/deliveries.js` | Orders, pickup and drop-off markers, timers, food condition, pay and tips, the guide arrow |
 | `src/police.js` | Police cars: spawning out of sight, routing along the street grid, ramming, boxing you in, backing out when stuck, light bars, and roadblocks |
 | `src/input.js` | Keyboard and the two split-screen thumb joysticks |
@@ -120,7 +132,8 @@ Then open http://localhost:5176.
 - **Metro:** where it crosses town in `RAIL_ROW`, `RAIL_HW`, `RAIL_STATION` and `RAIL_ST_HW` (`src/city.js`), and at the harbor in `HARBOR_RAIL_Z` (`src/harbor.js`); in `src/rail.js` the stretches above ground and the tunnels between them in `SECTIONS` (with each one's speed limit), Maple Grove's mouths and ramp in `MG_E`, `MG_W`, `MG_RAMP` and `DEEP`, the stations in `STATIONS` and `DWELL`, the trains in `TRAINS_EACH_WAY`, `ACC`, `BRAKE` and `LINK_SPEED`, the doors in `DOOR_T` and `DOOR_LEAD`, and the crossings' timing in `WARN`, `DOWN`, `ARM_DOWN` and `ARM_UP`.
 - **Stunts:** the pieces and their places in `src/stunts.js`; the water jump's gap in `JUMP_GAP` (`src/harbor.js`); points in `AIR_POINTS`, `DRIFT_POINTS`, `NEAR_MISS_POINTS`, `OVER_TRAIN_POINTS`, `OVER_LINE_POINTS`, `PLATFORM_POINTS` and `WATER_JUMP_POINTS`, and combos in `COMBO_WINDOW`, `COMBO_STEP` and `COMBO_MAX` (`src/main.js`).
 - **Relay:** `TIME_BASE`, `SPEED0`, `SPEED_UP`, `SPEED_MAX`, `R_STREET` and `LEAVE` (how often the next checkpoint is out of the area) in `src/relay.js`.
-- **Delivery:** `SHIFT_TIME`, `BONUS_TIME` and `QUICK_BONUS` in `src/main.js`; `ZONE_R`, `STOP_SPEED`, `PICK_MIN/MAX`, `DROP_MIN/MAX`, `BASE_PAY`, `PAY_PER_M`, `TIME_BASE`, `TIME_PER_M` and `HIT_COST` in `src/deliveries.js`.
+- **Time Trial:** `CIRCUITS` (laps), `SPACING` (metres between checkpoints) and `LINE_Z` in `src/trial.js`.
+- **Delivery:** the shift lengths in `PICKERS` in `src/ui.js` (and a best for each in `src/save.js`); `BONUS_TIME` and `QUICK_BONUS` in `src/main.js`; `ZONE_R`, `STOP_SPEED`, `PICK_MIN/MAX`, `DROP_MIN/MAX`, `BASE_PAY`, `PAY_PER_M`, `TIME_BASE`, `TIME_PER_M` and `HIT_COST` in `src/deliveries.js`.
 - **Roadworks:** `count` (2–3), `CONE_STEP`, `TAPER`, `KEEP_CLEAR`, and how cones fly in `CONE_KICK`, `CONE_SLOW` and `CONE_G` in `src/construction.js`.
 - **Stunts:** `AIR_POINTS`, `DRIFT_POINTS`, `NEAR_MISS_POINTS`, `DRIFT_SLIP`, `DRIFT_MIN`, `NEAR_GAP` and `NEAR_SPEED` in `src/main.js`.
 - **Getaway:** `ROADBLOCK_LEVEL`, `ROADBLOCK_EVERY` and `ROADBLOCK_LIFE` in `src/police.js`, `ROADBLOCK_BONUS` in `src/main.js`; `BUST_RANGE`, `BUST_SPEED`, `BUST_TIME`, `BUST_DRAIN`, `EVADE_TIME`, `HEAT_RATE`, `RAM_HEAT`, `RAM_SPEED`, `POINTS`, `EVADE_BONUS` and `LIE_LOW` in `src/main.js`; `COPS_AT`, `PACE_AT`, `SPAWN_MIN/MAX`, `DESPAWN` and `RAM_RANGE` in `src/police.js`; the siren in `SIREN_RANGE`, `SIREN_VOL`, `SIREN_FAR_HZ` and `SIREN_NEAR_HZ` in `src/audio.js`.

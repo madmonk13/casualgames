@@ -356,6 +356,9 @@ body:has(#results:not(.hidden)) #btn-mute { display: none; }
   animation: blink 0.5s steps(2) infinite;
 }
 
+.order-line.trial-line { box-shadow: 0 0 0 3px #b98cff, 0 3px 8px rgba(0, 0, 0, 0.28); }
+#trial-gap.up { color: #1e8e4e; }
+#trial-gap.down { color: #c8321f; }
 .order-line.relay-line { box-shadow: 0 0 0 3px #3fa9ff, 0 3px 8px rgba(0, 0, 0, 0.28); }
 
 /* ---------- Mode intros: tips pointing at the HUD, like Just Golf's first-hole tips ---------- */
@@ -597,6 +600,8 @@ h2 { font-size: 28px; text-transform: uppercase; }
 .exit-name { flex: 1; text-align: left; font-size: 22px; font-weight: 800; line-height: 1.05; }
 .exit-name small { display: block; font-size: 12.5px; font-weight: 600; opacity: 0.85; }
 .go { width: 34px; height: 34px; flex: none; border-radius: 50%; background: #fff; color: var(--guide); display: grid; place-items: center; font-size: 26px; font-weight: 900; padding-top: 2px; }
+/* a circuit's shape, on its button */
+.circuit { width: 44px; height: 44px; flex: none; }
 .menu-row { display: flex; gap: 10px; }
 .menu-row .btn { flex: 1; font-size: 14px; padding: 7px 8px 4px; }
 /* carrying on an interrupted run: a white plate, so it stands out from the exits */

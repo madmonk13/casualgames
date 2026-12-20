@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Just Drive</title>
-  <meta name="description" content="Drive a hilly city full of traffic four ways: race takeout to customers in Delivery, shake off the police in Getaway, beat the clock to checkpoint after checkpoint in Relay, or just cruise in Joyride.">
+  <meta name="description" content="Drive a hilly city full of traffic five ways: race takeout to customers in Delivery, shake off the police in Getaway, beat the clock to checkpoint after checkpoint in Relay, chase your own best lap in Time Trial, or just cruise in Joyride.">
   <meta name="theme-color" content="#1d2230">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -62,6 +62,10 @@
         <div id="meter-relay" class="meter"><span class="label">Time</span><div class="bar"><div class="fill"></div></div><span id="relay-left" class="meter-val">0s</span></div>
       </div>
     </div>
+    <!-- Time Trial: the lap to beat, and how far off it you are -->
+    <div id="trial" class="order hidden">
+      <div class="order-line trial-line"><span id="trial-text">Checkpoint 1</span><span id="trial-gap" class="order-dist"></span></div>
+    </div>
     <!-- Getaway: how the chase is going -->
     <div id="chase" class="order hidden">
       <div id="status" class="order-line"><span id="status-text">The police are coming</span><span id="chase-speed" class="order-dist">0 mph</span></div>
@@ -88,7 +92,7 @@
 
   <div id="toast"></div>
 
-  <!-- Main menu: a green highway guide sign, each mode an exit (numbered like the 1-4 keys) -->
+  <!-- Main menu: a green highway guide sign, each mode an exit (numbered like the 1-5 keys) -->
   <div id="menu" class="overlay">
     <div class="sign-stand">
       <div class="sign guide menu-card"><div class="sign-in">
@@ -101,12 +105,26 @@
           <button id="btn-delivery" class="exit"><span class="exit-tab">EXIT 2</span><span class="exit-name">Delivery<small id="best-delivery">Best shift $0.00</small></span><span class="go" aria-hidden="true">›</span></button>
           <button id="btn-relay" class="exit"><span class="exit-tab">EXIT 3</span><span class="exit-name">Relay<small id="best-relay">Checkpoint after checkpoint</small></span><span class="go" aria-hidden="true">›</span></button>
           <button id="btn-joyride" class="exit"><span class="exit-tab">EXIT 4</span><span class="exit-name">Joyride<small id="best-joyride">Free driving, no clock</small></span><span class="go" aria-hidden="true">›</span></button>
+          <button id="btn-trial" class="exit"><span class="exit-tab">EXIT 5</span><span class="exit-name">Time Trial<small id="best-trial">Laps against your own ghost</small></span><span class="go" aria-hidden="true">›</span></button>
         </div>
-        <p class="menu-note"><span class="hint-touch">Left thumb: gas and brake. Right thumb: steer.</span><span class="hint-keys">↑/↓ gas and brake · ←/→ steer · C view · 1–4 pick a mode</span></p>
+        <p class="menu-note"><span class="hint-touch">Left thumb: gas and brake. Right thumb: steer.</span><span class="hint-keys">↑/↓ gas and brake · ←/→ steer · C view · 1–5 pick a mode</span></p>
         <div class="menu-row">
           <button id="btn-prefs" class="btn on-sign">⚙ Settings</button>
           <button id="btn-reset" class="btn on-sign">Reset scores</button>
         </div>
+      </div></div>
+      <div class="posts two" aria-hidden="true"><i></i><i></i></div>
+    </div>
+  </div>
+
+  <!-- What a mode needs to know before it starts: how long a shift, or which circuit (filled in by ui.js) -->
+  <div id="picker" class="overlay hidden">
+    <div class="sign-stand">
+      <div class="sign guide menu-card"><div class="sign-in">
+        <h2 id="picker-title">Which?</h2>
+        <div id="picker-choices" class="modes"></div>
+        <p id="picker-note" class="menu-note"></p>
+        <div class="menu-row"><button id="btn-picker-back" class="btn on-sign">Back</button></div>
       </div></div>
       <div class="posts two" aria-hidden="true"><i></i><i></i></div>
     </div>
@@ -191,6 +209,7 @@
         <div class="pill-row"><div class="pill">🏆 Best <b id="res-best">0</b></div></div>
       </div>
       <table id="res-delivery" class="res-table">
+        <tr><td>Shift</td><td id="res-shift">2 minutes</td></tr>
         <tr><td>Deliveries</td><td id="res-drops">0</td></tr>
         <tr><td>Fares</td><td id="res-fares">$0</td></tr>
         <tr><td>Tips</td><td id="res-tips">$0</td></tr>
@@ -198,6 +217,7 @@
         <tr><td>Food condition</td><td id="res-food">–</td></tr>
         <tr><td>Bumps</td><td id="res-bumps">0</td></tr>
       </table>
+      <table id="res-trial" class="res-table"></table>
       <table id="res-getaway" class="res-table">
         <tr><td>Time free</td><td id="res-time">0:00</td></tr>
         <tr><td>Top wanted level</td><td id="res-stars">★</td></tr>

@@ -12,6 +12,7 @@ const SNOW_BOX = new THREE.Vector3(50, 30, 64);
 const FLAKE_SIZE = 0.9; // metres: the height of a raindrop's streak
 const FOG_NEAR = 90;
 const FOG_FAR = 520;
+const SOAK = 14, DRY = 50; // seconds for the roads to get soaked, and to dry out again
 const FOG_FAR_SNOW = 300; // visibility closes in during heavy rain
 
 // Keyframes around the day; t = 0 is sunrise. Colours are hex, light values are intensities.
@@ -277,17 +278,18 @@ export class Environment {
     this.tmpC = new THREE.Vector3();
     this.camSeen = false;
     this.snowLevel = 0;
+    this.wet = 0; // how wet the ground is: soaks in as it rains, dries off slowly afterwards
     this.forced = null;
   }
 
   // for resuming after a reload: the time of day and the weather
   snapshot() {
-    return { clock: this.clock, snowing: this.snowing, weatherTimer: this.weatherTimer, snowTarget: this.snowTarget, snowLevel: this.snowLevel };
+    return { clock: this.clock, snowing: this.snowing, weatherTimer: this.weatherTimer, snowTarget: this.snowTarget, snowLevel: this.snowLevel, wet: this.wet };
   }
 
   restore(d) {
     if (!d) return;
-    for (const k of ['clock', 'weatherTimer', 'snowTarget', 'snowLevel']) if (Number.isFinite(d[k])) this[k] = d[k];
+    for (const k of ['clock', 'weatherTimer', 'snowTarget', 'snowLevel', 'wet']) if (Number.isFinite(d[k])) this[k] = d[k];
     this.snowing = !!d.snowing;
   }
 
@@ -326,6 +328,8 @@ export class Environment {
     const target = this.forced ?? this.snowTarget;
     this.snowLevel += (target - this.snowLevel) * Math.min(1, dt * 0.25);
     if (Math.abs(target - this.snowLevel) < 0.002) this.snowLevel = target;
+    const soak = Math.min(1, this.snowLevel * 1.6);
+    this.wet = soak > this.wet ? Math.min(soak, this.wet + dt / SOAK) : Math.max(soak, this.wet - dt / DRY);
   }
 
   // the ring of hills (see RIDGES): a band of quads round each ridge, its foot a little under the

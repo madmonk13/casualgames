@@ -122,11 +122,13 @@ export class Countryside {
     };
     const fx = lines(-LAND, COAST - BEACH), fz = lines(SHORE_S + BEACH, LAND);
     this.fieldLines = { fx, fz };
+    this.ploughed = new Set(); // the bare earth and stubble ones, "i,j"
     // (cut round the suburb's land, which has its own lawns)
     const W0 = WEST.x0, W1 = -A - RUN, Z0 = WEST.z0, Z1 = WEST.z1;
     for (let i = 0; i < fx.length - 1; i++) {
       for (let j = 0; j < fz.length - 1; j++) {
-        const col = FIELDS[Math.floor(r() * FIELDS.length)];
+        const f = Math.floor(r() * FIELDS.length), col = FIELDS[f];
+        if (f >= 5 && f <= 7) this.ploughed.add(`${i},${j}`);
         // (and round Maple Brook, which has its own banks: river.js)
         for (const [x0, x1, z0, z1] of riverFieldPieces(fx[i], fx[i + 1], fz[j], fz[j + 1])) {
           if (x1 <= W0 || x0 >= W1 || z1 <= Z0 || z0 >= Z1) {
@@ -315,6 +317,15 @@ export class Countryside {
       this.group.add(im);
     }
     this.update(0, null);
+  }
+
+  // what the ground is out on the plain (roads aside): 'grass', or 'dirt' on a ploughed field or the beach
+  fieldAt(x, z) {
+    if (x > COAST - BEACH || z < SHORE_S + BEACH) return 'dirt';
+    if ((this.bankAt(x, z) ?? Infinity) > PLAIN) return 'grass'; // (the bank, or inside it)
+    if (x > WEST.x0 && x < -A - RUN && z > WEST.z0 && z < WEST.z1) return 'grass'; // Maple Grove's lawns
+    const { fx, fz } = this.fieldLines, at = (list, v) => list.findIndex((a) => a > v) - 1;
+    return this.ploughed.has(`${at(fx, x)},${at(fz, z)}`) ? 'dirt' : 'grass';
   }
 
   // the bank's height at (x, z), or null inside the town or the harbor's land; PLAIN past its foot

@@ -169,6 +169,7 @@ export class Clouds {
 }
 
 const SMOKE_COUNT = 500;
+const SMOKE = 0, SPARK = 1, DUST = 2;
 
 function puffTexture() {
   const c = document.createElement('canvas');
@@ -188,29 +189,34 @@ function puffTexture() {
 export class Smoke {
   constructor(scene) {
     this.positions = new Float32Array(SMOKE_COUNT * 3).fill(-99999);
-    this.colors = new Float32Array(SMOKE_COUNT * 3);
+    this.colors = new Float32Array(SMOKE_COUNT * 4).fill(1); // (and how solid)
+    this.sizes = new Float32Array(SMOKE_COUNT).fill(1);
     this.base = new Float32Array(SMOKE_COUNT * 3);
     this.vel = new Float32Array(SMOKE_COUNT * 3);
     this.life = new Float32Array(SMOKE_COUNT);
     this.maxLife = new Float32Array(SMOKE_COUNT);
-    this.spark = new Uint8Array(SMOKE_COUNT);
+    this.spark = new Uint8Array(SMOKE_COUNT); // what it is: SMOKE, SPARK (it falls) or DUST (it spreads and thins out)
     this.next = 0;
     this.carry = 0;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
-    this.points = new THREE.Points(
-      geo,
-      new THREE.PointsMaterial({
-        size: 0.7, map: puffTexture(), vertexColors: true, alphaTest: 0.02,
-        transparent: true, opacity: 0.75, depthWrite: false,
-      }),
-    );
+    geo.setAttribute('color', new THREE.BufferAttribute(this.colors, 4));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(this.sizes, 1));
+    const mat = new THREE.PointsMaterial({
+      size: 0.7, map: puffTexture(), vertexColors: true, alphaTest: 0.02,
+      transparent: true, opacity: 0.75, depthWrite: false,
+    });
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aSize;')
+        .replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;');
+    };
+    this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
     scene.add(this.points);
   }
 
-  puff(x, y, z, vx, vy, vz, life, color, spark = false) {
+  puff(x, y, z, vx, vy, vz, life, color, spark = SMOKE, size = 1) {
     const i = this.next;
     this.next = (this.next + 1) % SMOKE_COUNT;
     const o = i * 3;
@@ -224,12 +230,17 @@ export class Smoke {
     this.base[o + 1] = ((color >> 8) & 255) / 255;
     this.base[o + 2] = (color & 255) / 255;
     this.life[i] = this.maxLife[i] = life;
-    this.spark[i] = spark ? 1 : 0;
+    this.spark[i] = spark;
+    this.sizes[i] = size;
+    this.colors[i * 4 + 3] = 1;
   }
 
-  // Smoke from the rear tyres while sliding, more the harder you slide.
-  emit(body, dt) {
+  // Smoke from the rear tyres while sliding, more the harder you slide. On loose ground ('grass' or
+  // 'dirt', see ground.js) it's dust instead, whenever you're moving at all quickly; wet: 0..1, how
+  // much the rain has laid it.
+  emit(body, dt, ground = null, wet = 0) {
     if (!body.contact || body.speed < 3) return;
+    if (ground) return this.dust(body, dt, ground, wet);
     const slide = body.onOil ? Math.max(body.slip, 4) : body.slip;
     if (slide < 2.5 && !body.crashed) return;
     this.carry += dt * Math.min(120, slide * (body.crashed ? 6 : 8));
@@ -243,6 +254,27 @@ export class Smoke {
         body.vel.x * 0.3 + (Math.random() - 0.5) * 1.5, 0.6 + Math.random(), body.vel.z * 0.3 + (Math.random() - 0.5) * 1.5,
         0.7 + Math.random() * 0.5, body.onOil ? 0x55555c : 0xd8d8d8,
       );
+    }
+  }
+
+  // Dust off a dirt track, or bits of turf and a little dust off the grass.
+  dust(body, dt, ground, wet) {
+    const dirt = ground === 'dirt', push = Math.max(0, body.speed - 5) / 20 + body.slip / 8;
+    this.carry += dt * Math.min(dirt ? 80 : 50, push * (dirt ? 66 : 48)) * (1 - wet * 0.75);
+    const fx = Math.sin(body.facing), fz = Math.cos(body.facing);
+    const rear = body.handling?.rear ?? 1.4, track = body.handling?.track ?? 0.8;
+    while (this.carry >= 1) {
+      this.carry -= 1;
+      const side = Math.random() < 0.5 ? -1 : 1, back = rear + Math.random() * body.speed * dt; // (spread along the way it's come since last frame)
+      const x = body.pos.x - fx * back - fz * side * track, z = body.pos.z - fz * back + fx * side * track;
+      if (!dirt && Math.random() < 0.55) {
+        // (a bit of turf: thrown up and back, and it falls again)
+        this.puff(x, body.pos.y + 0.15, z, body.vel.x * 0.45 + (Math.random() - 0.5) * 3, 1.5 + Math.random() * 2.5, body.vel.z * 0.45 + (Math.random() - 0.5) * 3,
+          0.35 + Math.random() * 0.25, Math.random() < 0.6 ? 0x1a4510 : 0x241508, SPARK, 0.55);
+      } else {
+        this.puff(x, body.pos.y + 0.25, z, body.vel.x * 0.25 + (Math.random() - 0.5) * 2, 0.5 + Math.random() * 1.2, body.vel.z * 0.25 + (Math.random() - 0.5) * 2,
+          (dirt ? 0.8 : 0.5) + Math.random() * 0.5, wet > 0.5 ? 0x22170d : dirt ? 0xa8875a : 0x9c8f60, DUST, dirt ? 1.7 : 1.2);
+      }
     }
   }
 
@@ -297,7 +329,7 @@ export class Smoke {
     for (let k = 0; k < 14; k++) {
       this.puff(hit.x, hit.y, hit.z,
         vel.x * 0.4 - hit.side * Math.random() * 4, 1 + Math.random() * 3, vel.z * 0.7 + (Math.random() - 0.5) * 4,
-        0.25 + Math.random() * 0.25, 0xffc040, true);
+        0.25 + Math.random() * 0.25, 0xffc040, SPARK);
     }
   }
 
@@ -310,7 +342,7 @@ export class Smoke {
         this.positions[o + 1] = -99999;
         continue;
       }
-      if (this.spark[i]) this.vel[o + 1] -= 12 * dt;
+      if (this.spark[i] === SPARK) this.vel[o + 1] -= 12 * dt;
       else {
         const drag = Math.exp(-dt * 1.5);
         this.vel[o] *= drag;
@@ -321,11 +353,17 @@ export class Smoke {
       this.positions[o + 2] += this.vel[o + 2] * dt;
       // fade by darkening toward the fog-free sky isn't possible per point, so fade colour toward white haze
       const k = this.life[i] / this.maxLife[i];
-      const fade = this.spark[i] ? 1 : Math.min(1, k * 1.5);
-      for (let c = 0; c < 3; c++) this.colors[o + c] = this.base[o + c] * fade + (1 - fade) * 0.85;
+      if (this.spark[i] === DUST) {
+        this.sizes[i] += dt * 2.6;
+        this.colors.set([this.base[o], this.base[o + 1], this.base[o + 2], Math.min(1, k * 1.3)], i * 4);
+        continue;
+      }
+      const fade = this.spark[i] === SPARK ? 1 : Math.min(1, k * 1.5);
+      for (let c = 0; c < 3; c++) this.colors[i * 4 + c] = this.base[o + c] * fade + (1 - fade) * 0.85;
     }
     this.points.geometry.attributes.position.needsUpdate = true;
     this.points.geometry.attributes.color.needsUpdate = true;
+    this.points.geometry.attributes.aSize.needsUpdate = true;
   }
 
   clear() {

@@ -7,7 +7,7 @@
 // at the start of each run.
 
 import * as THREE from 'three';
-import { BLOCKS, streetAt, LANE_W, ROAD_W, heightAt, RAIL_ROW } from './city.js';
+import { BLOCKS, streetAt, LANE_W, ROAD_W, heightAt, RAIL_ROW, TUNNEL_STREET } from './city.js';
 import { lanePath, laneKey, streetClosed } from './traffic.js';
 
 const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -32,6 +32,7 @@ export class Construction {
       const d = Math.floor(Math.random() * 4), [fx, fz] = DIRS[d];
       if (i + fx < 0 || j + fz < 0 || i + fx > BLOCKS || j + fz > BLOCKS || streetClosed(i, j, i + fx, j + fz)) continue;
       if (d % 2 === 1 && Math.min(j, j + fz) === RAIL_ROW) continue; // (not across the railway's level crossings)
+      if (d % 2 === 0 && i === TUNNEL_STREET) continue; // (nor on the street the Time Trial's circuits use: trial.js)
       const k = Math.random() < 0.7 ? 1 : 0; // mostly the kerb lane
       const lane = lanePath(i, j, d, k);
       const mx = (lane.x0 + lane.x1) / 2, mz = (lane.z0 + lane.z1) / 2;

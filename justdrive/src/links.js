@@ -159,7 +159,7 @@ export function linkCovers(x, z) {
 
 // is (x, z) on the highway's deck? (its line: east along HIGHWAY_Z, round a corner at (XC - 40, Z - 40),
 // south along XC)
-function onHighway(x, z, m = 0) {
+export function onHighway(x, z, m = 0) {
   if (x <= XC - 40) return Math.abs(z - HIGHWAY_Z) < W + m;
   if (z >= HIGHWAY_Z - 40) return Math.abs(Math.hypot(x - (XC - 40), z - (HIGHWAY_Z - 40)) - 40) < W + m;
   return Math.abs(x - XC) < W + m;

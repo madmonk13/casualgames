@@ -3,6 +3,7 @@
 //   Getaway:  the police are after you; stay free as long as you can.
 //   Joyride:  no clock, no orders, no police.
 //   Relay:    one checkpoint after another, each against the clock.
+//   Trial:    laps of a circuit on empty streets, against a ghost of your best.
 
 import * as THREE from 'three';
 import { City, streetAt, LANE_W, BLOCKS, BLOCK, RAIL_Z, RAIL_HW, HALF, ROAD_W, SUBURB_STREETS, LIMIT, EDGE_DEPTH, TUNNEL_STREET, TUNNEL_X, TUNNEL_HW, HIGHWAY_FROM, HIGHWAY_STREET, HIGHWAY_HW } from './city.js';
@@ -10,6 +11,9 @@ import { buildCar } from './car.js';
 import { damageLook, steamPoint } from './vehicles.js';
 import { Debris } from './debris.js';
 import { setNight } from './nightlights.js';
+import { setWet } from './look.js';
+import { looseGround } from './ground.js';
+import { Gulls } from './gulls.js';
 import { Car, CAR_HW, CAR_HL, MAX_HEALTH, GRAVITY, boxOverlap } from './driving.js';
 import { Traffic } from './traffic.js';
 import { setBumpCity, setBumpPeers, setScarLook, WRECK } from './bump.js';
@@ -27,13 +31,14 @@ import { Links, NORTH, EAST, spurAlong } from './links.js';
 import { FruitStand, pickSpot } from './fruitstand.js';
 import { HarborRoad } from './harborroad.js';
 import { Relay, AREA_NAMES } from './relay.js';
+import { Trial, gap, lapTime } from './trial.js';
 import { Countryside } from './countryside.js';
 import { Rail } from './rail.js';
 import { Stunts } from './stunts.js';
 import { Ball } from './ball.js';
 import { Blobs } from './shadows.js';
 import { Input } from './input.js';
-import { UI, money } from './ui.js';
+import { UI, clock, money } from './ui.js';
 import { loadSave, writeSave, clearSave, defaultSave, loadGraphics, loadRun, writeRun, clearRun } from './save.js';
 import { Clouds, Smoke } from './scenery.js';
 import { Environment } from './environment.js';
@@ -45,7 +50,7 @@ const START = { x: streetAt(4) - LANE_W * 1.5, z: streetAt(3) + 20, facing: 0 };
 const COUNT_STEP = 0.6; // seconds per countdown beat
 const WRECK_TIME = 3; // seconds to watch a totaled car roll to a stop
 // Delivery
-const SHIFT_TIME = 120; // seconds on the clock at the start of a shift
+const DEFAULT_SHIFT = 2; // minutes on the clock at the start of a shift, if none's been picked (the choices are in ui.js)
 const BONUS_TIME = 8; // every delivery adds this...
 const QUICK_BONUS = 14; // ...plus up to this much more for getting there fast
 const BUMP_MIN = 4; // hits slower than this don't count as bumps
@@ -62,7 +67,7 @@ const LIE_LOW = 10; // after shaking off a one-star chase, the next one starts t
 const BUSTED_TIME = 2.2; // seconds to watch them close in before the results
 const ROADBLOCK_BONUS = 150; // per star, for getting past a roadblock
 // Joyride stunts: points per second in the air, per second of drift, and per near miss
-const AIR_POINTS = 100, DRIFT_POINTS = 80, NEAR_MISS_POINTS = 50;
+const AIR_POINTS = 100, DRIFT_POINTS = 80, NEAR_MISS_POINTS = 0; // (0: no near miss bonus, they just honk at you; it was 50)
 const CHIMNEY_POINTS = 150; // knocking a chimney off a roof (Joyride's stunt points, Getaway's score)
 const RING_POINTS = 250, CARS_POINTS = 200, CRATE_POINTS = 100; // the stunt yard: through the ring of fire, over the parked cars, through the crates
 const FRUIT_POINTS = 250; // driving through the fruit stand (the same)
@@ -179,6 +184,12 @@ for (const t of [traffic, loopTraffic, suburbTraffic, harborRoadTraffic, police]
 // kickers, landing ramps and the stunt yard
 await loadStep('Calling in the traffic', 0.93);
 const stunts = new Stunts(scene, { city, harbor });
+const world = { city, suburb, countryside }; // (for what's under your wheels: ground.js)
+// gulls round the end of the long pier, over the quay, and along the beach beside the coast road
+const gulls = new Gulls(scene, [
+  { ...harbor.pierEnd, y: 24, r: 30, n: 6 }, { x: harbor.pierEnd.x - 60, z: harbor.pierEnd.z + 110, y: 18, r: 34, n: 5 },
+  ...[70, -150, -370].map((z) => ({ x: 468, z, y: 15, r: 26, n: 4 })),
+]);
 const allTraffic = { vehicles: [], honks: traffic.honks, shove: (v, ...a) => (v.owner || traffic).shove(v, ...a) };
 // (a knocked vehicle can be knocked into any other, parked ones too; and shows its dents)
 setBumpPeers(allTraffic.vehicles, traffic.honks);
@@ -214,7 +225,7 @@ function gatherTraffic() {
   for (const v of loopTraffic.vehicles) allTraffic.vehicles.push(v);
   for (const v of suburbTraffic.vehicles) allTraffic.vehicles.push(v);
   for (const v of harborRoadTraffic.vehicles) allTraffic.vehicles.push(v);
-  for (const v of rail.pool) allTraffic.vehicles.push(v);
+  if (!empty) for (const v of rail.pool) allTraffic.vehicles.push(v);
   for (const v of suburb.parked.cars) allTraffic.vehicles.push(v);
   for (const v of stunts.parked.cars) allTraffic.vehicles.push(v); // (on the ferry)
   for (const v of stunts.yardCars.cars) allTraffic.vehicles.push(v); // (to jump over)
@@ -271,6 +282,8 @@ function steamWrecks(dt) {
 }
 // Relay's checkpoints, all over the map
 const relay = new Relay(scene, { city, harbor, highway, suburb, works, links });
+// and the Time Trial's circuits
+const trial = new Trial(scene, { city, highway, suburb, links });
 const sfx = new Sfx();
 
 // ---------- game state ----------
@@ -290,7 +303,7 @@ car.onShed((part) => {
 const input = new Input(canvas);
 input.setSensitivity(save.steerSensitivity);
 let state = 'menu'; // menu | intro (the mode's tips) | ready | run | ending (totaled or busted, playing out) | results
-let run = null; // the current run; run.mode is 'delivery', 'getaway', 'joyride' or 'relay'
+let run = null; // the current run; run.mode is 'delivery', 'getaway', 'joyride', 'relay' or 'trial'
 let accumulator = 0;
 // physics runs in fixed steps; the car is drawn part way between the last two
 const prevPos = new THREE.Vector3();
@@ -303,7 +316,8 @@ let countdown = 0;
 let airClock = 0;
 
 const ui = new UI({
-  play: (mode) => startRun(mode),
+  // choice: what was picked for it (a shift's minutes, or a circuit), or none for the same as last time
+  play: (mode, choice) => startRun(mode, null, choice),
   resume: () => {
     const d = loadRun();
     if (d) startRun(d.mode, d);
@@ -391,21 +405,44 @@ function randomStart() {
 }
 const startArea = (p) => (p.x < -(LIMIT + EDGE_DEPTH) ? 'suburb' : 'town');
 
-// mode: which; resume: a saved run to carry on (see snapshotRun), or null for a new one
-function startRun(mode, resume = null) {
-  if (!resume) clearRun();
-  works.reset(); // (first: a random start keeps clear of the roadworks)
-  parkAtStart(!resume && save.start === 'random' ? randomStart() : START);
-  skids.clear();
-  debris.clear();
-  ball.reset();
-  car.reset();
+// Time Trial has the streets to itself: no traffic, and no trains. (on: empty them; otherwise it's
+// all put back, round where you are)
+let empty = false;
+function fillStreets(on = true) {
+  empty = !on;
   traffic.reset(body.pos.x, body.pos.z);
   loopTraffic.reset(body.pos);
   suburbTraffic.reset(body.pos);
   harborRoadTraffic.reset(body.pos);
   rail.reset();
+  if (empty) {
+    for (const t of [traffic, loopTraffic, suburbTraffic, harborRoadTraffic]) {
+      for (const v of t.vehicles) {
+        v.path = null;
+        v.group.visible = false;
+      }
+    }
+    for (const t of rail.trains) for (const c of t.cars) c.group.visible = false;
+  }
+  trafficAway = null; // (shown or hidden afresh)
   gatherTraffic();
+}
+
+const picked = { delivery: DEFAULT_SHIFT, trial: 'harbor' }; // what was last chosen for the modes with a choice
+
+// mode: which; resume: a saved run to carry on (see snapshotRun), or null for a new one;
+// choice: a shift's length in minutes, or which circuit
+function startRun(mode, resume = null, choice = null) {
+  if (!resume) clearRun();
+  if (resume) choice = resume.run.shift;
+  if (choice && mode in picked) picked[mode] = choice;
+  works.reset(); // (first: a random start keeps clear of the roadworks)
+  parkAtStart(!resume && mode !== 'trial' && save.start === 'random' ? randomStart() : START);
+  skids.clear();
+  debris.clear();
+  ball.reset();
+  car.reset();
+  fillStreets(mode !== 'trial');
   police.reset();
   city.resetKnocks();
   suburb.resetChimneys();
@@ -417,10 +454,14 @@ function startRun(mode, resume = null) {
   else deliveries.hide();
   if (mode === 'relay') relay.reset(body.pos, startArea(body.pos));
   else relay.hide();
+  if (mode === 'trial') trial.reset(picked.trial);
+  else trial.hide();
   run = {
-    mode, time: mode === 'delivery' ? SHIFT_TIME : 0, bestAir: 0, bumps: 0, warned: false, wreck: null, ending: 0,
+    mode, time: mode === 'delivery' ? picked.delivery * 60 : 0, bestAir: 0, bumps: 0, warned: false, wreck: null, ending: 0,
     // Delivery
-    cash: 0, fares: 0, tips: 0, drops: 0, onTime: 0, food: 0,
+    shift: picked.delivery, cash: 0, fares: 0, tips: 0, drops: 0, onTime: 0, food: 0,
+    // Time Trial
+    circuit: picked.trial, laps: [], finished: false,
     // Relay
     checkpoints: 0, gates: 0, spare: 0,
     // Getaway (the first cops turn up a few seconds in)
@@ -456,7 +497,7 @@ function startRun(mode, resume = null) {
 // weather, and the delivery order or relay checkpoint in hand. It comes back at a standstill with
 // the countdown; the traffic, trains and police are placed afresh round it.
 function snapshotRun() {
-  if (state !== 'run' || !run || body.crashed) return;
+  if (state !== 'run' || !run || body.crashed || run.mode === 'trial') return; // (a lap that's been broken off isn't worth carrying on)
   writeRun({
     t: Date.now(), mode: run.mode, run: { ...run, wreck: null },
     car: { x: body.pos.x, y: body.pos.y, z: body.pos.z, facing: body.facing, health: body.health },
@@ -469,7 +510,7 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 window.addEventListener('pagehide', snapshotRun);
 
 function applyResume(d) {
-  Object.assign(run, d.run, { mode: d.mode, wreck: null, ending: 0 });
+  Object.assign(run, d.run, { mode: d.mode, wreck: null, ending: 0, shift: picked.delivery });
   const c = d.car;
   body.reset(c.x, c.z, c.facing);
   body.pos.y = city.surfaceAt(c.x, c.z, c.y + 0.5);
@@ -493,7 +534,7 @@ function applyResume(d) {
 function resumeLabel(d) {
   const r = d.run;
   const detail = {
-    delivery: `${money(r.cash || 0)} · ${Math.max(0, Math.ceil(r.time || 0))}s left`,
+    delivery: `${money(r.cash || 0)} · ${clock(Math.max(0, r.time || 0))} left`,
     getaway: `${Math.round(r.score || 0)} points`,
     relay: `checkpoint #${(r.checkpoints || 0) + 1}`,
     joyride: `${r.stunts || 0} stunt points`,
@@ -514,6 +555,7 @@ function endRun(how = {}) {
   clearRun();
   deliveries.hide();
   relay.hide();
+  trial.hide();
   input.release();
   save.plays += 1;
   police.reset(); // (clears any roadblock)
@@ -535,9 +577,16 @@ function endRun(how = {}) {
   state = 'results';
   let newBest = false;
   if (run.mode === 'delivery') {
-    newBest = run.cash > save.bestCash;
-    if (newBest) save.bestCash = run.cash;
-    save.bestDrops = Math.max(save.bestDrops, run.drops);
+    const best = (save.shifts[run.shift] ??= { cash: 0, drops: 0 }); // (each length of shift has its own)
+    newBest = run.cash > best.cash;
+    if (newBest) best.cash = run.cash;
+    best.drops = Math.max(best.drops, run.drops);
+  } else if (run.mode === 'trial') {
+    // (the best lap's kept as each lap's finished: updateTrial)
+    const best = save.trials[run.circuit], total = run.laps.reduce((a, b) => a + b, 0);
+    newBest = !!run.bestLap || (run.finished && (!best.total || total < best.total));
+    if (run.finished && (!best.total || total < best.total)) best.total = total;
+    fillStreets();
   } else if (run.mode === 'relay') {
     newBest = run.checkpoints > save.bestRelay && !how.gaveUp;
     if (newBest) save.bestRelay = run.checkpoints;
@@ -594,13 +643,20 @@ document.addEventListener('click', (e) => {
 
 input.onKeyDown = (code) => {
   if (code === 'KeyM') return toggleMute();
+  if (code === 'Escape' && ui.picking) return ui.showMenu(save);
   if (code === 'KeyP' || code === 'Escape') return setPaused(!paused);
   if (paused || ui.prefsOpen) return;
+  if (ui.picking) {
+    // (one of the choices on the picker, or back to the menu)
+    const n = Number(/^Digit(\d)$/.exec(code)?.[1]);
+    if (n) ui.pickNth(n - 1);
+    return;
+  }
   if (code === 'KeyC') return setView(save.view === 'car' ? 'chase' : 'car');
   if (state === 'results' && code === 'Enter') startRun(run.mode);
   if (state === 'menu') {
-    const mode = { Digit1: 'getaway', Digit2: 'delivery', Digit3: 'relay', Digit4: 'joyride' }[code]; // top to bottom on the menu
-    if (mode) startRun(mode);
+    const mode = { Digit1: 'getaway', Digit2: 'delivery', Digit3: 'relay', Digit4: 'joyride', Digit5: 'trial' }[code]; // top to bottom on the menu
+    if (mode) ui.choose(mode);
   }
 };
 
@@ -647,6 +703,7 @@ function updateRun(dt) {
   if (run.mode === 'delivery') updateDelivery(dt);
   else if (run.mode === 'getaway') updateGetaway(dt);
   else if (run.mode === 'relay') updateRelay(dt);
+  else if (run.mode === 'trial') updateTrial(dt);
   else {
     run.time += dt;
     handleDrift(dt);
@@ -676,6 +733,35 @@ function updateRelay(dt) {
     }
   }
   relay.events.length = 0;
+}
+
+// ---------- Time Trial ----------
+function updateTrial(dt) {
+  run.time += dt;
+  trial.update(dt, body, time, save.style);
+  const best = save.trials[run.circuit];
+  let finished = false;
+  for (const e of trial.events) {
+    if (e.type === 'split') {
+      sfx.coin();
+      if (e.delta != null) ui.toast(gap(e.delta), e.delta <= 0 ? 'guide' : '');
+    } else if (e.type === 'lap') {
+      run.laps.push(e.time);
+      sfx.chime();
+      const record = !best.lap || e.time < best.lap;
+      if (record) {
+        best.lap = e.time;
+        run.bestLap = true;
+        writeSave(save);
+      }
+      ui.toast(`${record ? 'Best lap! ' : ''}${lapTime(e.time)}${e.delta != null ? ` · ${gap(e.delta)}` : ''}`, record ? 'guide' : '');
+    } else finished = true;
+  }
+  trial.events.length = 0;
+  if (finished) {
+    run.finished = true;
+    endRun();
+  }
 }
 
 // ---------- Delivery ----------
@@ -1085,8 +1171,6 @@ function handleRail(events) {
   }
 }
 
-// near misses: how close you came to each car you passed; scored once you're clear of it,
-// as long as you didn't touch it
 // the ball on Maple Grove's pitch: a thump when you hit it; 100 points in Joyride for a goal
 function handleBall(dt) {
   if (!suburb.group.visible) return;
@@ -1101,6 +1185,8 @@ function handleBall(dt) {
   }
 }
 
+// near misses: how close you came to each car you passed; once you're clear of it, as long as you
+// didn't touch it, it honks (and scores, if NEAR_MISS_POINTS isn't 0)
 function handleNearMisses() {
   const p = body.pos;
   for (const v of allTraffic.vehicles) {
@@ -1126,7 +1212,7 @@ function handleNearMisses() {
       if (rel > NEAR_SPEED && body.speed > NEAR_MOVING) v.nearGap = Math.min(v.nearGap ?? Infinity, gap);
     } else if (d > 14 && v.nearGap !== undefined) {
       if (v.nearGap < NEAR_GAP && !v.touched) {
-        stunt('Near miss', NEAR_MISS_POINTS);
+        if (NEAR_MISS_POINTS) stunt('Near miss', NEAR_MISS_POINTS);
         if (v.train) sfx.trainHorn(0.9);
         else sfx.horn(v.type === 'bus' || v.type === 'boxtruck');
       }
@@ -1252,7 +1338,7 @@ function updateCamera(dt, snap = false) {
   const inside = save.view === 'car' && (state === 'run' || state === 'ready') && !bt.on;
   if (inside !== carInside) {
     car.setInside((carInside = inside));
-    deliveries.inside = relay.inside = inside; // (their guide arrows go out in front of the windscreen)
+    deliveries.inside = relay.inside = trial.inside = inside; // (their guide arrows go out in front of the windscreen)
     // from the driver's seat the wheel and the roof lining are close: bring the near plane in
     // (less far without the log depth buffer, which keeps the distance sharp)
     camera.near = inside ? (LOW ? 0.12 : 0.05) : 0.3;
@@ -1360,6 +1446,7 @@ function updateCamera(dt, snap = false) {
   env.shelter = (env.shelter || 0) + (roofed - (env.shelter || 0)) * Math.min(1, dt * 6);
   env.update(dt, camera, renderer);
   setNight(env.dark ?? 0);
+  setWet(env.wet, env.p.horizon);
 }
 
 // ---------- loop ----------
@@ -1493,26 +1580,32 @@ function frame(now) {
   harborRoad.update(player);
   links.update(body.pos); // (its height too: up on the highway, you can see the spur from anywhere)
   countryside.update(dt, camera.position);
+  gulls.update(dt, camera.position, harbor.group.visible);
   fruitStand.update(body.pos);
   const away = player.z < harbor.mid || player.x < -(LIMIT + EDGE_DEPTH) - 40; // (or out at the suburb)
-  if (away !== trafficAway) {
+  if (away !== trafficAway && !empty) {
     trafficAway = away;
     for (const v of traffic.vehicles) v.group.visible = !away;
   }
-  if (!away) traffic.update(dt, player);
-  loopTraffic.update(dt, body, camera);
-  suburbTraffic.update(dt, body, camera);
-  harborRoadTraffic.update(dt, body, camera);
+  if (empty) traffic.clock += dt; // (the lights still change)
+  else {
+    if (!away) traffic.update(dt, player);
+    loopTraffic.update(dt, body, camera);
+    suburbTraffic.update(dt, body, camera);
+    harborRoadTraffic.update(dt, body, camera);
+  }
   if (suburb.group.visible) suburb.parked.update(dt);
   if (harbor.group.visible) stunts.parked.update(dt);
   stunts.update(dt, time, body.pos);
-  handleRail(rail.update(dt, { player: body, cops: police.cops, sfx }));
+  if (empty) sfx.trainUpdate(Infinity, 0, dt);
+  else handleRail(rail.update(dt, { player: body, cops: police.cops, sfx }));
   gatherTraffic();
   signals.update(traffic.clock);
   city.update(time);
   city.updateKnocks(dt);
   works.update(time, dt, coneMovers());
-  smoke.emit(body, dt);
+  const loose = body.contact && body.speed > 5 ? looseGround(body.pos, world) : null;
+  smoke.emit(body, dt, loose, env.wet);
   steamWrecks(dt);
   smoke.update(dt);
   debris.update(dt, (x, z, y) => city.surfaceAt(x, z, y));
@@ -1560,6 +1653,7 @@ ui.ring = ring;
 ui.harborRoad = harborRoad;
 ui.links = links;
 ui.relay = relay;
+ui.trial = trial;
 ui.rail = rail;
 parkAtStart();
 traffic.reset(body.pos.x, body.pos.z);
@@ -1577,4 +1671,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, suburb, suburbTraffic, harborRoad, harborRoadTraffic, links, relay, rail, stunts, ball, fruitStand, get bt() { return bt; } };
+window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, gulls, suburb, suburbTraffic, harborRoad, harborRoadTraffic, links, relay, trial, rail, stunts, ball, fruitStand, get bt() { return bt; } };

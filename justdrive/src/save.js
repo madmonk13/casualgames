@@ -14,16 +14,16 @@ const HEX = /^#[0-9a-f]{6}$/i;
 export function defaultSave() {
   return {
     version: 1,
-    bestCash: 0, // Delivery: most earned in one shift
-    bestDrops: 0, // Delivery: most deliveries in one shift
+    shifts: { 2: { cash: 0, drops: 0 }, 5: { cash: 0, drops: 0 }, 10: { cash: 0, drops: 0 } }, // Delivery: most earned, and most deliveries, for each length of shift (minutes)
     bestScore: 0, // Getaway: best score
     longest: 0, // Getaway: longest time free, in seconds
     bestAir: 0, // Joyride: longest jump, in seconds
     bestStunts: 0, // Joyride: most stunt points in one ride
     bestRelay: 0, // Relay: most checkpoints in one relay
     longestRelay: 0, // Relay: longest relay, in seconds
+    trials: { harbor: { lap: 0, total: 0 }, tour: { lap: 0, total: 0 } }, // Time Trial: each circuit's best lap and best run, in seconds (0: none yet)
     plays: 0,
-    intros: { delivery: true, getaway: true, joyride: true, relay: true }, // show each mode's intro tips when it starts
+    intros: { delivery: true, getaway: true, joyride: true, relay: true, trial: true }, // show each mode's intro tips when it starts
     style: DEFAULT_STYLE, // preference: the car's body style
     colors: { ...DEFAULT_COLORS }, // preferences: body, stripe and rim colours
     steerSensitivity: DEFAULT_SENSITIVITY, // preference: how sharply the steering answers a slide or a key
@@ -43,12 +43,24 @@ function cleanColors(colors) {
   return out;
 }
 
+// each entry's numbers over the defaults, anything else left out
+function cleanBests(defaults, saved) {
+  const num = (v) => (Number.isFinite(v) && v >= 0 ? v : 0);
+  return Object.fromEntries(Object.entries(defaults).map(([id, d]) => [id, Object.fromEntries(Object.keys(d).map((k) => [k, num(saved?.[id]?.[k])]))]));
+}
+
 export function loadSave() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaultSave();
     const save = { ...defaultSave(), ...JSON.parse(raw) };
     save.colors = cleanColors(save.colors);
+    // (shifts were all two minutes before: that best carries over)
+    if (save.bestCash !== undefined) save.shifts = { ...save.shifts, 2: { cash: save.bestCash, drops: save.bestDrops } };
+    delete save.bestCash;
+    delete save.bestDrops;
+    save.shifts = cleanBests(defaultSave().shifts, save.shifts);
+    save.trials = cleanBests(defaultSave().trials, save.trials);
     if (!STYLE_IDS.includes(save.style)) save.style = DEFAULT_STYLE;
     if (save.view !== 'car') save.view = 'chase';
     if (save.start !== 'random') save.start = 'fixed';
@@ -100,6 +112,28 @@ export function clearRun() {
   }
 }
 
+// Time Trial's ghosts: each circuit's best lap as it was driven (see trial.js), kept apart from the
+// scores, being a lot bigger. checkpoints: how many the circuit has (a lap of one that's changed
+// since is no use)
+const GHOST_KEY = 'justdrive.ghost.v1.';
+export function loadGhost(id, checkpoints) {
+  try {
+    const g = JSON.parse(localStorage.getItem(GHOST_KEY + id));
+    const nums = (a) => Array.isArray(a) && a.every(Number.isFinite);
+    if (!g || !(g.time > 0) || !STYLE_IDS.includes(g.style) || !nums(g.splits) || g.splits.length !== checkpoints || !nums(g.pts) || g.pts.length < 8 || g.pts.length % 4) return null;
+    return g;
+  } catch {
+    return null;
+  }
+}
+export function writeGhost(id, ghost) {
+  try {
+    localStorage.setItem(GHOST_KEY + id, JSON.stringify(ghost));
+  } catch {
+    // storage unavailable or full: the ghost lasts for this run only
+  }
+}
+
 export function writeSave(save) {
   try {
     localStorage.setItem(KEY, JSON.stringify(save));
@@ -111,6 +145,7 @@ export function writeSave(save) {
 export function clearSave() {
   try {
     localStorage.removeItem(KEY);
+    for (const k of Object.keys(localStorage)) if (k.startsWith(GHOST_KEY)) localStorage.removeItem(k);
   } catch {
     // ignore
   }
