@@ -147,6 +147,9 @@ html, body {
 #meter-time .fill { background: #3fcf6a; }
 #meter-time.warn .fill { background: #f5c518; }
 #meter-time.low .fill { background: #ff4d3d; animation: blink 0.6s steps(2) infinite; }
+#meter-relay .fill { background: #3fa9ff; } /* (the relay's own blue, as its checkpoints) */
+#meter-relay.warn .fill { background: #f5c518; }
+#meter-relay.low .fill { background: #ff4d3d; animation: blink 0.6s steps(2) infinite; }
 #meter-health .fill { background: #3fcf6a; }
 #meter-health.warn .fill { background: #f5c518; }
 #meter-health.low .fill { background: #ff4d3d; animation: blink 0.6s steps(2) infinite; }

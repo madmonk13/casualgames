@@ -23,7 +23,7 @@ import { Highway } from './highway.js';
 import { LoopTraffic, loopRoute } from './looptraffic.js';
 import { Suburb } from './suburb.js';
 import { Ring } from './ring.js';
-import { Links } from './links.js';
+import { Links, NORTH, EAST, spurAlong } from './links.js';
 import { FruitStand, pickSpot } from './fruitstand.js';
 import { HarborRoad } from './harborroad.js';
 import { Relay, AREA_NAMES } from './relay.js';
@@ -242,9 +242,20 @@ function steamWrecks(dt) {
 {
   const tunnel = [];
   for (let z = -HALF - 10; z > harbor.zH - 30; z -= 16) tunnel.push({ x: TUNNEL_X, z, y: harbor.roadH(z), fx: 0, fz: -1 });
+  // (and the links, links.js: the north link up to the spur, which counts as the suburb's; the east
+  // link and the spur off the side of the highway)
+  const north = [], east = [];
+  for (let z = NORTH.z0 + 4; z <= NORTH.z1 + 6; z += 16) north.push({ x: NORTH.x, z, y: city.groundAt(NORTH.x, z), fx: 0, fz: 1 });
+  north.push({ x: NORTH.x, z: NORTH.z1 + 4, y: city.groundAt(NORTH.x, NORTH.z1 + 4), fx: 0, fz: 1 });
+  for (let x = EAST.x0 + 4; x < EAST.x1 + 4; x += 10) east.push({ x, z: EAST.z, y: city.groundAt(x, EAST.z), fx: 1, fz: 0 });
+  const eastRoute = { entry: { i: BLOCKS, j: Math.round((EAST.z + HALF) / BLOCK) }, pts: east, width: EAST.hw, lane: 4.3, zone: 'harbor', stub: true };
+  const onSpur = (p) => links.onSpur(p), spur0 = spurAlong(40);
   police.setRoutes([
     { entry: { i: TUNNEL_STREET, j: 0 }, pts: tunnel, width: TUNNEL_HW, lane: 2.6, zone: 'harbor' },
-    { entry: { i: HIGHWAY_FROM, j: HIGHWAY_STREET }, pts: highway.pts.filter((p, k) => k % 3 === 0).map((p) => ({ x: p.x, z: p.z, y: p.h, fx: p.fx, fz: p.fz })), width: HIGHWAY_HW, lane: 6.3, zone: 'harbor' },
+    { entry: { i: HIGHWAY_FROM, j: HIGHWAY_STREET }, pts: highway.pts.filter((p, k) => k % 3 === 0).map((p) => ({ x: p.x, z: p.z, y: p.h, fx: p.fx, fz: p.fz })), width: HIGHWAY_HW, lane: 6.3, zone: 'harbor',
+      branches: [{ x: EAST.x1 + HIGHWAY_HW, z: EAST.z, route: eastRoute }, { x: spur0.x, z: spur0.z, zone: 'suburb', near: onSpur }] },
+    eastRoute,
+    { entry: { i: TUNNEL_STREET, j: BLOCKS }, pts: north, width: ROAD_W / 2, lane: 4.3, zone: 'suburb', serves: onSpur },
     ...suburb.entries.map((e, k) => {
       const end = e.pts[e.pts.length - 1].x, z = e.pts[0].z, pts = [];
       for (let x = -HALF - ROAD_W / 2 - 4; x > end; x -= 16) pts.push({ x, z, y: suburb.ground(x, z), fx: -1, fz: 0 });
@@ -254,11 +265,12 @@ function steamWrecks(dt) {
   ], harbor);
   // (Harbor Road counts as the suburb's, and joins it straight to the harbor)
   harborRoad.joinNav(suburb.navNodes);
-  police.addZone('suburb', suburb.navNodes, (p) => suburb.inside(p) || harborRoad.contains(p.x, p.z));
+  links.joinNav(suburb.navNodes);
+  police.addZone('suburb', suburb.navNodes, (p) => suburb.inside(p) || suburb.inFields(p) || harborRoad.contains(p.x, p.z) || onSpur(p), true);
   police.addLink('harbor', harborRoad.quaySide, 'suburb', harborRoad.roadSide);
 }
 // Relay's checkpoints, all over the map
-const relay = new Relay(scene, { city, harbor, highway, suburb, works });
+const relay = new Relay(scene, { city, harbor, highway, suburb, works, links });
 const sfx = new Sfx();
 
 // ---------- game state ----------
@@ -364,7 +376,7 @@ function randomStart() {
     } else {
       // a point along one of Maple Grove's streets, facing the next
       const n = suburb.navNodes[pick(suburb.navNodes.length)], to = n.nb[pick(n.nb.length)];
-      if (!to || n.s?.entry || n.x > -(LIMIT + EDGE_DEPTH) - 10) continue; // (not the roads in from town)
+      if (!to || n.s?.entry || n.spur || n.x > -(LIMIT + EDGE_DEPTH) - 10) continue; // (not the roads in from town)
       [x, z] = [n.x, n.z];
       facing = Math.atan2(to.x - n.x, to.z - n.z);
       lane = (n.s?.hw ?? 4) / 2;

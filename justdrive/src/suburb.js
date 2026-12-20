@@ -345,6 +345,8 @@ export class Suburb {
         lamps.push({ x, z, rot: Math.atan2(nx, nz) }); // (its arm, along local -z, reaching over the street)
       }
     }
+    // and a pair where Yard Rd leaves the loop
+    for (const [sg, dz] of [[1, 14], [-1, 30]]) lamps.push({ x: YARD_LINK.x + sg * (YARD_LINK.hw + 1.5), z: loopZ(YARD_LINK.x, 1) + dz, rot: (sg * Math.PI) / 2 });
     // trees along the ways in, once they're down on the plain
     for (const e of this.entries) {
       for (let x = FOOT - 10; x > e.pts[e.pts.length - 1].x + 20; x -= 16) {
@@ -404,6 +406,12 @@ export class Suburb {
 
   inside(p) {
     return p.x >= WEST.x0 && p.x <= WEST.x1 && p.z >= WEST.z0 && p.z <= WEST.z1 && p.x < -LIMIT;
+  }
+
+  // or out in the fields round it, or the stunt yard's?
+  inFields(p) {
+    const F = YARD_FIELD;
+    return (p.x >= WEST.x0 - VERGE && p.x <= FOOT && Math.abs(p.z) <= WEST.z1 + VERGE) || (p.x >= F.x0 && p.x <= F.x1 && p.z >= F.z0 && p.z <= F.z1);
   }
 
   // ---------- one house on its lot ----------

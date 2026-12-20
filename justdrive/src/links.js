@@ -25,6 +25,7 @@ import { worldDetail } from './look.js';
 import { Builder, HALF, LIMIT, EDGE_DEPTH, ROAD_W, CURB, BANK_RUN, heightAt, HIGHWAY_Z, HIGHWAY_HW, EAST_LINK_Z, NORTH_LINK_X, WEST, VERGE, YARD_FIELD } from './city.js';
 import { signMesh } from './harbor.js';
 import { RIVER_XC, RIVER_BAND, SPAN0 } from './river.js';
+import { addLamp } from './nightlights.js';
 
 const PLAIN = -0.4;
 const ROAD_Y = PLAIN + 0.05; // a road out on the plain (as Harbor Road and the suburb's streets)
@@ -111,6 +112,19 @@ function project(x, z) {
   return { s: S3 + a * R2, d: Math.hypot(x - C2[0], z - C2[1]) - R2 };
 }
 
+// anywhere along the spur: how far along (s) and how far off its middle (d, either way)
+function spurProject(x, z) {
+  if (z >= ZT) {
+    const p = project(x, z);
+    return { s: p.s, d: Math.abs(p.d) };
+  }
+  if (z >= C1[1]) return { s: S2 + z - C1[1], d: Math.abs(x - XN) };
+  if (x >= SX1) return { s: S1 + R2 * Math.max(0, Math.min(Math.PI / 2, Math.atan2(x - C1[0], C1[1] - z))), d: Math.abs(Math.hypot(x - C1[0], z - C1[1]) - R2) };
+  return { s: x - SX0, d: Math.abs(z - ZS) };
+}
+// how far along the spur the north link meets it
+export const SPUR_T = S4 + C2[0] - NORTH.x;
+
 // how far (x, z) is from the middle of the spur or the east link (for keeping trees and farms off them)
 export function linkDist(x, z) {
   const seg = (ax, az, bx, bz) => {
@@ -165,6 +179,59 @@ export class Links {
     this.buildEast(city, countryside);
     this.buildSpur(city, highway);
     this.buildNorth(city, countryside);
+  }
+
+  // the spur's height, s along it
+  spurY(s) {
+    return this.pts[Math.max(0, Math.min(this.pts.length - 1, Math.round(s / STEP)))].h;
+  }
+
+  // is p (x, y, z) on the spur: on its deck, or between its fences out on the plain?
+  onSpur(p) {
+    const { s, d } = spurProject(p.x, p.z);
+    if (s < 0 || s > SPUR_LEN) return false;
+    return s < this.sGround ? d < HW2 + 1 && Math.abs(p.y - this.spurY(s)) < 4 : d < WIDE;
+  }
+
+  // nav points along the spur for the police, joined to the nearest of nodes (the suburb's: the end
+  // of Yard Rd) and added to them
+  joinNav(nodes) {
+    const mine = [];
+    for (let s = 12; s < SPUR_LEN; s += 12) {
+      const a = spurAlong(s);
+      mine.push({ x: a.x, z: a.z, y: this.spurY(s), nb: [], spur: true });
+    }
+    for (let k = 1; k < mine.length; k++) {
+      mine[k - 1].nb.push(mine[k]);
+      mine[k].nb.push(mine[k - 1]);
+    }
+    const end = mine[mine.length - 1];
+    const near = nodes.reduce((a, b) => (Math.hypot(b.x - end.x, b.z - end.z) < Math.hypot(a.x - end.x, a.z - end.z) ? b : a));
+    near.nb.push(end);
+    end.nb.push(near);
+    nodes.push(...mine);
+  }
+
+  // street lamps (as the suburb's: they glow after dark and go over when hit): { x, z, rot }, the arm
+  // reaching along local -z
+  lamps(city, list, group) {
+    const pole = mergeBoxes([new THREE.BoxGeometry(0.2, 6, 0.2).translate(0, 3, 0), new THREE.BoxGeometry(0.1, 0.1, 1.6).translate(0, 5.9, -0.8)]);
+    const head = new THREE.MeshLambertMaterial({ color: 0xfff2cc, emissive: 0x222018 });
+    addLamp(head, 0xffe7a8);
+    const ims = [
+      new THREE.InstancedMesh(pole, new THREE.MeshLambertMaterial({ color: 0x3b4048 }), list.length),
+      new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 0.15, 0.7).translate(0, 5.8, -1.5), head, list.length),
+    ];
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+    list.forEach((it, k) => {
+      m.compose(p.set(it.x, PLAIN, it.z), q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, it.rot), one);
+      for (const im of ims) im.setMatrixAt(k, m);
+      city.addKnock(city.addSolid(it.x - 0.2, it.z - 0.2, it.x + 0.2, it.z + 0.2, 'lamp', 6), ims.map((im) => ({ im, k })), it.x, PLAIN, it.z);
+    });
+    for (const im of ims) {
+      im.computeBoundingSphere();
+      group.add(im);
+    }
   }
 
   // ---------- the east link ----------
@@ -283,6 +350,11 @@ export class Links {
       for (let k = 0; k < n; k++) segs.push({ x: fx, z: lerp(z0, z1, (k + 0.5) / n), rot: 0, len: (z1 - z0) / n });
     }
     this.fence(city, segs, this.north);
+    // lamps round the junction: two across the top of it, and one either side coming up to it
+    this.lamps(city, [-1, 1].flatMap((sg) => [
+      { x: N.x + sg * 13, z: ZW + HW2 + 1.5, rot: 0 },
+      { x: N.x + sg * (N.hw + 1.5), z: N.z1 - 14, rot: (sg * Math.PI) / 2 },
+    ]), this.north);
     // a sign at the top of the bank for the way out of town
     this.sign(B, this.north, city, '⬆  STUNT YARD', N.x - N.hw - 3.4, A + 6, Math.PI, road(N.x - N.hw, A + 6));
     this.meshes(this.north, B, S, P);
@@ -329,6 +401,7 @@ export class Links {
     }
     const sG = pts.find((p) => !p.on && p.h <= ROAD_Y + 0.005).s; // where it's down on the plain
     this.sGround = sG;
+    this.pts = pts;
     for (const p of pts) {
       p.g = groundAt(p.x, p.z);
       p.deck = p.s <= sG;
@@ -534,14 +607,8 @@ export class Links {
       new THREE.BoxGeometry(0.2, 1.4, 0.2).translate(0, 0.7, 2),
       new THREE.BoxGeometry(0.08, 0.16, 4).translate(0, 1.15, 0),
       new THREE.BoxGeometry(0.08, 0.16, 4).translate(0, 0.65, 0),
-    ].map((g) => g.toNonIndexed());
-    const geo = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal']) {
-      const arrs = parts.map((g) => g.getAttribute(name).array), arr = new Float32Array(arrs.reduce((n, a) => n + a.length, 0));
-      let o = 0;
-      for (const a of arrs) arr.set(a, (o += a.length) - a.length);
-      geo.setAttribute(name, new THREE.BufferAttribute(arr, 3));
-    }
+    ];
+    const geo = mergeBoxes(parts);
     const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0x8a6a4a }), segs.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
     segs.forEach((s, k) => {
@@ -597,3 +664,14 @@ export class Links {
   }
 }
 
+// several shapes as one (position and normal only)
+function mergeBoxes(geos) {
+  const parts = geos.map((g) => g.toNonIndexed()), geo = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal']) {
+    const arrs = parts.map((g) => g.getAttribute(name).array), arr = new Float32Array(arrs.reduce((n, a) => n + a.length, 0));
+    let o = 0;
+    for (const a of arrs) arr.set(a, (o += a.length) - a.length);
+    geo.setAttribute(name, new THREE.BufferAttribute(arr, 3));
+  }
+  return geo;
+}
