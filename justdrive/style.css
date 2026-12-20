@@ -720,6 +720,23 @@ h2 { font-size: 28px; text-transform: uppercase; }
   .posts { display: none; }
 }
 
+/* settings on a smaller phone held upright: packed closer, so it all fits without scrolling */
+@media (max-height: 800px) and (max-width: 480px) and (orientation: portrait) {
+  .overlay.prefs { padding-top: 8px; padding-bottom: 8px; }
+  .overlay.prefs .sign-in { padding: 7px 12px; gap: 4px; }
+  .overlay.prefs h2 { font-size: 22px; }
+  .prefs-cols, .prefs-col { gap: 5px; }
+  .pref { padding-top: 5px; }
+  .pref-label { font-size: 15px; margin-bottom: 3px; }
+  .pref-inline .pref-label { margin-bottom: 0; }
+  .svc-icon { width: 26px; height: 26px; font-size: 15px; }
+  .style-chip, .side-chip { font-size: 12px; padding: 4px 7px 1px; }
+  .swatches { gap: 6px; }
+  .swatch { width: 27px; height: 27px; }
+  .slider-ends { display: none; }
+  .overlay.prefs .sign-btns { margin: 2px 0 4px; }
+}
+
 /* Landscape phones: the screen is short, so the readouts (time, wanted or cash, score or speed)
    stay centred along the top on their own, and the meters and the order or chase panel move
    to the top left, opposite the minimap at the top right, all a bit smaller. */
@@ -756,6 +773,7 @@ h2 { font-size: 28px; text-transform: uppercase; }
   #btn-pause svg { width: 34px; height: 34px; }
   #map { top: calc(54px + env(safe-area-inset-top)); bottom: auto; width: 84px; height: 84px; }
   #zone-hint { font-size: 24px; }
+  #toast { top: 38%; } /* (clear of the guide arrow, under the readouts) */
 
   /* the menu goes wide instead of tall: the exits two by two */
   .sign-stand { width: min(640px, 100%); }
@@ -792,12 +810,13 @@ h2 { font-size: 28px; text-transform: uppercase; }
   #results .sign-btns .btn { padding: 6px 8px 3px; font-size: 14px; }
 
   /* settings: two columns, down the left of the screen (the car turns on the right) */
-  .overlay.prefs .card { width: min(600px, 74vw); }
-  .overlay.prefs .sign-in { padding: 8px 12px; gap: 6px; }
+  .overlay.prefs { padding-top: 4px; padding-bottom: 4px; }
+  .overlay.prefs .card { width: min(600px, 80vw); }
+  .overlay.prefs .sign-in { padding: 4px 12px; gap: 3px; }
   .overlay.prefs h2 { font-size: 20px; }
   .prefs-cols { flex-direction: row; gap: 16px; }
-  .prefs-col { flex: 1; min-width: 0; gap: 6px; }
-  .pref { padding-top: 5px; }
+  .prefs-col { flex: 1; min-width: 0; gap: 4px; }
+  .pref { padding-top: 4px; }
   .pref-label { font-size: 14px; }
   .svc-icon { width: 26px; height: 26px; font-size: 15px; }
   .style-chip, .side-chip { font-size: 11px; padding: 4px 7px 1px; }

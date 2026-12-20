@@ -49,7 +49,7 @@ Then open http://localhost:5176.
 - **Traffic** drives on the right, two lanes each way. Cars signal and ease round corners at intersections, stop at red (and at amber unless they're too close to stop), queue behind each other and you, and on green a left turn still waits for a gap in the oncoming traffic. Shove one and it stops for a moment and honks. New cars only appear out of your sight.
 - **Day and night** cycle every twenty minutes, with lit windows and street lamps after dark, and rain showers now and then. The roads darken and shine as they get wet, in patches at first, and take the best part of a minute to dry out (the tunnel stays dry).
 - **Off the road** the tyres kick up dust on dirt, and bits of turf on grass; less of it, and darker, when it's wet.
-- **Settings:** your car's body style and colours, how sharply touch steering responds, and the view: behind the car, or in it looking out over the bonnet. Shared by all the modes.
+- **Settings:** your car's body style and colours, how sharply touch steering responds, and the view: behind the car, or in it looking out over the bonnet. The guide arrow (which points the way in Delivery, Relay and the Time Trial) is 3D, floating over the car, or flat, like a sat nav's, under the readouts. On a phone held sideways both sit up under the readouts, clear of the road. Shared by all the modes.
 
 ### 🥡 Delivery
 
@@ -112,6 +112,7 @@ Then open http://localhost:5176.
 | `src/stunts.js` | Stunt pieces (kickers, landing ramps, table tops, spines, built from sloping decks with solid sides) and where they go: the alley jump, the jump over the metro, the stunt yard and the water jump with its ferry |
 | `src/relay.js` | Relay: the areas and the ways between them, where checkpoints can be, picking the next one, its time, the marker and arrow |
 | `src/trial.js` | Time Trial: the two circuits' lines and checkpoints, lap timing, recording laps and playing back the ghost, the start line |
+| `src/arrow.js` | The guide arrow, 3D or flat: aiming it, and placing it in the picture |
 | `src/deliveries.js` | Orders, pickup and drop-off markers, timers, food condition, pay and tips, the guide arrow |
 | `src/police.js` | Police cars: spawning out of sight, routing along the street grid, ramming, boxing you in, backing out when stuck, light bars, and roadblocks |
 | `src/input.js` | Keyboard and the two split-screen thumb joysticks |

@@ -17,7 +17,8 @@ import { BLOCKS, BLOCK, streetAt, LIMIT, EDGE_DEPTH, ROAD_W, TUNNEL_X, TUNNEL_HW
 import { HARBOR_ROAD_Z, HX, WEST_CUT_HW } from './harbor.js';
 import { along, HR_HW, HR_LEN } from './harborroad.js';
 import { spurAlong, SPUR_T, SPUR_LEN, NORTH } from './links.js';
-import { makeMarker, placeMarker, drawLabel, makeArrow, placeArrow } from './deliveries.js';
+import { makeMarker, placeMarker, drawLabel } from './deliveries.js';
+import { makeArrow, aimArrow } from './arrow.js';
 
 export const RELAY_COLOR = 0x3fa9ff;
 const R_STREET = 7.5; // how close counts as through a checkpoint on a street
@@ -281,7 +282,7 @@ export class Relay {
     }
     // the arrow over the car points at it
     this.arrow.visible = true;
-    placeArrow(this.arrow, car, cp, time, dt, this.inside);
+    aimArrow(this.arrow, car, cp, dt);
   }
 
   // through a gate onto a long road at s: which way along it the rest of it lies

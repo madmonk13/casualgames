@@ -5,6 +5,7 @@
 // longer you take and the more the food got knocked about. Late orders pay half and no tip.
 
 import * as THREE from 'three';
+import { makeArrow, colorArrow, aimArrow } from './arrow.js';
 import { CURB, heightAt, normalAt } from './city.js';
 
 const OFFERS = 3;
@@ -94,43 +95,6 @@ export function makeMarker(scene, color) {
   return { group, pad, ring, fill, sprite, column, label, color: `#${new THREE.Color(color).getHexString()}` };
 }
 
-// The guide arrow that floats by the car, pointing where you're going: a solid cone and shaft,
-// readable from any angle (shared with the relay)
-export function makeArrow(scene, color) {
-  const head = new THREE.ConeGeometry(0.62, 1.1, 16).rotateX(Math.PI / 2).translate(0, 0, 0.75);
-  const shaft = new THREE.CylinderGeometry(0.24, 0.24, 1.1, 12).rotateX(Math.PI / 2).translate(0, 0, -0.3);
-  const mat = new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.45 });
-  const arrow = new THREE.Group();
-  arrow.add(new THREE.Mesh(head, mat), new THREE.Mesh(shaft, mat));
-  for (const m of arrow.children) m.renderOrder = 10; // (drawn after the rest, for the in-car view: see placeArrow)
-  arrow.rotation.order = 'YXZ';
-  arrow.visible = false;
-  scene.add(arrow);
-  return arrow;
-}
-
-// Put the arrow where it can be seen, turning it toward target (x, z). From behind the car it
-// floats over the roof, nose tipped down to show its length to the camera. From the driver's
-// seat, where the roof's in the way, it hangs smaller out in front of the windscreen, a little
-// above the horizon, and shows through anything in between (a lorry ahead won't hide it).
-export function placeArrow(arrow, car, target, time, dt, inside) {
-  const p = car.pos, fx = Math.sin(car.facing), fz = Math.cos(car.facing);
-  const bob = Math.sin(time * 3) * 0.08;
-  if (inside) arrow.position.set(p.x + fx * 7, p.y + 1.5 + bob * 0.5, p.z + fz * 7);
-  else arrow.position.set(p.x + fx * 0.4, p.y + 2.7 + bob, p.z + fz * 0.4);
-  arrow.scale.setScalar(inside ? 0.55 : 1.1);
-  arrow.rotation.x = inside ? 0.3 : 0.55;
-  const mat = arrow.children[0].material;
-  if (mat.depthTest === inside) {
-    mat.depthTest = !inside;
-    mat.needsUpdate = true;
-  }
-  const want = Math.atan2(target.x - p.x, target.z - p.z);
-  let d = want - arrow.rotation.y;
-  d = Math.atan2(Math.sin(d), Math.cos(d));
-  arrow.rotation.y += d * Math.min(1, dt * 10);
-}
-
 export class Deliveries {
   constructor(scene, city) {
     this.city = city;
@@ -139,7 +103,6 @@ export class Deliveries {
     this.offerMarkers = Array.from({ length: OFFERS }, () => makeMarker(scene, COLORS.pickup));
     this.dropMarker = makeMarker(scene, COLORS.dropoff);
     this.arrow = makeArrow(scene, COLORS.pickup);
-    this.arrowMat = this.arrow.children[0].material;
     this.events = []; // { type: 'pickup' | 'delivered' | 'late' | 'bump', ... } since the game last read them
     this.reset({ x: 0, z: 0 });
   }
@@ -292,9 +255,8 @@ export class Deliveries {
     this.arrow.visible = !!t;
     if (t) {
       const color = this.order ? COLORS.dropoff : COLORS.pickup;
-      this.arrowMat.color.setHex(color);
-      this.arrowMat.emissive.setHex(color);
-      placeArrow(this.arrow, car, t, time, dt, this.inside);
+      colorArrow(this.arrow, color);
+      aimArrow(this.arrow, car, t, dt);
     }
   }
 

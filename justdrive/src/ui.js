@@ -218,6 +218,13 @@ export class UI {
         this.refreshPrefs();
       };
     }
+    for (const b of document.querySelectorAll('#arrow-chips .side-chip')) {
+      b.onclick = () => {
+        this.save.arrow = b.dataset.arrow;
+        this.h.arrow();
+        this.refreshPrefs();
+      };
+    }
     for (const b of document.querySelectorAll('#bt-chips .side-chip')) {
       b.onclick = () => {
         this.save.bulletTime = b.dataset.bt === 'on';
@@ -250,6 +257,8 @@ export class UI {
       this.h.intros();
       this.save.view = 'chase';
       this.h.view('chase');
+      this.save.arrow = '3d';
+      this.h.arrow();
       this.save.start = 'fixed';
       this.h.start('fixed');
       this.save.bulletTime = true;
@@ -293,6 +302,7 @@ export class UI {
   refreshPrefs() {
     this.showSensitivity();
     for (const b of document.querySelectorAll('#view-chips .side-chip')) b.classList.toggle('selected', b.dataset.view === this.save.view);
+    for (const b of document.querySelectorAll('#arrow-chips .side-chip')) b.classList.toggle('selected', b.dataset.arrow === this.save.arrow);
     for (const b of document.querySelectorAll('#start-chips .side-chip')) b.classList.toggle('selected', b.dataset.start === this.save.start);
     for (const b of document.querySelectorAll('#bt-chips .side-chip')) b.classList.toggle('selected', (b.dataset.bt === 'on') === this.save.bulletTime);
     for (const b of document.querySelectorAll('#gfx-chips .side-chip')) b.classList.toggle('selected', b.dataset.gfx === this.save.graphics);

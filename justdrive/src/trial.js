@@ -12,7 +12,8 @@ import { ROAD_W, TUNNEL_X, HIGHWAY_HW, HIGHWAY_Z } from './city.js';
 import { HARBOR_ROAD_Z, signMesh } from './harbor.js';
 import { along, HR_HW, HR_LEN } from './harborroad.js';
 import { spurAlong, SPUR_LEN } from './links.js';
-import { makeMarker, placeMarker, drawLabel, makeArrow, placeArrow } from './deliveries.js';
+import { makeMarker, placeMarker, drawLabel } from './deliveries.js';
+import { makeArrow, aimArrow } from './arrow.js';
 import { buildCar } from './car.js';
 import { loadGhost, writeGhost } from './save.js';
 
@@ -236,7 +237,7 @@ export class Trial {
     }
     this.was = { x: p.x, y: p.y, z: p.z };
     this.arrow.visible = true;
-    placeArrow(this.arrow, car, this.cp, time, dt, this.inside);
+    aimArrow(this.arrow, car, this.cp, dt);
     // the ghost (out of the way when it's right on top of you)
     const g = this.ghostCar, at = g && this.ghostAt(this.t);
     if (g) {

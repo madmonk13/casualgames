@@ -29,6 +29,7 @@ export function defaultSave() {
     steerSensitivity: DEFAULT_SENSITIVITY, // preference: how sharply the steering answers a slide or a key
     start: 'fixed', // preference: where a run starts, 'fixed' (the same street corner) or 'random' (anywhere in town or Maple Grove)
     view: 'chase', // preference: the camera while driving, 'chase' (behind the car) or 'car' (the driver's seat)
+    arrow: '3d', // preference: the guide arrow, '3d' (a solid one) or 'flat' (like a sat nav's)
     bulletTime: true, // preference: slow motion and a swing round the car on the way up a big jump
     graphics: 'auto', // preference: 'auto' (sharp, easing off if it's slow), 'high' or 'low' (for older phones and tablets)
     autoLow: false, // on 'auto', it was too slow here last time: start light...
@@ -63,6 +64,7 @@ export function loadSave() {
     save.trials = cleanBests(defaultSave().trials, save.trials);
     if (!STYLE_IDS.includes(save.style)) save.style = DEFAULT_STYLE;
     if (save.view !== 'car') save.view = 'chase';
+    if (save.arrow !== 'flat') save.arrow = '3d';
     if (save.start !== 'random') save.start = 'fixed';
     save.bulletTime = save.bulletTime !== false;
     if (!['auto', 'high', 'low'].includes(save.graphics)) save.graphics = 'auto';

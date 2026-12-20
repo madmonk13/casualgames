@@ -30,6 +30,7 @@ import { Ring } from './ring.js';
 import { Links, NORTH, EAST, spurAlong } from './links.js';
 import { FruitStand, pickSpot } from './fruitstand.js';
 import { HarborRoad } from './harborroad.js';
+import { poseArrow } from './arrow.js';
 import { Relay, AREA_NAMES } from './relay.js';
 import { Trial, gap, lapTime } from './trial.js';
 import { Countryside } from './countryside.js';
@@ -341,6 +342,7 @@ const ui = new UI({
   },
   intros: () => writeSave(save),
   view: () => writeSave(save),
+  arrow: () => writeSave(save),
   start: () => writeSave(save),
   bulletTime: () => writeSave(save),
   // a new graphics setting builds a new renderer: start again with it
@@ -351,10 +353,10 @@ const ui = new UI({
     location.reload();
   },
   reset: () => {
-    const { style, colors, steerSensitivity, view, start } = save; // resetting scores keeps the car and your controls
+    const { style, colors, steerSensitivity, view, arrow, start } = save; // resetting scores keeps the car and your controls
     clearSave();
     save = defaultSave();
-    Object.assign(save, { style, colors, steerSensitivity, view, start });
+    Object.assign(save, { style, colors, steerSensitivity, view, arrow, start });
     writeSave(save);
     ui.showMenu(save);
   },
@@ -1338,7 +1340,6 @@ function updateCamera(dt, snap = false) {
   const inside = save.view === 'car' && (state === 'run' || state === 'ready') && !bt.on;
   if (inside !== carInside) {
     car.setInside((carInside = inside));
-    deliveries.inside = relay.inside = trial.inside = inside; // (their guide arrows go out in front of the windscreen)
     // from the driver's seat the wheel and the roof lining are close: bring the near plane in
     // (less far without the log depth buffer, which keeps the distance sharp)
     camera.near = inside ? (LOW ? 0.12 : 0.05) : 0.3;
@@ -1449,8 +1450,24 @@ function updateCamera(dt, snap = false) {
   setWet(env.wet, env.p.horizon);
 }
 
+// the guide arrow, in whichever mode has one (arrow.js), now the camera's in place
+let hudEnd = 0, hudEndAt = -9; // where the readouts end, in pixels down the screen: measured now and then
+function poseArrows() {
+  for (const m of [deliveries, relay, trial]) {
+    if (!m.arrow.visible) continue;
+    const sideways = wide > 0.5;
+    if (time - hudEndAt > 1) {
+      hudEndAt = time;
+      // (sideways, the meters and the order are off to the left: there's only the row of readouts above it)
+      hudEnd = document.querySelector(sideways ? '#hud .hud-row' : '#hud').getBoundingClientRect().bottom;
+    }
+    poseArrow(m.arrow, camera, view, { style: save.arrow, inside: carInside, wide: sideways, top: hudEnd, h: window.innerHeight, time });
+  }
+}
+
 // ---------- loop ----------
 function resize() {
+  hudEndAt = -9;
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -1633,6 +1650,7 @@ function frame(now) {
   if (state === 'run' && body.health < MAX_HEALTH * 0.5) smoke.damaged(body, 1 - body.health / (MAX_HEALTH * 0.5), dt);
   updateCarVisual(dt);
   updateCamera(real);
+  poseArrows();
   // (the minimap's a lot of canvas drawing: a dozen or so times a second is plenty)
   mapClock -= dt;
   if ((state === 'intro' || state === 'ready' || playing) && mapClock <= 0) {
