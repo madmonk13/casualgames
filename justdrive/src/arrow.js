@@ -1,7 +1,7 @@
 // The guide arrow: points the way to whatever's next (Delivery, Relay and the Time Trial each have
 // one). Two looks (Settings, Guide arrow):
-//   3d:   a solid cone and shaft. It floats over the car; on a phone held sideways, where that's in
-//         the way of the road, it's up under the readouts instead.
+//   3d:   a solid cone and shaft. It floats over the car; on a phone, where that's in the way of
+//         the road, it's up under the readouts instead.
 //   flat: an arrow lying on a tilted pane under the readouts, like a sat nav's.
 // Either way it turns on a plane that's tipped toward the camera, so up the screen is always straight
 // on, and it never ends up pointing straight into or out of the picture, where you can't tell which way.
@@ -83,13 +83,14 @@ const ACROSS = new THREE.Vector3(1, 0, 0), UP = new THREE.Vector3(0, 1, 0);
 
 // Put it in the picture, once the camera's where it'll be this frame.
 // car: the car as drawn ({ pos, facing }); style: '3d' or 'flat'; inside: the driver's view; wide: a phone
-// held sideways; top: where the readouts end, in pixels down a screen h high
-export function poseArrow(arrow, camera, car, { style, inside, wide, top, h, time }) {
+// held sideways; pinned: up under the readouts whichever style (on a phone, where over the car it's in
+// the way of the road); top: where the readouts end, in pixels down a screen h high
+export function poseArrow(arrow, camera, car, { style, inside, wide, pinned, top, h, time }) {
   const u = arrow.userData, flat = style === 'flat';
   u.solid.visible = !flat;
   u.flat.visible = flat;
   const bob = Math.sin(time * 3);
-  if (flat || wide) {
+  if (flat || pinned) {
     const tan = Math.tan((camera.fov * Math.PI) / 360), px = wide ? 62 : 92; // (its length, face on)
     const y = top + px * 0.5 + 2 + bob * 1.5;
     at.set(0, (1 - (2 * y) / h) * tan * NEAR, -NEAR);

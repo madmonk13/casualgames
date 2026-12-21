@@ -1521,7 +1521,8 @@ function poseArrows() {
       // (sideways, the meters and the order are off to the left: there's only the row of readouts above it)
       hudEnd = document.querySelector(sideways ? '#hud .hud-row' : '#hud').getBoundingClientRect().bottom;
     }
-    poseArrow(m.arrow, camera, view, { style: save.arrow, inside: carInside, wide: sideways, top: hudEnd, h: window.innerHeight, time });
+    const pinned = sideways || window.innerHeight > window.innerWidth; // (a phone, either way up)
+    poseArrow(m.arrow, camera, view, { style: save.arrow, inside: carInside, wide: sideways, pinned, top: hudEnd, h: window.innerHeight, time });
   }
 }
 

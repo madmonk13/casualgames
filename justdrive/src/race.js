@@ -4,6 +4,7 @@
 // The rivals drive with the same physics as you (driving.js), steered along the circuit's line: each
 // keeps to its own bit of the road, looks further ahead the faster it's going, and takes every bend
 // no faster than its grip allows (worked out once per circuit, braking in good time for it). Each
+// steers round anyone ahead that's in its way (or waits behind them if there's no room) and
 // has a pace: how much of that it dares, and its top speed's yours, give or take the same share
 // (so whatever you drive, the field's a match for it). They ease off a little when they're well ahead of you and
 // push a little when they're well behind, so there's usually someone close.
@@ -29,6 +30,7 @@ const VMAX = 46; // (flat out)
 const BEND = 12; // a bend's measured over this many metres either side of a point
 const STUCK_TIME = 1.1, REVERSE_TIME = 1.0; // crawling with the pedal down this long: back out for this long
 const LOST_TIME = 2.5; // off the circuit this long: put back on it
+const CLEAR = 2.6; // a rival keeps this far to the side of a car it's passing (middle to middle)
 const ROW = 8, GRID_BACK = 7; // the grid: rows this far apart, the first this far behind the line
 
 // a car built like yours, merged into one mesh in its own colours (one thing to draw)
@@ -76,7 +78,7 @@ export class Race {
       const body = new Car();
       body.setStyle(r.style);
       body.isCop = true; // (so it takes no damage)
-      return { ...r, mesh, body, i: 0, lap: 0, done: 0, acc: 0, stuck: 0, reverse: 0, lost: 0, off: 0 };
+      return { ...r, mesh, body, was: new THREE.Vector3(), wasFacing: 0, i: 0, lap: 0, done: 0, acc: 0, stuck: 0, reverse: 0, lost: 0, off: 0 };
     });
     this.profiles = {};
     this.circuit = null;
@@ -133,7 +135,9 @@ export class Race {
       b.reset(at.x, at.z, at.facing);
       b.pos.y = this.city.groundAt(at.x, at.z);
       this.city.groundNormal(at.x, at.z, b.normal);
-      Object.assign(R, { top: top / b.handling.top, i: at.i, lap: -1, done: 0, acc: 0, stuck: 0, reverse: 0, lost: 0, off: (k % 2 ? 1 : -1) * (0.25 + 0.1 * k) });
+      R.was.copy(b.pos);
+      R.wasFacing = b.facing;
+      Object.assign(R, { lat: k % 2 ? 2.4 : -2.4, top: top / b.handling.top, i: at.i, lap: -1, done: 0, acc: 0, stuck: 0, reverse: 0, lost: 0, off: (k % 2 ? 1 : -1) * (0.25 + 0.1 * k) });
       R.mesh.visible = true;
       this.pose(R);
     });
@@ -210,19 +214,37 @@ export class Race {
         look -= Math.hypot(L[k].x - L[j].x, L[k].z - L[j].z);
         j = k;
       }
-      const h = P.head[j], room = Math.max(0, Math.min(4.5, (L[j].r ?? 6) - 3.2));
-      let side = R.off;
-      const fx = Math.sin(b.facing), fz = Math.cos(b.facing);
-      for (const o of [player, ...this.rivals.map((q) => q.body)]) {
-        if (o === b || Math.abs(o.pos.y - p.y) > 2) continue;
-        const dx = o.pos.x - p.x, dz = o.pos.z - p.z, ahead = dx * fx + dz * fz, across = dx * fz - dz * fx;
-        if (ahead > 0 && ahead < 14 && Math.abs(across) < 2.6 && b.speed > o.speed - 1) side = across > 0 ? -1 : 1;
-      }
-      const tx = L[j].x - Math.cos(h) * side * room, tz = L[j].z + Math.sin(h) * side * room;
       // the speed for what's coming: the slowest of the next few metres
       let want = Infinity;
       for (let k = 0; k < 4; k++) want = Math.min(want, P.v[(R.i + k) % n]);
       want *= pace;
+      // Where across the road to be (metres right of the line): its own bit of it, unless someone's
+      // in the way ahead. Then round them, on whichever side there's room (the nearer, if both), or
+      // if there's no room, sit behind them until there is.
+      const h = P.head[j], room = Math.max(0, Math.min(6, (L[j].r ?? 6) - 3.5));
+      const hi = P.head[R.i], ux = Math.sin(hi), uz = Math.cos(hi), q = L[R.i];
+      const lat = (o) => (o.x - q.x) * -uz + (o.z - q.z) * ux; // (right of the line, here)
+      const mine = lat(p), reach = 10 + b.speed * 1.1;
+      let goal = R.off * room, block = null;
+      const near = [];
+      for (const o of [player, ...this.rivals.map((r) => r.body)]) {
+        const ahead = (o.pos.x - p.x) * ux + (o.pos.z - p.z) * uz;
+        if (o !== b && Math.abs(o.pos.y - p.y) < 2 && ahead > 2 && ahead < reach) near.push({ o, ahead });
+      }
+      near.sort((x, y) => x.ahead - y.ahead); // (the nearest first: the way round it has to clear the rest)
+      for (const { o, ahead } of near) {
+        const closing = b.speed - (o.vel.x * ux + o.vel.z * uz);
+        if (closing < -1 && ahead > 6) continue; // (pulling away)
+        const ol = lat(o.pos);
+        if (Math.abs(ol - goal) > CLEAR) continue; // (not in the way)
+        const sides = [ol - CLEAR - 0.4, ol + CLEAR + 0.4].filter((x) => Math.abs(x) <= room + 0.01);
+        if (sides.length) goal = sides.reduce((x, y) => (Math.abs(y - mine) < Math.abs(x - mine) ? y : x));
+        else if (!block || ahead < block.ahead) block = { ahead, speed: o.vel.x * ux + o.vel.z * uz };
+      }
+      // (eased across, not flicked)
+      R.lat += THREE.MathUtils.clamp(goal - R.lat, -dt * 5, dt * 5);
+      if (block && block.ahead < 5 + b.speed * 0.6) want = Math.min(want, Math.max(0, block.speed - 0.5));
+      const tx = L[j].x - Math.cos(h) * R.lat, tz = L[j].z + Math.sin(h) * R.lat;
       const diff = wrap(Math.atan2(tx - p.x, tz - p.z) - b.facing);
       let steer = THREE.MathUtils.clamp(-diff * 2.4, -1, 1);
       let throttle = b.speed > want + 2 ? -1 : b.speed > want ? 0 : 1;
@@ -243,6 +265,8 @@ export class Race {
       b.topScale = R.top * Math.min(1.03, pace + 0.05);
       R.acc += dt;
       while (R.acc >= 1 / 120) {
+        R.was.copy(b.pos);
+        R.wasFacing = b.facing;
         b.step(1 / 120, { throttle, steer, brake: false }, this.city, traffic);
         R.acc -= 1 / 120;
       }
@@ -258,7 +282,9 @@ export class Race {
     b.reset(L[i].x, L[i].z, h);
     b.pos.y = this.city.surfaceAt(L[i].x, L[i].z, L[i].y + 1);
     b.vel.set(Math.sin(h) * 8, 0, Math.cos(h) * 8);
-    Object.assign(R, { i, lost: 0, stuck: 0, reverse: 0 });
+    R.was.copy(b.pos);
+    R.wasFacing = h;
+    Object.assign(R, { i, lat: 0, lost: 0, stuck: 0, reverse: 0 });
   }
 
   // you and the rivals push each other apart and trade some speed (the heavier car less)
@@ -285,11 +311,15 @@ export class Race {
     }
   }
 
+  // drawn where it is between its last two physics steps (as yours is), so it glides rather than
+  // jumping a step at a time against the camera
   pose(R) {
-    const b = R.body, g = R.mesh, fx = Math.sin(b.facing) * 2, fz = Math.cos(b.facing) * 2;
-    g.position.copy(b.pos);
-    const ahead = this.city.surfaceAt(b.pos.x + fx, b.pos.z + fz, b.pos.y), back = this.city.surfaceAt(b.pos.x - fx, b.pos.z - fz, b.pos.y);
-    g.rotation.set(-Math.atan2(ahead - back, 4), b.facing, 0);
+    const b = R.body, g = R.mesh, a = Math.min(1, R.acc * 120), facing = R.wasFacing + wrap(b.facing - R.wasFacing) * a;
+    const p = g.position.lerpVectors(R.was, b.pos, a), fx = Math.sin(facing) * 2, fz = Math.cos(facing) * 2;
+    const ahead = this.city.surfaceAt(p.x + fx, p.z + fz, p.y), back = this.city.surfaceAt(p.x - fx, p.z - fz, p.y);
+    // (and its nose eased up and down, not snapped to every seam in the road)
+    R.pitch = (R.pitch ?? 0) + (-Math.atan2(ahead - back, 4) - (R.pitch ?? 0)) * 0.3;
+    g.rotation.set(R.pitch, facing, 0);
   }
 
   // the minimap: a dot for each rival, in its colour
