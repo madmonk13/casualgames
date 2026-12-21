@@ -1,12 +1,13 @@
 # Just Drive
 
-A casual driving game for the browser, built with Three.js: one hilly city full of traffic, five ways to drive it. It grew out of No Brakes (the car, traffic models, sound and day/night come from there) by way of two forks, Drop Rush and Getaway, which it merges. There is no build step.
+A casual driving game for the browser, built with Three.js: one hilly city full of traffic, six ways to drive it. It grew out of No Brakes (the car, traffic models, sound and day/night come from there) by way of two forks, Drop Rush and Getaway, which it merges. There is no build step.
 
 - **🥡 Delivery:** pick up takeout from restaurants and race it to customers before the shift clock runs out.
 - **🚨 Getaway:** the police are after you. Stay free as long as you can.
 - **🏁 Relay:** one checkpoint after another, each against its own clock.
 - **🚗 Joyride:** no clock, no orders, no police.
 - **⏱️ Time Trial:** laps of a circuit on empty streets, against a ghost of your best lap.
+- **🏎️ Race:** the Time Trial's circuits against five rival cars, starting from the back of the grid.
 
 ## Run
 
@@ -26,7 +27,7 @@ Then open http://localhost:5176.
 
 - **Touch controls are split screen.** Put your left thumb down anywhere on the left half: push up to accelerate, pull down to brake, and keep pulling once stopped to reverse. Put your right thumb down anywhere on the right half and slide left or right to steer. Each joystick appears where your thumb lands and springs back when you let go.
 - **Mode intros:** the first time you start each mode, a few tips walk you through it, each pointing at the part of the screen it's about (like Just Golf's first-hole tips). Tick "Don't show again" to stop that mode's intro; Settings → Mode intros switches them all back on.
-- **Keyboard:** ↑/↓ or W/S for gas and brake (hold ↓ to reverse), ←/→ or A/D to steer, Space for the brake alone, P or Esc to pause, M to mute, C to switch between the view behind the car and the one from inside it. On the menu, 1 to 5 start Getaway, Delivery, Relay, Joyride and Time Trial (the buttons, top to bottom); Enter on the results goes again.
+- **Keyboard:** ↑/↓ or W/S for gas and brake (hold ↓ to reverse), ←/→ or A/D to steer, Space for the brake alone, P or Esc to pause, M to mute, C to switch between the view behind the car and the one from inside it. On the menu, 1 to 6 start Getaway, Delivery, Relay, Joyride, Time Trial and Race (the buttons, top to bottom); Enter on the results goes again.
 - **Driving:** real brakes and reverse. Brake hard while steering at speed and the back steps out into a slide. Sidewalks and parks are drivable; buildings, trees and lamps aren't. A few blocks have an alley straight through the middle: no traffic or police use them, so they make good shortcuts and escape routes. The edge of town is an unbroken wall of tall buildings.
 - **Hills:** every intersection is level, each block of street between two of them is one straight grade, and the roads are level from kerb to kerb. Downhill you pick up speed, uphill you lose it, and where the grade tips over at an intersection, take it fast and you catch air.
 - **Damage:** every crash costs the car health: how much depends on how fast you hit and how hard the thing is (walls and buildings worst, traffic by its size, police rams, trees and lamp posts less, hard landings too). Below half it smokes and the paint dulls; below a quarter the engine misfires. At zero it's totaled: it rolls to a stop, which ends a shift, a getaway or a relay (on a joyride it gets patched up after a moment).
@@ -49,7 +50,7 @@ Then open http://localhost:5176.
 - **Traffic** drives on the right, two lanes each way. Cars signal and ease round corners at intersections, stop at red (and at amber unless they're too close to stop), queue behind each other and you, and on green a left turn still waits for a gap in the oncoming traffic. Shove one and it stops for a moment and honks. New cars only appear out of your sight.
 - **Day and night** cycle every twenty minutes, with lit windows and street lamps after dark, and rain showers now and then. The roads darken and shine as they get wet, in patches at first, and take the best part of a minute to dry out (the tunnel stays dry).
 - **Off the road** the tyres kick up dust on dirt, and bits of turf on grass; less of it, and darker, when it's wet.
-- **Settings:** your car's body style and colours, how sharply touch steering responds, and the view: behind the car, or in it looking out over the bonnet. The guide arrow (which points the way in Delivery, Relay and the Time Trial) is 3D, floating over the car, or flat, like a sat nav's, under the readouts. On a phone held sideways both sit up under the readouts, clear of the road. Shared by all the modes.
+- **Settings:** your car's body style and colours, how sharply touch steering responds, and the view: behind the car, or in it looking out over the bonnet. The guide arrow (which points the way in Delivery, Relay, the Time Trial and Race) is 3D, floating over the car, or flat, like a sat nav's, under the readouts. On a phone held sideways both sit up under the readouts, clear of the road. Shared by all the modes.
 
 ### 🥡 Delivery
 
@@ -86,6 +87,13 @@ Then open http://localhost:5176.
 - Your best lap on each circuit comes back as a ghost: a see-through car that can't be hit. At each checkpoint you see how far ahead of or behind it you are. Beat it, even in the middle of a run, and it becomes the new ghost.
 - The best lap and the best whole run are saved for each circuit. A trial that's broken off can't be carried on later, but laps already finished count.
 
+### 🏎️ Race
+
+- The Time Trial's two circuits, laps and checkpoints, against five rivals: a blue supercar, a yellow muscle car, a green roadster, a purple coupe and an orange hatch. You start sixth, at the back of the grid; your place is in the top row, and their dots on the minimap.
+- The rivals drive with the same physics as you, following the circuit and slowing for each bend in time. Each has its own pace, and its top speed is matched to your car's, so it's a fair race whatever you drive. They ease off a little when they're well ahead of you and push a little when they're well behind.
+- You can bump and shove them. They take no damage; you take a little (less than hitting a wall). A rival that gets wedged backs out, and one that ends up off the circuit is put back on it.
+- Your best finish on each circuit is saved (and the time, for the best finish). No ghost, and race laps don't count toward the Time Trial's bests. A race that's broken off can't be carried on later.
+
 ## Layout
 
 | File | What it does |
@@ -111,6 +119,7 @@ Then open http://localhost:5176.
 | `src/shadows.js` | Contact shadows: soft dark patches on the ground under the trees, lamps and every vehicle, one instanced mesh per lot |
 | `src/stunts.js` | Stunt pieces (kickers, landing ramps, table tops, spines, built from sloping decks with solid sides) and where they go: the alley jump, the jump over the metro, the stunt yard and the water jump with its ferry |
 | `src/relay.js` | Relay: the areas and the ways between them, where checkpoints can be, picking the next one, its time, the marker and arrow |
+| `src/race.js` | Race: the rivals (their cars, how they drive the circuit, bumping), where everyone is, the grid |
 | `src/trial.js` | Time Trial: the two circuits' lines and checkpoints, lap timing, recording laps and playing back the ghost, the start line |
 | `src/arrow.js` | The guide arrow, 3D or flat: aiming it, and placing it in the picture |
 | `src/deliveries.js` | Orders, pickup and drop-off markers, timers, food condition, pay and tips, the guide arrow |
@@ -134,6 +143,7 @@ Then open http://localhost:5176.
 - **Stunts:** the pieces and their places in `src/stunts.js`; the water jump's gap in `JUMP_GAP` (`src/harbor.js`); points in `AIR_POINTS`, `DRIFT_POINTS`, `NEAR_MISS_POINTS`, `OVER_TRAIN_POINTS`, `OVER_LINE_POINTS`, `PLATFORM_POINTS` and `WATER_JUMP_POINTS`, and combos in `COMBO_WINDOW`, `COMBO_STEP` and `COMBO_MAX` (`src/main.js`).
 - **Relay:** `TIME_BASE`, `SPEED0`, `SPEED_UP`, `SPEED_MAX`, `R_STREET` and `LEAVE` (how often the next checkpoint is out of the area) in `src/relay.js`.
 - **Time Trial:** `CIRCUITS` (laps), `SPACING` (metres between checkpoints) and `LINE_Z` in `src/trial.js`.
+- **Race:** `RIVALS` (their cars and pace), `GRIP` and `DECEL` (how hard they take bends and brake for them) in `src/race.js`; the easing off and pushing in `Race.update`.
 - **Delivery:** the shift lengths in `PICKERS` in `src/ui.js` (and a best for each in `src/save.js`); `BONUS_TIME` and `QUICK_BONUS` in `src/main.js`; `ZONE_R`, `STOP_SPEED`, `PICK_MIN/MAX`, `DROP_MIN/MAX`, `BASE_PAY`, `PAY_PER_M`, `TIME_BASE`, `TIME_PER_M` and `HIT_COST` in `src/deliveries.js`.
 - **Roadworks:** `count` (2–3), `CONE_STEP`, `TAPER`, `KEEP_CLEAR`, and how cones fly in `CONE_KICK`, `CONE_SLOW` and `CONE_G` in `src/construction.js`.
 - **Stunts:** `AIR_POINTS`, `DRIFT_POINTS`, `NEAR_MISS_POINTS`, `DRIFT_SLIP`, `DRIFT_MIN`, `NEAR_GAP` and `NEAR_SPEED` in `src/main.js`.

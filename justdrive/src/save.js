@@ -22,8 +22,9 @@ export function defaultSave() {
     bestRelay: 0, // Relay: most checkpoints in one relay
     longestRelay: 0, // Relay: longest relay, in seconds
     trials: { harbor: { lap: 0, total: 0 }, tour: { lap: 0, total: 0 } }, // Time Trial: each circuit's best lap and best run, in seconds (0: none yet)
+    races: { harbor: { place: 0, total: 0 }, tour: { place: 0, total: 0 } }, // Race: each circuit's best finish (1st...; 0: none yet) and the time it took
     plays: 0,
-    intros: { delivery: true, getaway: true, joyride: true, relay: true, trial: true }, // show each mode's intro tips when it starts
+    intros: { delivery: true, getaway: true, joyride: true, relay: true, trial: true, race: true }, // show each mode's intro tips when it starts
     style: DEFAULT_STYLE, // preference: the car's body style
     colors: { ...DEFAULT_COLORS }, // preferences: body, stripe and rim colours
     steerSensitivity: DEFAULT_SENSITIVITY, // preference: how sharply the steering answers a slide or a key
@@ -62,6 +63,7 @@ export function loadSave() {
     delete save.bestDrops;
     save.shifts = cleanBests(defaultSave().shifts, save.shifts);
     save.trials = cleanBests(defaultSave().trials, save.trials);
+    save.races = cleanBests(defaultSave().races, save.races);
     if (!STYLE_IDS.includes(save.style)) save.style = DEFAULT_STYLE;
     if (save.view !== 'car') save.view = 'chase';
     if (save.arrow !== 'flat') save.arrow = '3d';

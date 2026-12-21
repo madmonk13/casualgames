@@ -3,6 +3,7 @@
 // meters in Getaway), the minimap, the start hint and results.
 
 import { gap, lapTime } from './trial.js';
+import { ordinal, FIELD } from './race.js';
 import { DEFAULT_COLORS, DEFAULT_STYLE, STYLE_IDS, DEFAULT_SENSITIVITY, SENS_MIN, SENS_MAX } from './save.js';
 import { STYLES } from './car.js';
 import { BLOCKS, BLOCK, streetAt, HALF, LIMIT, ROAD_W } from './city.js';
@@ -18,7 +19,7 @@ export const clock = (s) => {
 };
 const metres = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
 export const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
-const END_LABEL = { delivery: 'End shift', getaway: 'Give up', joyride: 'End joyride', relay: 'End relay', trial: 'End run' };
+const END_LABEL = { delivery: 'End shift', getaway: 'Give up', joyride: 'End joyride', relay: 'End relay', trial: 'End run', race: 'Retire' };
 
 // Modes with something to choose before they start (a picker sign, between the menu and the run):
 // each choice's value (what main.js starts it with), its name and what's written under it
@@ -38,6 +39,14 @@ const PICKERS = {
       return { value: c.id, name: c.name, icon: ui.trial.outline(c.id), about: `${(c.length / 1000).toFixed(1)} km · ${c.laps} laps · ${b.lap > 0 ? `best lap ${lapTime(b.lap)}` : 'no lap yet'}` };
     }),
     note: 'Empty streets. Your best lap comes back as a ghost.',
+  },
+  race: {
+    title: 'Which circuit?',
+    choices: (ui) => Object.values(ui.trial.circuits).map((c) => {
+      const b = ui.save.races[c.id];
+      return { value: c.id, name: c.name, icon: ui.trial.outline(c.id), about: `${(c.length / 1000).toFixed(1)} km · ${c.laps} laps · ${b.place > 0 ? `best ${ordinal(b.place)}` : 'not raced yet'}` };
+    }),
+    note: `You start at the back of ${FIELD}. Empty streets, apart from them.`,
   },
 };
 
@@ -102,6 +111,14 @@ const TOURS = {
     damage('and the run\'s over'),
     PAUSE,
   ],
+  race: [
+    DRIVE,
+    { t: 'The race', el: ['#hud .hud-row'], b: () => `<p>Five rivals, and you start at the back. Your place is up top. First over the line after the last lap wins.</p>` },
+    { t: 'The circuit', el: ['#map', '#trial'], b: () => '<p>Follow the <b>purple</b> line on the map and the arrow. Drive through every checkpoint in turn: miss one and you\'ll have to go back for it.</p>' },
+    { t: 'Rubbing', el: [], b: () => '<p>You can bump and shove the others. It costs your car a little health, so don\'t make a habit of it.</p>' },
+    damage('and you\'re out of the race'),
+    PAUSE,
+  ],
 };
 
 const PALETTE = [
@@ -120,7 +137,7 @@ export class UI {
     this.buildPrefs();
     this.map = $('map');
     this.mapCtx = this.map.getContext('2d');
-    for (const mode of ['delivery', 'getaway', 'joyride', 'relay', 'trial']) $(`btn-${mode}`).onclick = () => this.choose(mode);
+    for (const mode of ['delivery', 'getaway', 'joyride', 'relay', 'trial', 'race']) $(`btn-${mode}`).onclick = () => this.choose(mode);
     this.picking = null; // the mode whose picker is up
     $('btn-picker-back').onclick = () => this.showMenu(this.save);
     $('btn-again').onclick = () => this.h.play(this.mode);
@@ -328,6 +345,8 @@ export class UI {
     $('best-delivery').textContent = shift[1].cash > 0 ? `Best shift ${money(shift[1].cash)} in ${shift[0]} min` : 'Race takeout across town';
     const laps = Object.values(save.trials).map((b) => b.lap);
     $('best-trial').textContent = laps.some((l) => l > 0) ? `Best laps ${laps.map((l) => (l > 0 ? lapTime(l) : '–')).join(' · ')}` : 'Laps against your own ghost';
+    const places = Object.values(save.races).map((b) => b.place);
+    $('best-race').textContent = places.some((p) => p > 0) ? `Best ${places.map((p) => (p > 0 ? ordinal(p) : '–')).join(' · ')}` : 'Five rivals, one circuit';
     $('best-getaway').textContent = save.bestScore > 0 ? `Best ${fmt(save.bestScore)} · longest ${clock(save.longest)}` : 'Shake off the police';
     $('best-joyride').textContent = save.bestStunts > 0 ? `Best stunts ${fmt(save.bestStunts)} · air ${save.bestAir.toFixed(1)}s` : 'Jumps and drifts';
     $('best-relay').textContent = save.bestRelay > 0 ? `Best ${save.bestRelay} checkpoint${save.bestRelay === 1 ? '' : 's'} · longest ${clock(save.longestRelay)}` : 'Checkpoint after checkpoint';
@@ -359,7 +378,7 @@ export class UI {
     $('order').classList.toggle('hidden', mode !== 'delivery');
     $('chase').classList.toggle('hidden', mode !== 'getaway');
     $('relay').classList.toggle('hidden', mode !== 'relay');
-    $('trial').classList.toggle('hidden', mode !== 'trial');
+    $('trial').classList.toggle('hidden', mode !== 'trial' && mode !== 'race');
     $('btn-pause-end').textContent = END_LABEL[mode] || 'End';
     if (!playing) $('zone-hint').classList.add('hidden');
     if (state !== 'menu') this.show(null);
@@ -499,6 +518,7 @@ export class UI {
     else if (run.mode === 'getaway') this.getawayHud(run, mph);
     else if (run.mode === 'relay') this.relayHud(run, car, mph);
     else if (run.mode === 'trial') this.trialHud(run, car, mph);
+    else if (run.mode === 'race') this.raceHud(run, car, mph);
     else {
       this.stat(1, 'Time', clock(run.time));
       this.big('Stunts', fmt(run.stunts));
@@ -557,6 +577,18 @@ export class UI {
     d.textContent = t.ghost && t.delta != null ? gap(t.delta) : metres(t.distance(car));
     d.classList.toggle('up', !!t.ghost && t.delta != null && t.delta <= 0);
     d.classList.toggle('down', !!t.ghost && t.delta > 0);
+  }
+
+  raceHud(run, car, mph) {
+    const t = this.trial, c = t.circuit;
+    if (!c) return;
+    this.stat(1, 'Time', lapTime(run.time));
+    this.big('Place', `${ordinal(run.place)}/${FIELD}`);
+    this.stat(3, 'Speed', mph);
+    $('trial-text').textContent = `🏁 Lap ${t.lap}/${c.laps} · ${t.at + 1} of ${c.cps.length}`;
+    const d = $('trial-gap');
+    d.textContent = metres(t.distance(car));
+    d.classList.remove('up', 'down');
   }
 
   getawayHud(run, mph) {
@@ -681,7 +713,8 @@ export class UI {
     if (deliveries?.order) dot(deliveries.order.to.x, deliveries.order.to.z, '#2fd37a', 11);
     else if (deliveries) for (const o of deliveries.offers) dot(o.from.x, o.from.z, '#ff8a1e', 9);
     if (this.mode === 'relay' && this.relay?.cp) dot(this.relay.cp.x, this.relay.cp.z, '#3fa9ff', 11);
-    if (this.mode === 'trial' && this.trial?.circuit) dot(this.trial.cp.x, this.trial.cp.z, '#b98cff', 11);
+    if (this.mode === 'race') this.race?.drawMap(dot);
+    if ((this.mode === 'trial' || this.mode === 'race') && this.trial?.circuit) dot(this.trial.cp.x, this.trial.cp.z, '#b98cff', 11);
     if (police) {
       // cops flash red and blue
       const flash = performance.now() % 500 < 250;
@@ -743,7 +776,7 @@ export class UI {
 
   showResults(r, save) {
     this.save = save;
-    const delivery = r.mode === 'delivery', relay = r.mode === 'relay', trial = r.mode === 'trial';
+    const delivery = r.mode === 'delivery', relay = r.mode === 'relay', race = r.mode === 'race', trial = r.mode === 'trial' || race;
     $('res-delivery').classList.toggle('hidden', !delivery);
     $('res-relay').classList.toggle('hidden', !relay);
     $('res-trial').classList.toggle('hidden', !trial);
@@ -760,6 +793,24 @@ export class UI {
       $('res-bumps').textContent = String(r.bumps);
       $('res-best').textContent = money(save.shifts[r.shift].cash);
       $('res-shift').textContent = `${r.shift} minutes`;
+    } else if (race) {
+      const b = save.races[r.circuit], won = r.finished && r.place === 1;
+      $('res-title').textContent = r.totaled ? 'Totaled!' : won ? 'You won!' : r.finished ? 'Finished!' : 'Retired';
+      $('res-big').textContent = r.finished ? `${ordinal(r.place)} of ${FIELD}` : '–';
+      $('res-best').textContent = b.place ? `${ordinal(b.place)}${b.total ? ` · ${lapTime(b.total)}` : ''}` : '–';
+      const row = (name, value, you) => {
+        const tr = document.createElement('tr');
+        for (const text of [name, value]) tr.appendChild(document.createElement('td')).textContent = text;
+        tr.classList.toggle('you', !!you);
+        return tr;
+      };
+      const best = r.laps.length ? Math.min(...r.laps) : 0;
+      $('res-trial').replaceChildren(
+        row('Circuit', this.trial.circuits[r.circuit].name),
+        ...(r.standings ?? []).map((s, k) => row(`${ordinal(k + 1)} ${s.rival ? s.rival.name : 'You'}`, s.done ? lapTime(s.done) : s.rival ? 'still racing' : r.totaled ? 'totaled' : 'retired', !s.rival)),
+        row('Best lap', best ? lapTime(best) : '–'),
+        row('Bumps', String(r.bumps)),
+      );
     } else if (trial) {
       // the whole run's time if you finished it, or the best lap you got in
       const best = r.laps.length ? Math.min(...r.laps) : 0, b = save.trials[r.circuit];

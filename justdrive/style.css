@@ -651,6 +651,7 @@ h2 { font-size: 28px; text-transform: uppercase; }
 .res-table td { padding: 5px 2px 3px; border-top: 2px solid #ddd; }
 .res-table td:first-child { text-align: left; }
 .res-table td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 900; }
+.res-table tr.you td { background: #fff1b8; } /* (you, in a race's finishing order) */
 
 /* ---- settings: a blue motorist-services sign ---- */
 /* The car turns in the scene behind this panel, so keep it out of the way: along the top

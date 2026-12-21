@@ -122,8 +122,8 @@ export class Trial {
     return { id, name, laps, line, length: s, cps };
   }
 
-  // a new run of circuit id, from the line
-  reset(id) {
+  // a new run of circuit id, from the line (racing: in a Race, where there's no ghost)
+  reset(id, racing = false) {
     const c = (this.circuit = this.circuits[id] ?? this.circuits.harbor);
     this.lap = 1;
     this.at = 0; // the next checkpoint
@@ -133,7 +133,8 @@ export class Trial {
     this.rec = [];
     this.delta = null; // how far ahead of or behind the best lap you were, at the last checkpoint
     this.was = null;
-    this.ghost = loadGhost(c.id, c.cps.length);
+    this.racing = racing;
+    this.ghost = racing ? null : loadGhost(c.id, c.cps.length);
     this.line.visible = true;
     this.showGhost();
     this.show();
@@ -252,7 +253,7 @@ export class Trial {
 
   // over the line at t (over: how much of this frame's left, which is the next lap's)
   finishLap(t, over, style, p, car) {
-    const c = this.circuit, best = !this.ghost || t < this.ghost.time, delta = this.ghost ? t - this.ghost.time : null;
+    const c = this.circuit, best = !this.racing && (!this.ghost || t < this.ghost.time), delta = this.ghost ? t - this.ghost.time : null;
     this.times.push(t);
     if (best) {
       this.rec.push(Math.round(p.x * Q), Math.round(p.y * Q), Math.round(p.z * Q), Math.round(car.facing * 100));

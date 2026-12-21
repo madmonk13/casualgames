@@ -33,6 +33,7 @@ import { HarborRoad } from './harborroad.js';
 import { poseArrow } from './arrow.js';
 import { Relay, AREA_NAMES } from './relay.js';
 import { Trial, gap, lapTime } from './trial.js';
+import { Race, ordinal, FIELD } from './race.js';
 import { Countryside } from './countryside.js';
 import { Rail } from './rail.js';
 import { Stunts } from './stunts.js';
@@ -216,6 +217,7 @@ function updateBlobs() {
   hideFar();
   for (const v of allTraffic.vehicles) if (v.path && v.group.visible && !v.farOff) carBlobs.under(v.group, v.spec.W * 1.25, v.spec.L * 1.12);
   for (const c of police.cops) if (c.active) carBlobs.under(c.model.group, 2.2, 5.0);
+  if (race.circuit) for (const R of race.rivals) carBlobs.under(R.mesh, 2.3, 5.0);
   if (car.group.visible) carBlobs.under(car.group, body.box.hw * 2.6, body.box.hl * 2.3);
   if (suburb.group.visible) carBlobs.add(ball.x, suburb.field.y, ball.z, 1.5, 1.5);
   carBlobs.end();
@@ -285,6 +287,7 @@ function steamWrecks(dt) {
 const relay = new Relay(scene, { city, harbor, highway, suburb, works, links });
 // and the Time Trial's circuits
 const trial = new Trial(scene, { city, highway, suburb, links });
+const race = new Race(scene, city);
 const sfx = new Sfx();
 
 // ---------- game state ----------
@@ -430,7 +433,7 @@ function fillStreets(on = true) {
   gatherTraffic();
 }
 
-const picked = { delivery: DEFAULT_SHIFT, trial: 'harbor' }; // what was last chosen for the modes with a choice
+const picked = { delivery: DEFAULT_SHIFT, trial: 'harbor', race: 'harbor' }; // what was last chosen for the modes with a choice
 
 // mode: which; resume: a saved run to carry on (see snapshotRun), or null for a new one;
 // choice: a shift's length in minutes, or which circuit
@@ -439,12 +442,13 @@ function startRun(mode, resume = null, choice = null) {
   if (resume) choice = resume.run.shift;
   if (choice && mode in picked) picked[mode] = choice;
   works.reset(); // (first: a random start keeps clear of the roadworks)
-  parkAtStart(!resume && mode !== 'trial' && save.start === 'random' ? randomStart() : START);
+  const circuit = mode === 'race' || mode === 'trial'; // (a circuit's streets are emptied for it)
+  parkAtStart(!resume && !circuit && save.start === 'random' ? randomStart() : START);
   skids.clear();
   debris.clear();
   ball.reset();
   car.reset();
-  fillStreets(mode !== 'trial');
+  fillStreets(!circuit);
   police.reset();
   city.resetKnocks();
   suburb.resetChimneys();
@@ -457,13 +461,18 @@ function startRun(mode, resume = null, choice = null) {
   if (mode === 'relay') relay.reset(body.pos, startArea(body.pos));
   else relay.hide();
   if (mode === 'trial') trial.reset(picked.trial);
+  else if (mode === 'race') trial.reset(picked.race, true);
   else trial.hide();
+  if (mode === 'race') parkAtStart(race.reset(trial.circuit, body.handling.top)); // (at the back of the grid)
+  else race.hide();
   run = {
     mode, time: mode === 'delivery' ? picked.delivery * 60 : 0, bestAir: 0, bumps: 0, warned: false, wreck: null, ending: 0,
     // Delivery
     shift: picked.delivery, cash: 0, fares: 0, tips: 0, drops: 0, onTime: 0, food: 0,
     // Time Trial
-    circuit: picked.trial, laps: [], finished: false,
+    circuit: mode === 'race' ? picked.race : picked.trial, laps: [], finished: false,
+    // Race (place: where you are, or where you finished)
+    place: FIELD, standings: null,
     // Relay
     checkpoints: 0, gates: 0, spare: 0,
     // Getaway (the first cops turn up a few seconds in)
@@ -471,6 +480,8 @@ function startRun(mode, resume = null, choice = null) {
     score: 0, heat: 0, level: 1, topLevel: 1, bust: 0, evade: 0, hidden: 0, seen: false, chasers: 0, spotted: false, lost: 0, rams: 0, calm: 3,
   };
   countdown = 0;
+  placeWas = FIELD;
+  placeSince = 0;
   airClock = 0;
   combo = 0;
   comboAt = -99;
@@ -499,7 +510,7 @@ function startRun(mode, resume = null, choice = null) {
 // weather, and the delivery order or relay checkpoint in hand. It comes back at a standstill with
 // the countdown; the traffic, trains and police are placed afresh round it.
 function snapshotRun() {
-  if (state !== 'run' || !run || body.crashed || run.mode === 'trial') return; // (a lap that's been broken off isn't worth carrying on)
+  if (state !== 'run' || !run || body.crashed || run.mode === 'trial' || run.mode === 'race') return; // (a lap that's been broken off isn't worth carrying on)
   writeRun({
     t: Date.now(), mode: run.mode, run: { ...run, wreck: null },
     car: { x: body.pos.x, y: body.pos.y, z: body.pos.z, facing: body.facing, health: body.health },
@@ -558,6 +569,7 @@ function endRun(how = {}) {
   deliveries.hide();
   relay.hide();
   trial.hide();
+  race.hide();
   input.release();
   save.plays += 1;
   police.reset(); // (clears any roadblock)
@@ -588,6 +600,11 @@ function endRun(how = {}) {
     const best = save.trials[run.circuit], total = run.laps.reduce((a, b) => a + b, 0);
     newBest = !!run.bestLap || (run.finished && (!best.total || total < best.total));
     if (run.finished && (!best.total || total < best.total)) best.total = total;
+    fillStreets();
+  } else if (run.mode === 'race') {
+    const best = save.races[run.circuit], total = run.laps.reduce((a, b) => a + b, 0);
+    newBest = run.finished && (!best.place || run.place < best.place || (run.place === best.place && total < best.total));
+    if (newBest) Object.assign(best, { place: run.place, total });
     fillStreets();
   } else if (run.mode === 'relay') {
     newBest = run.checkpoints > save.bestRelay && !how.gaveUp;
@@ -657,7 +674,7 @@ input.onKeyDown = (code) => {
   if (code === 'KeyC') return setView(save.view === 'car' ? 'chase' : 'car');
   if (state === 'results' && code === 'Enter') startRun(run.mode);
   if (state === 'menu') {
-    const mode = { Digit1: 'getaway', Digit2: 'delivery', Digit3: 'relay', Digit4: 'joyride', Digit5: 'trial' }[code]; // top to bottom on the menu
+    const mode = { Digit1: 'getaway', Digit2: 'delivery', Digit3: 'relay', Digit4: 'joyride', Digit5: 'trial', Digit6: 'race' }[code]; // top to bottom on the menu
     if (mode) ui.choose(mode);
   }
 };
@@ -706,6 +723,7 @@ function updateRun(dt) {
   else if (run.mode === 'getaway') updateGetaway(dt);
   else if (run.mode === 'relay') updateRelay(dt);
   else if (run.mode === 'trial') updateTrial(dt);
+  else if (run.mode === 'race') updateRace(dt);
   else {
     run.time += dt;
     handleDrift(dt);
@@ -764,6 +782,48 @@ function updateTrial(dt) {
     run.finished = true;
     endRun();
   }
+}
+
+// ---------- Race ----------
+let placeWas = FIELD, placeSince = 0; // (a change of place is called out once it's held a moment)
+function updateRace(dt) {
+  run.time += dt;
+  trial.update(dt, body, time, save.style);
+  race.update(dt, body, race.yours(trial, body.pos), allTraffic);
+  for (const h of race.hits) {
+    body.damage(Car.hitDamage(h.impact, 0.6), 'car');
+    if (h.impact > 3) {
+      run.bumps++;
+      sfx.crash(h.impact * 1.2);
+      shake = Math.max(shake, Math.min(0.6, 0.12 + h.impact * 0.03));
+      smoke.sparks({ x: h.x, y: body.pos.y + 0.6, z: h.z, side: 0 }, body.vel);
+    }
+  }
+  race.hits.length = 0;
+  let finished = false;
+  for (const e of trial.events) {
+    if (e.type === 'split') sfx.coin();
+    else if (e.type === 'lap') {
+      run.laps.push(e.time);
+      sfx.chime();
+      const laps = trial.circuit.laps;
+      if (e.lap < laps) ui.toast(`${e.lap + 1 === laps ? 'Final lap!' : `Lap ${e.lap + 1}`} · ${lapTime(e.time)}`, 'guide');
+    } else finished = true;
+  }
+  trial.events.length = 0;
+  run.standings = race.standings(race.yours(trial, body.pos), finished ? run.time : 0);
+  run.place = run.standings.findIndex((s) => !s.rival) + 1;
+  if (finished) {
+    run.finished = true;
+    return endRun();
+  }
+  if (run.place !== placeWas) {
+    placeSince += dt;
+    if (placeSince > 0.6 && run.time > 3) {
+      ui.toast(run.place < placeWas ? `Up to ${ordinal(run.place)}!` : `Down to ${ordinal(run.place)}`, run.place < placeWas ? 'guide' : '');
+      placeWas = run.place;
+    }
+  } else placeSince = 0;
 }
 
 // ---------- Delivery ----------
@@ -1672,6 +1732,7 @@ ui.harborRoad = harborRoad;
 ui.links = links;
 ui.relay = relay;
 ui.trial = trial;
+ui.race = race;
 ui.rail = rail;
 parkAtStart();
 traffic.reset(body.pos.x, body.pos.z);
@@ -1689,4 +1750,4 @@ ui.showMenu(save);
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, gulls, suburb, suburbTraffic, harborRoad, harborRoadTraffic, links, relay, trial, rail, stunts, ball, fruitStand, get bt() { return bt; } };
+window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, gulls, suburb, suburbTraffic, harborRoad, harborRoadTraffic, links, relay, trial, race, rail, stunts, ball, fruitStand, get bt() { return bt; } };
