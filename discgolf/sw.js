@@ -1,6 +1,6 @@
 // Just Disc service worker: precaches the app shell, caches anything else as it's used.
 // Bump VERSION when shipping changes to force a fresh precache.
-const VERSION='justdisc-v1';
+const VERSION='justdisc-v2';
 const SHELL=[
   './', 'index.html', 'manifest.webmanifest', 'lib/three.min.js', 'sfx/roll.mp3',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'

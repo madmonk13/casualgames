@@ -76,8 +76,12 @@ body.lefty #row{flex-direction:row-reverse;}
 #club{width:104px;height:78px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;background:rgba(18,14,28,.88);border:1px solid rgba(255,255,255,.28);border-radius:18px;padding:4px;line-height:1.1;box-shadow:0 6px 16px rgba(0,0,0,.35);}
 #club b{display:block;color:#fff;} #club small{color:#b7a6d6;font-size:.72rem;}
 #hint{font-size:.8rem;color:#f2ecff;text-shadow:0 1px 4px #000;min-height:1.1em;pointer-events:none;}
-#aimSq{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 104px);width:min(42vw,170px);height:min(42vw,170px);display:none;z-index:6;pointer-events:auto;touch-action:none;cursor:pointer;}
-#aimSq.show{display:block;} body.lefty #aimSq{right:auto;left:12px;}   /* off to the side, above SWING: the disc at your feet stays in view */ #aimCv{width:100%;height:100%;display:block;}
+#swing{display:none!important;}   /* Just Disc: the square is the throw button */
+#aimSq{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);width:min(42vw,170px);height:min(42vw,170px);display:none;z-index:6;pointer-events:auto;touch-action:none;cursor:pointer;}
+#coach{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 42px);width:min(94vw,460px);z-index:7;display:none;box-sizing:border-box;background:rgba(10,14,24,.86);border:1px solid rgba(255,213,74,.55);border-radius:12px;padding:9px 13px;color:#f2ecff;font-size:.86rem;line-height:1.4;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35);}
+#coach.show{display:block;} #coach b{color:#ffd54a;} #coach i{color:#a9c4ff;font-style:normal;font-weight:700;} #coach .y{color:#ffd54a;font-weight:700;} #coach .bl{color:#5ac8ff;font-weight:700;} #coach .g{color:#6ee08a;font-weight:700;}
+#coach small{display:block;margin-top:4px;color:#a99bc6;font-size:.72rem;} #coach.min{width:auto;padding:5px 11px;} #coach.min .cb{display:none;}   /* Practice Range: the coach, under the scorecard; a tap folds it away */
+#aimSq.show{display:block;} body.lefty #aimSq{right:auto;left:12px;}   /* in SWING's corner, off to the side: the disc at your feet stays in view */ #aimCv{width:100%;height:100%;display:block;}
 #meter{position:relative;width:min(86vw,420px);height:22px;border-radius:11px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.35);overflow:hidden;}
 #mfill{position:absolute;top:0;bottom:0;left:12%;width:0;background:linear-gradient(90deg,#3ad46a,#ffd54a 70%,#ff5a4a);opacity:.85;}
 #mzone{position:absolute;top:0;bottom:0;left:calc(12% - 2.4%);width:4.8%;background:rgba(255,255,255,.42);box-shadow:inset 1px 0 0 #fff,inset -1px 0 0 #fff;}
@@ -376,6 +380,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
 <div id="elevKey" aria-hidden="true"><span>Low</span><i></i><span>High</span><b></b></div>
 <button id="chip" aria-label="Scorecard"></button><div id="safeProbe" aria-hidden="true"></div>
 <div id="msg"></div>
+<div id="coach" role="status" aria-live="polite"><div class="cb"></div><span class="cm" style="display:none">💡 Tips</span></div>
 <div id="info"><span>Stroke<b id="iStroke">1</b></span><span>To pin<b id="iDist">—</b></span><span>Lie<b id="iLie">Tee</b></span><span class="wrow">Wind<b id="iWind">—</b></span></div>
 <div id="windBox" aria-hidden="true"><svg class="dial" viewBox="-50 -50 100 100">
   <circle r="44" fill="rgba(0,0,0,.25)" stroke="rgba(255,255,255,.55)" stroke-width="3"/>
@@ -465,7 +470,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
   <h2>🥏 JUST DISC</h2>
   <p></p>
   <div id="coursePick"><div class="cp-label" id="cpLabel">Choose a course</div>
-    <div class="cp-grid"><button data-c="courses" class="wide">Courses</button><button data-c="gen" class="wide">Course Generator</button><button data-c="hist" class="wide">History</button></div></div>
+    <div class="cp-grid"><button data-c="practice" class="wide">Practice Range</button><button data-c="courses" class="wide">Courses</button><button data-c="gen" class="wide">Course Generator</button><button data-c="hist" class="wide">History</button></div></div>
   <button id="startbtn">START</button>
   <div id="ver">Version 0.1 · Updated Dec 22, 2026</div>
 </div>
@@ -483,8 +488,8 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
    <div class="gd-sec"><div class="gd-label">Course</div><div class="gd-grid">
     <div class="cp-label" id="genThemeLbl">Theme</div>
     <select id="genThemeSel" class="dd gen-dd" aria-labelledby="genThemeLbl">
-      <option value="default">Default</option><option value="autumn">Autumn</option><option value="canyon">Canyon</option><option value="desert">Desert</option>
-      <option value="dunes">Dunes</option><option value="farm">Farmland</option><option value="jungle">Jungle</option><option value="ocean">Lake Side</option><option value="oceanside">Ocean Side</option><option value="wine">Wine Country</option><option value="winter">Winter</option>
+      <option value="default">Default</option><option value="8bit">8 Bit</option><option value="autumn">Autumn</option><option value="canyon">Canyon</option><option value="city">City Park</option><option value="cyber">Cyber</option><option value="desert">Desert</option>
+      <option value="dunes">Dunes</option><option value="farm">Farmland</option><option value="jungle">Jungle</option><option value="ocean">Lake Side</option><option value="oceanside">Ocean Side</option><option value="apoc">Test Range</option><option value="scifi">Sci-Fi</option><option value="wine">Wine Country</option><option value="winter">Winter</option>
     </select>
     <div class="cp-label" id="genDiffLbl">Difficulty</div>
     <div class="seg gen-diff" role="radiogroup" aria-labelledby="genDiffLbl">
@@ -1331,9 +1336,13 @@ function prepHole(h){ discScale(h); for(const W of h.water||[]) shapeWater(W); h
 const DISC_K=0.42;
 function discScale(h){ if(h._disc||h.range) return; h._disc=true; const k=DISC_K, P=p=>[p[0]*k,p[1]*k];
   h.tee=P(h.tee); h.pin=P(h.pin); h.fair=(h.fair||[]).map(P); h.fw=(h.fw||[]).map(w=>clamp(w*k*0.85,8,20)); h.ob=(h.ob||60)*0.6;
+  const g0=h.green?{c:h.green.c.slice(),rx:h.green.rx,rz:h.green.rz}:null;
   if(h.green){ const G=h.green; G.c=[h.pin[0]+(G.c[0]*k-h.pin[0])*0.3,h.pin[1]+(G.c[1]*k-h.pin[1])*0.3]; G.rx=G.rz=10.5; G.tilt=(G.tilt||[0,0]).map(v=>v*0.4); }
   for(const W of h.water||[]){ W.c=P(W.c); W.rx*=k; W.rz*=k; if(W.pts) W.pts=W.pts.map(P); }
   if(h.big) h.big=h.big.map(([x,z])=>{ const dx=x*k-h.pin[0], dz=z*k-h.pin[1], d=Math.hypot(dx,dz)||1; return [h.pin[0]+dx/d*Math.max(d,12),h.pin[1]+dz/d*Math.max(d,12)]; });
+  if(h.isles){ const L=h.isles.length-1; h.isles.forEach((I,i)=>{ if(i===0){ I.c=P(I.c); return; }   /* islands, roofs and floes: the tee's keeps its size, the green's follows the green, the rest shrink with the hole */
+      if(i===L&&g0&&Math.hypot(I.c[0]-g0.c[0],I.c[1]-g0.c[1])<1){ I.c=h.green.c.slice(); I.rx=I.rz=10.5+Math.max(4,(I.rx-g0.rx)*0.7); return; }
+      I.c=P(I.c); I.rx=Math.max(I.rx*k,Math.min(I.rx,I.bridge?4:9)); I.rz=Math.max(I.rz*k,Math.min(I.rz,I.bridge?6:12)); }); }
   h.bunkers=[]; }
 function addBunkers(h){ if(h._sand) return; h._sand=true; const B=h.bunkers=h.bunkers||[], W=h.water||[];
   let seed=Math.abs(Math.round(h.pin[0]*131+h.pin[1]*7+h.len*3+h.par*977))%2147483647||1; const r=(a,b)=>{ seed=seed*16807%2147483647; return a+(b-a)*(seed-1)/2147483646; };
@@ -1840,7 +1849,7 @@ const SANDP={id:'sandpiper',name:'Sandpiper Links',theme:'dunes',holes:[   /* ge
 ]};
 SANDP.holes.forEach(h=>{ h.theme=SANDP.theme; prepHole(h); });
 // the built-in courses, in the order they're listed. Kestrel Hills keeps its original keys ('front', 'back', 'all'); the others are 'id:part'
-const KESTREL={id:'kestrel',name:'Kestrel Hills',theme:'default',holes:HOLES}, COURSES=[KESTREL,AMBERLEAF,PALMCREST,VINERIDGE,LOONLAKE,HAYBALE,PARROT,SNOWCAP,CACTUSW,ECHOG,SANDP];   /* Just Disc: the natural courses only */
+const KESTREL={id:'kestrel',name:'Kestrel Hills',theme:'default',holes:HOLES}, COURSES=[KESTREL,FOUNDERS,AMBERLEAF,PALMCREST,VINERIDGE,LOONLAKE,ASHFIELD,CINDER,REDROCK,DRIFT,HIGHRISE,FROST,PIXEL,HAYBALE,PARROT,SNOWCAP,STARFALL,CACTUSW,ECHOG,SANDP];
 function courseOf(c){ if(c==='front'||c==='back'||c==='all') return {C:KESTREL,part:c}; const m=/^([a-z]+):(front|back|all)$/.exec(c||''), C=m&&COURSES.find(x=>x.id===m[1]); return C?{C,part:m[2]}:null; }
 // ═══════════════════════════════════════════════════════
 //  COURSE GENERATOR: 18 holes (or the first 3, 6 or 9 of them) from a seed, dressed in a theme. The same seed + theme always gives the same course
@@ -2154,7 +2163,7 @@ let PLAY=HOLES.slice(0,9), HOLE_NO0=0, roundCourse='front';             // the h
 // or clears the round you have going (that lives in localStorage, shared with every tab) and doesn't count
 const TEST_HOLE=(()=>{ try{ if(!/[?&]test\b/.test(location.search)) return null; const h=JSON.parse(localStorage.getItem('justdisc_testhole')||'null');
   if(!h||!h.tee||!h.pin||!Array.isArray(h.fair)||!h.green) return null; h.bunkers=h.bunkers||[]; h.water=h.water||[]; h.fw=h.fw||h.fair.map(()=>30); h.ob=h.ob||60; return prepHole(Object.assign({name:'Test hole',par:4},h)); }catch(e){ return null; } })();
-function setCourse(c){ GEN=null; if(c==='test'&&TEST_HOLE){ PLAY=[TEST_HOLE]; HOLE_NO0=0; return; } if(c==='range'){ PLAY=[RANGE]; HOLE_NO0=0; return; } const k=courseOf(c)||courseOf('front'), A=k.C.holes; PLAY=k.part==='back'?A.slice(9):k.part==='all'?A:A.slice(0,9); HOLE_NO0=k.part==='back'?9:0; }
+function setCourse(c){ GEN=null; if(c==='test'&&TEST_HOLE){ PLAY=[TEST_HOLE]; HOLE_NO0=0; return; } if(c==='range'){ PLAY=[RANGE]; HOLE_NO0=0; return; } if(c==='practice'){ PLAY=practiceHoles(); HOLE_NO0=0; return; } const k=courseOf(c)||courseOf('front'), A=k.C.holes; PLAY=k.part==='back'?A.slice(9):k.part==='all'?A:A.slice(0,9); HOLE_NO0=k.part==='back'?9:0; }
 let GEN=null, ROUND_SKIN=null;                                         // ROUND_SKIN: the theme picked in Settings for this round (null = the course's own)
 const roundSkin=()=>ROUND_SKIN||(GEN?GEN.theme:(courseOf(roundCourse)||{C:KESTREL}).C.theme);   /* a built-in course plays in its own theme */
 let _GEN_DUMMY=null;                                                            // {seed, theme} while a generated course is loaded
@@ -2407,7 +2416,7 @@ const DISC_TYPES=[
   {id:'orange',label:'Orange',col:'#ff6a1a'},{id:'yellow',label:'Yellow',col:'#ffd21a'},{id:'lime',label:'Lime',col:'#8fe03a'},
   {id:'blue',label:'Blue',col:'#2a8bff'},{id:'pink',label:'Pink',col:'#ff5fa8'},
   {id:'tiedye',label:'Tie-Dye',pat:'tiedye'},{id:'galaxy',label:'Galaxy',pat:'galaxy'},{id:'bullseye',label:'Bullseye',pat:'bullseye'},
-  {id:'pinwheel',label:'Pinwheel',pat:'pinwheel'},{id:'checker',label:'Checkered',pat:'checker'},
+  {id:'smiley',label:'Smiley',pat:'smiley'},{id:'checker',label:'Checkered',pat:'checker'},
 ];
 const discType=id=>DISC_TYPES.find(d=>d.id===id)||DISC_TYPES[0];
 function discArt(id){ discArt.c=discArt.c||{}; if(discArt.c[id]) return discArt.c[id];
@@ -2421,10 +2430,12 @@ function discArt(id){ discArt.c=discArt.c||{}; if(discArt.c[id]) return discArt.
     else if(D.pat==='galaxy'){ const n=NZ.n2(x*0.02,y*0.02,77,0), m=NZ.n2(x*0.06,y*0.06,91,0), sw=Math.max(0,Math.sin(a*2+r*7+n*3))*(1-r*0.6);
       col=[16+90*sw*m+40*n,10+30*sw,40+120*sw+60*n].map(v=>Math.max(0,v)); }
     else if(D.pat==='bullseye'){ col=Math.floor(r*9)%2?[248,248,244]:[222,36,44]; }
-    else if(D.pat==='pinwheel'){ col=Math.floor((a+Math.PI+r*2.2)/(Math.PI/6))%2?[20,190,190]:[250,250,246]; }
+    else if(D.pat==='smiley'){ col=r>0.93?[230,160,10]:[255,214,40]; }
     else { col=(Math.floor(x/32)+Math.floor(y/32))%2?[20,20,22]:[246,246,242]; }
     const i=(y*S+x)*4; d[i]=col[0]; d[i+1]=col[1]; d[i+2]=col[2]; d[i+3]=255; }
   g.putImageData(img,0,0);
+  if(D.pat==='smiley'){ g.fillStyle=g.strokeStyle='#2a1c08'; for(const s of [-1,1]){ g.beginPath(); g.ellipse(R+s*32,R-30,11,19,0,0,Math.PI*2); g.fill(); }   /* the face: two eyes and a big grin */
+    g.lineWidth=13; g.lineCap='round'; g.beginPath(); g.arc(R,R+2,62,0.17*Math.PI,0.83*Math.PI); g.stroke(); }
   if(D.pat==='galaxy'){ for(let i=0;i<140;i++){ const x=rnd()*S, y=rnd()*S, b=rnd(); g.fillStyle=`rgba(255,255,255,${0.4+b*0.6})`; g.beginPath(); g.arc(x,y,b<0.9?0.9:2,0,Math.PI*2); g.fill(); } }
   return discArt.c[id]=c; }
 // the picker's tile: the art in a circle, lit from the top left, with its rim
@@ -2433,6 +2444,10 @@ function discThumb(id){ const S=128, c=mkCanvas(S,S), g=c.getContext('2d'), R=S/
   const sh=g.createRadialGradient(S*0.36,S*0.32,4,S/2,S/2,R); sh.addColorStop(0,'rgba(255,255,255,.35)'); sh.addColorStop(0.55,'rgba(255,255,255,0)'); sh.addColorStop(1,'rgba(0,0,0,.35)'); g.fillStyle=sh; g.fillRect(0,0,S,S); g.restore();
   g.lineWidth=5; g.strokeStyle='rgba(0,0,0,.35)'; g.beginPath(); g.arc(S/2,S/2,R-2.5,0,Math.PI*2); g.stroke(); g.lineWidth=1.5; g.strokeStyle='rgba(255,255,255,.4)'; g.beginPath(); g.arc(S/2,S/2,R-6,0,Math.PI*2); g.stroke();
   return c.toDataURL(); }
+let discPxMat=null, discPxId='';
+function discMatPx(){ if(discPxMat&&discPxId===settings.disc) return discPxMat; discPxId=settings.disc; const src=discArt(settings.disc), c=document.createElement('canvas'); c.width=c.height=16; c.getContext('2d').drawImage(src,0,0,16,16);   /* the design in 16 x 16 blocks */
+  const t=new THREE.CanvasTexture(c); t.magFilter=t.minFilter=THREE.NearestFilter; t.encoding=THREE.sRGBEncoding; if(discPxMat){ discPxMat.map.dispose(); discPxMat.map=t; discPxMat.needsUpdate=true; } else discPxMat=new THREE.MeshStandardMaterial({color:0xffffff,map:t,roughness:0.6,metalness:0}); return discPxMat; }
+function discShape(){ if(!DISC||!ballMesh||!ballMesh.userData.geoS) return; const px=!!(H&&H.pixel); if(ballMesh.userData.px===px&&(!px||ballMesh.material===discMatPx())) return; ballMesh.userData.px=px; ballMesh.geometry=px?ballMesh.userData.geoS:ballMesh.userData.geoR; ballMesh.material=px?discMatPx():discMat; }
 function applyDisc(id){ settings.disc=discType(id).id; saveSettings(); if(!discMat) return; discMat.map=toTex(discArt(settings.disc)); discMat.needsUpdate=true; }
 const ballCanvasCache={};
 // Plasma Core: a dark, smoky glass shell with branching filaments of energy inside: fine cyan ones and coarser magenta-violet ones
@@ -2625,7 +2640,8 @@ function buildBall(){
   { const R=DISC_R, pr=[[0,0.013],[R*0.55,0.0125],[R*0.86,0.009],[R*0.97,0.004],[R,-0.002],[R*0.97,-0.008],[R*0.9,-0.009],[R*0.86,-0.004],[0,-0.004]].map(([x,y])=>new THREE.Vector2(x,y));   /* a disc's profile: domed flight plate, rounded rim */
     const tex=toTex(discArt(settings.disc)); discMat=new THREE.MeshStandardMaterial({color:0xffffff,map:tex,roughness:0.42,metalness:0.0});
     const geo=new THREE.LatheGeometry(pr,PERF?24:40); const uv=geo.attributes.uv, pos=geo.attributes.position; for(let i=0;i<pos.count;i++){ const x=pos.getX(i), z=pos.getZ(i); uv.setXY(i,0.5+x/(2*R),0.5+z/(2*R)); }   /* the stamp on the top, mapped from above */
-    ballMesh=new THREE.Mesh(geo,discMat); ballMesh.castShadow=!PERF; scene.add(ballMesh); }
+    ballMesh=new THREE.Mesh(geo,discMat); ballMesh.castShadow=!PERF; scene.add(ballMesh);
+    const sq=new THREE.BoxGeometry(R*1.8,0.016,R*1.8); sq.translate(0,0.003,0); ballMesh.userData.geoR=geo; ballMesh.userData.geoS=sq; ballMesh.userData.px=false; }   /* 8 Bit courses throw a square disc */
   const c=mkCanvas(64,64), g=c.getContext('2d'), rg=g.createRadialGradient(32,32,2,32,32,32); rg.addColorStop(0,'rgba(0,0,0,.5)'); rg.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=rg; g.fillRect(0,0,64,64);
   shadowDisc=new THREE.Mesh(new THREE.PlaneGeometry(BALL_R*3.4,BALL_R*3.4),new THREE.MeshBasicMaterial({map:toTex(c),transparent:true,depthWrite:false})); shadowDisc.rotation.x=-Math.PI/2; scene.add(shadowDisc);
   // flight tracer
@@ -2934,7 +2950,7 @@ function buildHole(){
 // Lake Side: one wide sheet of water from just inside the coast out to the horizon (and all round, past the far hills)
 // a chain basket: pole, tray, two rings of chains hung from the top band, and a cap
 function buildBasket(G){
-  if(!M.bMetal){ M.bMetal=new THREE.MeshStandardMaterial({color:0xb8bcc2,metalness:0.75,roughness:0.35}); M.bYellow=new THREE.MeshStandardMaterial({color:0xf2c418,metalness:0.2,roughness:0.5,side:THREE.DoubleSide}); M.bChain=new THREE.LineBasicMaterial({color:0xcfd3d8}); }
+  if(!M.bMetal){ M.bMetal=new THREE.MeshStandardMaterial({color:0xb8bcc2,metalness:0.75,roughness:0.35}); M.bYellow=new THREE.MeshStandardMaterial({color:0xff5a00,emissive:0x3a1000,metalness:0.15,roughness:0.5,side:THREE.DoubleSide}); M.bChain=new THREE.LineBasicMaterial({color:0xcfd3d8}); }
   const add=(geo,m,y)=>{ const o=new THREE.Mesh(geo,m); o.position.y=y; if(!PERF) o.castShadow=true; G.add(o); return o; };
   add(new THREE.CylinderGeometry(0.022,0.022,1.62,10),M.bMetal,0.81);
   add(new THREE.CylinderGeometry(0.34,0.3,0.2,28,1,true),M.bYellow,0.72);                       /* the tray */
@@ -3800,13 +3816,47 @@ function islePlan(only){ const P=ball.p, g0=hAt(P.x,P.z), pin=H.pin, toP=Math.hy
         if(!best||cost<best.cost) best={ci,a,carry:cl,cost,pin:!!isPin||ellR(H.green,Ex,Ez)<1.3}; } } }
   if(best) isleAim={k:isleKey(best.ci,best.a),carry:best.carry,pin:best.pin};
   return best; }
+// ── Practice Range (Just Disc): five lessons on open baskets, then free practice. A coach under the scorecard follows the throw:
+// what each tap does as you make it, then how the power and the release came out and what that did to the flight
+const LESSONS=[
+  {t:'First Throw',pin:[0,40],tip:'Every throw is three taps on the square: one to start, one to set the power, one to aim. We picked the disc and lined you up on the basket.'},
+  {t:'Power',pin:[3,80],tip:'A longer one. The dashed line sits higher when the basket is further away. Your disc and how far it flies are bottom left: ‹ › changes disc.'},
+  {t:'Shaping the Throw',pin:[-4,60],tip:'Missing the circle on purpose shapes the throw. Left or right steers it that way; high climbs and lands shorter; low flies flatter and further. Try a low release and watch it run.'},
+  {t:'Curve and Wind',pin:[12,105],wind:1,tip:'Discs fade at the end of a flight: a right-handed throw finishes to the left (Settings → Throws). The aim line already bends with the curve, and the dashed line allows for the wind (top left).'},
+  {t:'Into the Chains',pin:[0,18],tip:'Close in, aim for the chains. The dashed line sits low on a short throw, so the bar gets there fast: tap quickly, or catch it on its way back down. A disc that clips the band or the tray edge can bounce out, so set the power right on the line and hit the circle.'}];
+function practiceHole(t,px,pz,wind,lesson){ const pin=[px,pz];
+  return prepHole({name:t,tee:[0,0],pin,fair:[[0,10],[px*0.5,pz*0.5],[px*0.85,pz*0.85]],fw:[22,26,22],green:{c:pin.slice(),rx:10.5,rz:10.5,rot:0,tilt:[0,0]},bunkers:[],water:[],
+    ob:45,hills:0.35,mounds:0.3,dense:0.3,wind:wind||0.0001,_disc:true,practice:{t,lesson}}); }   /* (wind 0.0001 rolls calm) */
+function practiceHoles(){ const A=LESSONS.map((L,i)=>practiceHole(L.t,L.pin[0],L.pin[1],L.wind,i));
+  for(let i=0;i<4;i++){ const d=35+Math.random()*80, x=(Math.random()*2-1)*Math.min(15,d*0.2); A.push(practiceHole('Free Practice',x,Math.sqrt(d*d-x*x),0.8,-1)); }
+  return A; }
+const coach={fb:null,key:'',el:null,min:false};
+function coachFb(){ const f=coach.fb; if(!f) return ''; const d=f.p-f.plan, pw=f.p>=1&&f.plan>=0.97?'Full power, as it needed.':Math.abs(d)<0.06?'Power spot on.':d<0?(d<-0.2?'Power well short of the line':'Power a little short')+': it lands short.':(d>0.2?'Power well past the line':'Power a little past the line')+': it flies long.';
+  const r=Math.hypot(f.x,f.y), side=f.x<-0.2?'left':f.x>0.2?'right':'', up=f.y>0.2?'high':f.y<-0.2?'low':'';
+  const rel=r<0.12?'Release right in the circle.':r<0.25&&!side&&!up?'A good release.':'Released '+[up,side].filter(Boolean).join(' and ')+': '+[side?'it steers '+side:'',up==='high'?'it climbs and lands shorter':up==='low'?'it flies flatter and further':''].filter(Boolean).join(', ')+'.';
+  return pw+' '+rel; }
+function coachStep(){ if(!coach.el){ coach.el=document.getElementById('coach'); coach.el.addEventListener('pointerdown',e=>{ e.stopPropagation(); coach.min=!coach.min; coach.key=''; }); window.addEventListener('resize',()=>{ coach.key=''; }); }
+  const P=H&&H.practice, show=!!P&&!viewOn&&phase!=='intro'&&phase!=='over'&&phase!=='menu'; if(show!==coach.el.classList.contains('show')){ coach.el.classList.toggle('show',show); coach.key=''; } if(!show){ if(!P) coach.fb=null; return; }
+  let h; const L=P.lesson>=0?LESSONS[P.lesson]:null, fb=coachFb();
+  if(phase==='sunk'){ const nx=PLAY[holeIdx+1]; h='<b>In the chains!</b> '+(nx?(nx.practice.lesson>=0?'Next lesson: '+nx.practice.t+'.':'Next: free practice, baskets at random distances.'):'That was the last basket.'); }
+  else if(phase==='swing'&&aimSq.on&&aimSq.stage==='pow') h='<b>Power.</b> The bar rises and falls in the square. Tap as it reaches the <span class="y">dashed line</span>, the power this throw needs; missed it? Wait for it to come round again. Past it flies long, short of it lands short.'+(aimSq.plan<0.42?' <b>Close in, the line is low: tap fast, or catch it on the way down.</b>':'');
+  else if(phase==='swing'&&aimSq.on) h='<b>Aim.</b> The <span class="y">yellow</span> line sweeps left and right, the <span class="bl">blue</span> one up and down. Tap when they cross inside the <span class="g">green circle</span>.';
+  else if(phase==='aim'&&strokes===0) h=(L?'<b>Lesson '+(P.lesson+1)+' of '+LESSONS.length+': '+L.t+'.</b> '+L.tip:'<b>Free practice.</b> Baskets at random distances, with wind. Pick a disc with ‹ ›, drag sideways to aim.')+'<small>Tap the square to start · tap here to hide tips</small>';
+  else if(phase==='aim') h=(fb||'')+'<small>Tap the square for the next throw</small>';
+  else h=fb||'';
+  coach.el.classList.toggle('min',coach.min); coach.el.querySelector('.cm').style.display=coach.min?'':'none';
+  if(h!==coach.key){ coach.key=h; coach.el.querySelector('.cb').innerHTML=h; coachPlace(); } }
+function coachPlace(){ const E=coach.el, S=E.style, rc=id=>{ const e=document.getElementById(id), r=e&&e.getBoundingClientRect(); return r&&r.width?r:null; }, ids=['info','windBox','map','cog','mute','view'];   /* under the scorecard if it's clear there, else below the panels on the left, short of the map */
+  S.left=''; S.right=''; S.width=''; S.transform=''; S.top=''; const a=E.getBoundingClientRect(), hit=r=>r&&r.left<a.right&&r.right>a.left&&r.top<a.bottom&&r.bottom>a.top;
+  if(!ids.some(id=>hit(rc(id)))) return; const wb=rc('windBox')||rc('info'), mp=rc('map'), top=(wb?wb.bottom:120)+8;
+  S.transform='none'; S.top=top+'px'; S.left='10px'; if(!coach.min) S.width=Math.max(220,(mp&&mp.bottom>top?mp.left:innerWidth)-18)+'px'; }
 let testRound=false;
-function newGame(){ tourPending=true; clearGame(); setCourse(settings.course); ROUND_SKIN=null; roundCourse=settings.course; testRound=false; anims=[]; scores=[]; rangeLog=[]; holeIdx=0; startHole(); }
+function newGame(){ const pr=settings.course==='practice'; tourPending=true; if(!pr) clearGame(); setCourse(settings.course); ROUND_SKIN=null; roundCourse=settings.course; testRound=pr;   /* practice: not counted, and a round in progress stays saved */ anims=[]; scores=[]; rangeLog=[]; holeIdx=0; startHole(); }
 function newGenGame(seed,theme,diff,holes,opt){ tourPending=true; clearGame(); setGen(seed,theme,diff,holes,opt); ROUND_SKIN=null; roundCourse='gen'; testRound=false; anims=[]; scores=[]; holeIdx=0; startHole(); }
 function jumpTo(i){ clearGame(); setCourse('all'); roundCourse='all'; testRound=true; anims=[]; scores=PLAY.slice(0,i).map(h=>h.par); holeIdx=i; startHole(); }
 // the round in progress lives in sessionStorage, so a reload (or the Low graphics toggle) picks up where you left off
 let resumeSave=null;
-function saveGame(next){ try{ if(!H||phase==='over'||phase==='menu'||roundCourse==='test') return; const n=!!next; localStorage.setItem('justdisc_game',JSON.stringify({course:roundCourse,holeIdx:holeIdx+(n?1:0),scores,strokes:n||H.range?0:strokes,p:[ball.p.x,ball.p.z],last:ball.last,lie:ball.lie,wind,test:testRound,gen:roundCourse==='gen'?GEN:null,skin:ROUND_SKIN,range:roundCourse==='range'?rangeLog:null})); }catch(e){} }
+function saveGame(next){ try{ if(!H||phase==='over'||phase==='menu'||roundCourse==='test'||roundCourse==='practice') return; const n=!!next; localStorage.setItem('justdisc_game',JSON.stringify({course:roundCourse,holeIdx:holeIdx+(n?1:0),scores,strokes:n||H.range?0:strokes,p:[ball.p.x,ball.p.z],last:ball.last,lie:ball.lie,wind,test:testRound,gen:roundCourse==='gen'?GEN:null,skin:ROUND_SKIN,range:roundCourse==='range'?rangeLog:null})); }catch(e){} }
 function loadGame(){ try{ const g=JSON.parse(localStorage.getItem('justdisc_game')||'null'); if(!g||!Array.isArray(g.scores)) return null; if(g.course==='gen'&&g.gen) setGen(g.gen.seed,g.gen.theme,g.gen.diff,g.gen.holes,g.gen.opt); else setCourse(g.course||'front'); return g.holeIdx<PLAY.length?g:null; }catch(e){ return null; } }
 function clearGame(){ if(roundCourse==='test') return; try{ localStorage.removeItem('justdisc_game'); }catch(e){} }
 function resumeGame(g){ tourPending=false;
@@ -3829,7 +3879,7 @@ function startHole(){
   wind=rollWind();
   buildTufts(); if(H.range){ clubIdx=0; aim=0; rangeShot={bonus:0,hit:null}; } else { suggestClub(); aimDefault(); } phase='intro'; camMode='intro'; introT=0;
   applyTOD();                                                                                   // (re-tints the haze for a themed course)
-  if(H.range) showMsg(`DRIVING RANGE<small>${BUCKET} BALLS · DISTANCE + TARGETS</small>`,3); else showMsg(`HOLE ${HOLE_NO0+holeIdx+1}<small>PAR ${H.par} · ${Math.round(H.len*YD)} FEET${holeIdx===0?' · '+(GEN?courseTitle(GEN):courseNameOf(roundCourse)).toUpperCase():''}</small>`,3);
+  if(H.range) showMsg(`DRIVING RANGE<small>${BUCKET} BALLS · DISTANCE + TARGETS</small>`,3); else if(H.practice) showMsg(`${H.practice.t.toUpperCase()}<small>PRACTICE RANGE · ${Math.round(H.len*YD)} FEET</small>`,3); else showMsg(`HOLE ${HOLE_NO0+holeIdx+1}<small>PAR ${H.par} · ${Math.round(H.len*YD)} FEET${holeIdx===0?' · '+(GEN?courseTitle(GEN):courseNameOf(roundCourse)).toUpperCase():''}</small>`,3);
   updateUI(); buildHUD(); drawMap(true); saveGame();
 }
 function nextShot(){ resetMeter();
@@ -3848,7 +3898,7 @@ function strike(power,acc){ swooshEnd(); const shape=strikeShape(acc); acc=bendA
   const dir=aim+acc*0.025-throwX*AIM_SIDE, hs=v*Math.cos(la);   /* (+x on the square is right: a smaller angle) */
   ball.last=[ball.p.x,ball.p.z]; ball.lastLie=ball.lie; ball.v.set(Math.sin(dir)*hs,v*Math.sin(la),Math.cos(dir)*hs);
   ball.p.y=meshH(ball.p.x,ball.p.z)+1.1; ball.disc=clubIdx; ball.v0=Math.max(v,1); ball.phi=-acc*0.32; ball.th=(c.nose+throwY*AIM_LIFT*0.5)*DEG; ball.inBasket=false;   /* released at hip height; off the meter's line, it's let go on a hyzer (left) or anhyzer (right) angle */
-  replayRec=ball.lie==='green'||H.range?null:{pts:[],t:0,from:toPin(),full:true};   /* a shot from off the green: replayed if it goes in */
+  replayRec=DISC||ball.lie==='green'||H.range?null:{pts:[],t:0,from:toPin(),full:true};   /* a shot from off the green: replayed if it goes in (never in Just Disc) */
   ball.mode='fly'; ball.t=0; ball.inTree=false; ball.marked=false; strokes++; phase='flight'; camMode='flight'; trailClear();
   shotMarks(dir,power); sfxStrike(clubIdx,power);
   { const cy=carryInfo(clubIdx,lm*power,dir,true)[0], roll=cy*rollFrac(clubIdx)*1.4, bx=ball.p.x, bz=ball.p.z;              // grass ready before the ball gets there
@@ -3907,12 +3957,13 @@ function basketHit(P,V){ if(H.range||ball.inBasket) return false;
   const gy=hAt(bx,bz), y=P.y-gy, hs=Math.hypot(V.x,V.z);
   if(y>0.6&&y<1.36&&d<0.3){ if(hs<15||d<0.16){ ball.inBasket=true; sfxChains(hs); holed(); return true; } }   /* into the chains (too hot off-centre and it cuts through) */
   if(((y>0.58&&y<0.85)||(y>1.28&&y<1.45))&&d<0.4&&d>0.28){ const nx=dx/(d||1), nz=dz/(d||1), vn=V.x*nx+V.z*nz; if(vn<0){ V.x-=1.5*vn*nx; V.z-=1.5*vn*nz; V.multiplyScalar(0.5); sfxLand(6,'rough'); ball.phi*=0.5; } return false; }   /* the tray's wall or the top band: kicked out (between them the chains hang open to the side) */
-  if(y>1.36&&y<1.62&&d<0.36&&V.y<0){ V.y=Math.abs(V.y)*0.3; V.multiplyScalar(0.6); sfxLand(5,'rough'); return false; }   /* skips off the lid */
+  if(y>1.36&&y<1.62&&d<0.36&&V.y<0){ const q=d>0.02?1/d:0, a=Math.random()*6.28, nx=q?dx*q:Math.sin(a), nz=q?dz*q:Math.cos(a);   /* skips off the lid: the domed cap always sheds it over the edge, so a slow disc can't settle on top */
+    P.y=gy+1.62; V.multiplyScalar(0.6); V.y=Math.abs(V.y)*0.5; const vo=V.x*nx+V.z*nz; if(vo<1.6){ V.x+=(1.6-vo)*nx; V.z+=(1.6-vo)*nz; } if(Math.abs(V.y)>0.3) sfxLand(5,'rough'); return false; }
   if(y<=0.6&&d<0.05+DISC_R){ const nx=dx/(d||1), nz=dz/(d||1), vn=V.x*nx+V.z*nz; if(vn<0){ V.x-=1.6*vn*nx; V.z-=1.6*vn*nz; V.multiplyScalar(0.4); sfxLand(5,'rough'); } }   /* the pole */
   return false; }
 function sfxChains(v){ if(!audioOK()) return; const t=_ac.currentTime; for(let i=0;i<9;i++){ const tt=t+i*0.035+Math.random()*0.03; burst(tt,0.05+Math.random()*0.05,0.12*clamp(v/8,0.4,1.2)*(1-i/11),'bandpass',3500+Math.random()*4000,6); } }
 function holed(){
-  pendingReplay=!!(replayRec&&(replayRec.full||camMode==='putt'&&replayRec.from*3.281>=settings.replayFt)&&!H.range);
+  pendingReplay=!DISC&&!!(replayRec&&(replayRec.full||camMode==='putt'&&replayRec.from*3.281>=settings.replayFt)&&!H.range);
   if(lastPuttFrom!=null){ missHint.note(true,'putt'); lastPuttFrom=null; }
   ball.mode='rest'; phase='sunk'; ball.v.set(0,0,0); const fx=ball.p.x, fz=ball.p.z, fy=ball.p.y, ty=hAt(H.pin[0],H.pin[1])+0.7, a=Math.random()*6.28;
   tween(0.45,u=>{ ball.p.x=fx+(H.pin[0]+Math.sin(a)*0.15-fx)*u; ball.p.z=fz+(H.pin[1]+Math.cos(a)*0.15-fz)*u; ball.p.y=fy+(ty-fy)*u*u; ball.phi*=0.9; }   /* drops through the chains into the tray */,()=>{ endHole(strokes); });
@@ -3940,15 +3991,15 @@ function recordRound(){ try{ const g=roundCourse==='gen'&&GEN, e=g?savedFind(GEN
     nos:PLAY.map((h,i)=>HOLE_NO0+i+1),pars:PLAY.map(h=>h.par),scores:scores.slice(),ball:settings.ball};
   const a=roundHistory(); a.unshift(rec); localStorage.setItem(HIST_KEY,JSON.stringify(a.slice(0,200))); }catch(err){} }
 function roundOver(){
-  clearGame(); phase='over'; const s=scores.reduce((a,b)=>a+b,0), par=PLAY.reduce((a,h)=>a+h.par,0), rel=s-par, bk=bestKey(roundCourse), isGen=roundCourse==='gen'&&GEN, ge=isGen?savedFind(GEN):null;
+  if(roundCourse!=='practice') clearGame(); phase='over'; const s=scores.reduce((a,b)=>a+b,0), par=PLAY.reduce((a,h)=>a+h.par,0), rel=s-par, bk=bestKey(roundCourse), isGen=roundCourse==='gen'&&GEN, ge=isGen?savedFind(GEN):null;
   const newBest=!testRound&&(isGen?(!!ge&&(!ge.best||s<ge.best)):(!stats[bk]||s<stats[bk]));
   if(!testRound){ stats.games++; if(newBest){ if(isGen) setSavedBest(GEN,s); else stats[bk]=s; } saveStats(); } buildHUD();
-  const ov=document.getElementById('ov'); ov.querySelector('h2').textContent=`🏌️ ${s} (${rel===0?'E':rel>0?'+'+rel:rel})`;
+  const ov=document.getElementById('ov'); ov.querySelector('h2').textContent=`🥏 ${s} (${rel===0?'E':rel>0?'+'+rel:rel})`;
   if(!testRound) recordRound();
   const tbl=cardHTML(PLAY.map((h,i)=>HOLE_NO0+i+1),PLAY.map(h=>h.par),scores);
   ov.querySelector('p').innerHTML=tbl+(PLAY.length>9?`<br>Total <b>${s}</b> · par ${par}`:'')+'<br>'
-    +(newBest?'<b>New best!</b><br>':'')+(testRound?'Test round · not counted':`Best ${isGen?(newBest?s:(ge&&ge.best)||'–'):stats[bk]||'–'}`)
-    +(isGen?`<br>Course <b>${courseTitle(GEN)}</b> ${ge?'· saved':'<button class="mini" id="ovSave">Save course</button>'} <button class="mini" id="ovExport">Export</button>`:`<br>Course <b>${builtinLabel(roundCourse)}</b>`);
+    +(newBest?'<b>New best!</b><br>':'')+(roundCourse==='practice'?'Practice · not counted':testRound?'Test round · not counted':`Best ${isGen?(newBest?s:(ge&&ge.best)||'–'):stats[bk]||'–'}`)
+    +(isGen?`<br>Course <b>${courseTitle(GEN)}</b> ${ge?'· saved':'<button class="mini" id="ovSave">Save course</button>'} <button class="mini" id="ovExport">Export</button>`:`<br>Course <b>${roundCourse==='practice'?'Practice Range':builtinLabel(roundCourse)}</b>`);
   showStart('over'); refreshStats();
   { const ex=document.getElementById('ovExport'); if(ex&&GEN){ const G={...GEN}; ex.addEventListener('click',()=>{ const e=savedFind(G); showExport(G,e&&e.name||''); }); } }
   const sv=document.getElementById('ovSave'); if(sv) sv.addEventListener('click',()=>nameSaver(sv,n=>{ saveCourse(GEN,n); if(n&&!testRound) try{ const a=roundHistory(); if(a[0]&&a[0].gen&&sameCourse(a[0].gen,GEN)){ a[0].name=n; localStorage.setItem(HIST_KEY,JSON.stringify(a)); } }catch(err){} setSavedBest(GEN,s); const w=ov.querySelector('.name-save'); if(w) w.replaceWith(document.createTextNode(n?'· saved as '+n:'· saved')); }));
@@ -3993,7 +4044,7 @@ function updateUI(){
     else if(T.kind==='lay') ht=(T.drift?`The wind carries it toward ${H.glacier?'the water':H.float?'the edge':H.mesa?'the canyon':H.apoc?'lava':H.nuke?'the pool':'water'} on the ${T.drift} · lay up: about ${pc}% power`:`Lay up short of the ${H.glacier?'water':H.float?'gap':H.mesa?'canyon':H.apoc?'lava':H.nuke?'pool':'water'}: about ${pc}% power`)+tap;
     else if(T.kind==='isle') ht=`Onto the ${H.roof?'roof':H.glacier?'floe':H.float?'island':H.mesa?'mesa':'rock'}: about ${pc}% power`+tap;
     else if(H.range) ht=K?'':'Drag sideways to aim · hit it long, or hit a target for bonus points · tap SWING'+(drawing()?' and draw':'');
-    else ht=K?'':'Drag sideways to aim · tap SWING, tap to set the power, then tap where the lines cross';
+    else ht=K?'':'Drag sideways to aim · tap the square, tap to set the power, then tap where the lines cross';
     const wn=windClubs.club===clubIdx&&!H.range?windClubs.n:0;   /* say the wind is already in the club, so nobody adds it again */
     if(wn) ht=`${wn>0?'Into':'With'} the wind: ${Math.abs(wn)} club${Math.abs(wn)>1?'s':''} ${wn>0?'more':'less'} than usual`+(ht?' · '+ht:''); } }
   hint(ht);
@@ -4006,24 +4057,24 @@ let meter={state:'idle',x:0,power:0};
 function resetMeter(){ meter={state:'idle',x:IMPACT,power:0}; const g=id=>document.getElementById(id); g('mfill').style.width='0'; g('mmark').style.left=(IMPACT*100)+'%'; g('mpow').style.display='none'; }   // clear the last swing's marks
 const IMPACT=0.12;
 let _lastSwingTap=0;
-// ── the throwing square (Just Disc), two taps after SWING. 1 power: the square fills from the bottom, green to yellow to red, evenly
+// ── the throwing square (Just Disc), two taps after SWING. 1 power: a bar rises and falls in the square, green to yellow to red, evenly
 //    in distance (half full is half this disc's full flight from here);
-//    tap to set how hard (the dashed line is what the planned throw needs; left to reach the top, it's a full-power throw).
+//    tap to set how hard (the dashed line is what the planned throw needs; tapped at the top, it's a full-power throw).
 //    2 aim: a vertical line sweeps left–right (where the throw goes off the line) and a horizontal line up–down (how steeply
 //    it's launched), each at its own pace. Tap when they cross where you want: the centre is a straight, planned launch
 const AIM_SIDE=6*DEG, AIM_LIFT=7;                 /* the square's edges: 6° off the line, 7° higher or lower launch */
 let throwX=0, throwY=0;                          /* the last tap, −1..1 each (x: + right, y: + up) */
 const aimSq={on:false,stage:'pow',p:0,pow:1,plan:1,x:0,y:0,vx:1,vy:1,hold:0,el:null,cv:null,
-  start(){ this.on=true; this.stage='pow'; this.p=0; this.full=carryOf(clubIdx,lieMul(clubIdx)); this.plan=clamp(shotTarget(clubIdx).carry/(this.full||1),0,1); this.hold=0; phase='swing'; this.draw(); },
-  toAim(){ this.stage='aim'; this.pow=this.p>=1?1:powerFor(clubIdx,Math.max(0.5,this.p*this.full));   /* the bar is even in distance: half full flies half as far as a full throw */ this.x=Math.random()*1.6-0.8; this.y=Math.random()*1.6-0.8; this.vx=Math.random()<0.5?1:-1; this.vy=Math.random()<0.5?1:-1; },
+  start(){ this.on=true; this.stage='pow'; this.p=0; this.vp=1; this.full=carryOf(clubIdx,lieMul(clubIdx)); this.plan=clamp(shotTarget(clubIdx).carry/(this.full||1),0,1); this.hold=0; phase='swing'; this.draw(); },
+  toAim(){ this.stage='aim'; this.pow=this.p>=0.99?1:powerFor(clubIdx,Math.max(0.5,this.p*this.full));   /* the bar is even in distance: half full flies half as far as a full throw */ this.x=Math.random()*1.9-0.95; this.y=Math.random()*1.9-0.95; this.t0=performance.now(); this.vx=Math.random()<0.5?1:-1; this.vy=Math.random()<0.5?1:-1; },
   speed(){ return settings.meter*settings.meterSpd/0.75; },
   step(dt){ if(this.hold>0){ this.hold-=dt; this.draw(); return; } if(!this.on){ this.draw(); return; } const k=this.speed();
-    if(this.stage==='pow'){ this.p+=0.7*k*dt; if(this.p>=1){ this.p=1; this.toAim(); } this.draw(); return; }
+    if(this.stage==='pow'){ this.p+=this.vp*0.9*k*dt;   /* crosses the square as fast as the yellow line (1.8 over its -1..1) */ if(this.p>1){ this.p=2-this.p; this.vp=-1; } else if(this.p<0){ this.p=-this.p; this.vp=1; }   /* the bar rises and falls until you tap, like the aim lines */ this.draw(); return; }
     this.x+=this.vx*1.8*k*dt; if(this.x>1){ this.x=2-this.x; this.vx=-1; } else if(this.x<-1){ this.x=-2-this.x; this.vx=1; }
     this.y+=this.vy*1.35*k*dt;   /* the horizontal line at 3/4 the vertical's pace */ if(this.y>1){ this.y=2-this.y; this.vy=-1; } else if(this.y<-1){ this.y=-2-this.y; this.vy=1; }
     this.draw(); },
-  fire(){ if(!this.on) return; if(this.stage==='pow'){ this.toAim(); this.draw(); return; }
-    this.on=false; this.hold=0.9; throwX=this.x; throwY=this.y; this.draw(); strike(this.pow,0);
+  fire(){ if(!this.on) return; if(this.stage==='pow'){ this.toAim(); this.draw(); return; } if(performance.now()-this.t0<400) return;   /* a tap in the first moments of the lines is the power tap landing twice (or a late one after the bar topped out): ignored */
+    this.on=false; this.hold=0.9; throwX=this.x; throwY=this.y; coach.fb={p:this.p,plan:this.plan,x:this.x,y:this.y}; this.draw(); strike(this.pow,0);
     const r=Math.hypot(throwX,throwY), side=throwX<-0.2?'left':throwX>0.2?'right':'', up=throwY>0.2?'high':throwY<-0.2?'low':'';
     showMsg(r<0.12?'Perfect!':r<0.25?'Good release':(up&&side?up[0].toUpperCase()+up.slice(1)+' and '+side:(side||up).replace(/^./,c=>c.toUpperCase())),1.0);
     throwX=throwY=0; },
@@ -4040,6 +4091,7 @@ const aimSq={on:false,stage:'pow',p:0,pow:1,plan:1,x:0,y:0,vx:1,vy:1,hold:0,el:n
     const pl=py(-1)-(py(-1)-py(1))*this.plan;
     if(this.on&&this.stage==='pow'){ g.clearRect(0,0,S,S); g.fillStyle='rgba(10,14,24,.72)'; g.strokeStyle='rgba(255,255,255,.45)'; g.lineWidth=1.5*dpr; g.beginPath(); g.roundRect?g.roundRect(1,1,S-2,S-2,12*dpr):g.rect(1,1,S-2,S-2); g.fill(); g.stroke(); bar(this.p,A); g.strokeStyle='#ffd54a'; g.lineWidth=2*dpr; g.setLineDash([6*dpr,4*dpr]); g.beginPath(); g.moveTo(m,pl); g.lineTo(S-m,pl); g.stroke(); g.setLineDash([]);
       g.fillStyle='#fff'; g.font='bold '+(11*dpr)+'px system-ui,sans-serif'; g.textAlign='center'; g.fillText('POWER',S/2,S/2+4*dpr); return; }
+    if(!this.on&&this.hold<=0){ g.fillStyle='#fff'; g.font='bold '+(15*dpr)+'px system-ui,sans-serif'; g.textAlign='center'; g.fillText('Click to',S/2,S/2-4*dpr); g.fillText('throw',S/2,S/2+15*dpr); return; }   /* idle: the square is the button */
     if(this.on||this.hold>0){ bar(this.pow,5*dpr); g.fillStyle='#ffd54a'; g.fillRect(m,pl-1*dpr,9*dpr,2*dpr); }   /* the power you set, down the left edge */
     const live=this.on||this.hold>0, x=live?(this.on?this.x:this.lastX):0, y=live?(this.on?this.y:this.lastY):0; if(this.on){ this.lastX=this.x; this.lastY=this.y; }
     const a=live?1:0.35; g.lineWidth=2.5*dpr; g.strokeStyle=`rgba(255,213,74,${a})`; g.beginPath(); g.moveTo(px(x),m); g.lineTo(px(x),S-m); g.stroke();
@@ -4069,7 +4121,7 @@ function meterPuttGo(p){ meter.state='idle'; document.getElementById('mfill').st
 function finishSwing(accRaw){ const acc=clamp(accRaw,-1,1); meter.state='idle'; swooshEnd();
   missHint.note(Math.abs(acc)<0.35,'swing',3,'Your last few swings went way off line.<br>Stop the meter right on the white zone for a straight shot — or try <b>Swing: Touch</b> in <b>Settings</b>.'); document.getElementById('mfill').style.width='0'; strike(meter.power,acc); }
 function updateMeter(dt){
-  if(DISC) aimSq.step(dt);
+  if(DISC){ aimSq.step(dt); coachStep(); }
   if(meter.state==='idle') return; const pm=clubIdx===PUTTER, sp=(pm?0.5:1.05)*settings.meter*settings.meterSpd;
   if(meter.state==='up'&&pm){ meter.x=Math.min(1,meter.x+sp*dt); puttPow=(meter.x-IMPACT)/(1-IMPACT); if(meter.x>=1){ meterPuttGo(1); return; } }
   else if(meter.state==='up'){ meter.x+=sp*dt; if(meter.x>=1){ meter.x=1; meter.power=1; meter.state='down'; meter.auto=performance.now(); const pw=document.getElementById('mpow'); pw.style.left='100%'; pw.style.display='block'; pw.style.background='#fff'; } }
@@ -4409,7 +4461,7 @@ function perfSample(raw,cpu){
   else if(a<_target*1.08&&RES_SCALE<AT.ceil-0.01){ if(++AT.fast>=2){ AT.fast=0; RES_SCALE=Math.min(AT.ceil,RES_SCALE+0.125); AT.up=performance.now(); applyQuality(); AT.hold=800; } }
   else AT.fast=0;
 }
-function syncBall(){
+function syncBall(){ discShape();
   // the ball is always true size; only when the camera is far off (the overhead view) is it drawn larger, and that view
   // never changes while you watch the ball. In flight a close chase camera keeps it big enough to follow instead
   const P=ball.p, dist=camera.position.distanceTo(P), sc=Math.max(1,dist/45);
@@ -4742,7 +4794,7 @@ let tourPending=false;
 const tour={open:false,i:0};
 const TOUR=[
   {t:'Discs',el:['.clubset'],b:()=>'<p>Tap <b>‹ ›</b> to change discs: Distance Driver, Fairway Driver, Midrange and Putter. The best one for the distance is picked for you, and the number under its name is how far it flies from here, with the wind and slope counted (▲ further than usual, ▼ shorter).</p><p>The dotted line shows the disc\'s curve, and the ring where it lands at the planned power.</p>'},
-  {t:'Aiming square &amp; SWING',el:['#aimSq','#swing'],b:()=>'<p>Tap <b>SWING</b> and the square fills from the bottom: tap to set the power. The dashed line is what the planned throw needs. Then two lines sweep across it, the <b>yellow</b> one left and right and the <b>blue</b> one up and down: tap when they cross where you want.</p><p>The <b>green circle</b> in the middle is the planned throw. Left or right sends it off the line that way; high launches it steeper (higher and shorter), low flatter (lower and further).</p>'},
+  {t:'Aiming square',el:['#aimSq'],b:()=>'<p>Tap the square (<b>Click to throw</b>) and a bar rises and falls in it: tap to set the power. The dashed line is what the planned throw needs. Then two lines sweep across it, the <b>yellow</b> one left and right and the <b>blue</b> one up and down: tap when they cross where you want.</p><p>The <b>green circle</b> in the middle is the planned throw. Left or right sends it off the line that way; high launches it steeper (higher and shorter), low flatter (lower and further).</p>'},
   {t:'Mini-map',el:['#map'],b:()=>'<p>The whole hole at a glance: your disc, the basket, the trees and water, and where your throw is aimed.</p>'},
   {t:'Map view',el:['#view'],b:()=>'<p>Tap for an overhead view of the landing spot, so you can check what\'s waiting there before you swing. You can still drag to aim from up there. Tap again to come back down.</p>'},
   {t:'Before you tee off',el:[],b:()=>'<ul><li><b>Aiming:</b> every throw starts pointed at the basket, turned a little to allow for the disc\'s fade, even on a dogleg or when the basket is out of reach. Drag sideways to throw down the fairway and keep clear of trees and water.</li><li><b>Wind:</b> discs feel the wind far more than a ball does. A headwind makes a disc rise and turn over, a tailwind drops it early. Aim off for a crosswind.</li><li><b>Holing out:</b> a disc counts when it lands in the chains. The tray, the top band and the lid knock it away.</li></ul>'},
@@ -4879,7 +4931,7 @@ document.getElementById('histClose').addEventListener('click',()=>openHist(false
 document.getElementById('histPanel').addEventListener('click',e=>{ if(e.target.id==='histPanel') openHist(false); });
 window.addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.getElementById('histPanel').classList.contains('open')&&!document.getElementById('expDlg').classList.contains('open')) openHist(false); });
 // the Courses picker, grouped by difficulty and listed alphabetically within each group. A course not listed here goes under Normal
-const COURSE_TIERS=[['Easy',['vineridge','cactuswren','haybale']],['Normal',['kestrel','parrotcreek','snowcap','loonlake']],['Hard',['amberleaf','echogorge','sandpiper','palmcrest']]];
+const COURSE_TIERS=[['Easy',['vineridge','pixelpines','cactuswren','haybale','starfall']],['Normal',['founders','kestrel','parrotcreek','snowcap','loonlake']],['Hard',['amberleaf','echogorge','ashfield','sandpiper','palmcrest']],['Extreme',['cinder','redrock','driftstone','highrise','frostreach']]];
 const tierCourses=i=>{ const listed=new Set(COURSE_TIERS.flatMap(t=>t[1])), [lbl,ids]=COURSE_TIERS[i]; return ids.map(id=>COURSES.find(C=>C.id===id)).filter(Boolean).concat(lbl==='Normal'?COURSES.filter(C=>!listed.has(C.id)):[]).sort((a,b)=>a.name.localeCompare(b.name)); };   /* alphabetical within each tab */
 const courseYds=C=>Math.round(C.holes.reduce((a,h)=>a+(h.len||0)*YD,0)/10)*10;
 let cdTier=0;
