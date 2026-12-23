@@ -464,7 +464,7 @@ body.slimL #ctrl #swing,body.slimL #ctrl #club{width:88px;height:52px;border-rad
   <div id="coursePick"><div class="cp-label" id="cpLabel">Choose a course</div>
     <div class="cp-grid"><button data-c="courses" class="wide">Courses</button><button data-c="gen" class="wide">Course Generator</button><button data-c="range" class="wide">Driving Range</button><button data-c="hist" class="wide">History</button></div></div>
   <button id="startbtn">START</button>
-  <div id="ver">Version 0.9.49 · Updated Dec 20, 2026</div>
+  <div id="ver">Version 0.9.50 · Updated Dec 22, 2026</div>
 </div>
 <div id="histPanel" role="dialog" aria-modal="true" aria-labelledby="hdTitle"><div class="hd-card">
   <div class="hd-head"><h3 id="hdTitle">History</h3><button id="histClose" aria-label="Close">✕</button></div>
@@ -3958,7 +3958,7 @@ function meterPuttGo(p){ meter.state='idle'; document.getElementById('mfill').st
 function finishSwing(accRaw){ const acc=clamp(accRaw,-1,1); meter.state='idle'; swooshEnd();
   missHint.note(Math.abs(acc)<0.35,'swing',3,'Your last few swings went way off line.<br>Stop the meter right on the white zone for a straight shot — or try <b>Swing: Touch</b> in <b>Settings</b>.'); document.getElementById('mfill').style.width='0'; strike(meter.power,acc); }
 function updateMeter(dt){
-  if(meter.state==='idle') return; const pm=clubIdx===PUTTER, sp=(pm?0.5:1.05)*settings.meter*settings.meterSpd;
+  if(meter.state==='idle') return; const pm=clubIdx===PUTTER, sp=(pm?0.62:1.05)*settings.meter*settings.meterSpd;
   if(meter.state==='up'&&pm){ meter.x=Math.min(1,meter.x+sp*dt); puttPow=(meter.x-IMPACT)/(1-IMPACT); if(meter.x>=1){ meterPuttGo(1); return; } }
   else if(meter.state==='up'){ meter.x+=sp*dt; if(meter.x>=1){ meter.x=1; meter.power=1; meter.state='down'; meter.auto=performance.now(); const pw=document.getElementById('mpow'); pw.style.left='100%'; pw.style.display='block'; pw.style.background='#fff'; } }
   else if(meter.state==='down'){ meter.x-=sp*1.15*dt; if(!_sw&&audioOK()) swooshStart(); if(_sw) swooshAt(1-Math.max(0,meter.x-IMPACT)/(sp*1.15)/0.4,meter.power,_ac.currentTime); if(meter.x<=IMPACT-0.12){ finishSwing(1); return; } }          // never stopped it: a big slice
@@ -4206,12 +4206,8 @@ function predictV(dx,dz,v0){ let v2=v0*v0, x=ball.p.x, z=ball.p.z, s=0; const ds
   while(s<40){ const sf=surfAt(x,z); if(sf==='water') break; const [gx,gz]=grad(x,z);
     v2-=2*((SURF[sf]||SURF.fairway).roll+fastDrag(sf,Math.sqrt(Math.max(v2,0)))+(5/7)*G*(gx*dx+gz*dz))*ds; if(v2<=0) break; x+=dx*ds; z+=dz*ds; s+=ds; }
   return s; }
-// the putting meter fits the putt: full power is about three times the distance needed, so a short putt uses the middle of the bar, not a sliver at
-// the bottom where one step too many runs it well past. The needed mark still moves: further right for a longer or uphill putt, left for downhill
-function puttTop(){ const d=toPin(), key=[ball.p.x.toFixed(3),ball.p.z.toFixed(3),holeIdx,ball.lie].join('|'); if(ball.mode!=='rest'||puttTop.k===key&&puttTop.H===H) return puttTop.v||7.2;
-  const want=d*1.02+0.3, dx=(H.pin[0]-ball.p.x)/(d||1), dz=(H.pin[1]-ball.p.z)/(d||1), flat=Math.sqrt(2*SURF.green.roll*want); let lo=0, hi=7.2;
-  if(predictV(dx,dz,7.2)<want) lo=7.2; else for(let i=0;i<12;i++){ const m=(lo+hi)/2; if(predictV(dx,dz,m)<want) lo=m; else hi=m; }
-  puttTop.k=key; puttTop.H=H; return puttTop.v=Math.min(7.2,Math.max(flat/Math.pow(clamp(0.45+0.015*d,0.45,0.65),1.15),lo/Math.pow(0.8,1.15))); }
+// the putting meter has one fixed scale: the same spot on the bar always rolls the ball the same speed, so pace can be learned by feel
+function puttTop(){ return 7.2*settings.power; }
 function syncAim(){
   const show=phase==='aim'||phase==='swing', putting=clubIdx===PUTTER, P=ball.p;
   ballRing.visible=(phase==='aim'||phase==='swing')&&ball.visible&&ball.mode==='rest';                         // find the ball at a glance (it stays true to size)
