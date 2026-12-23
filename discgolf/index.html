@@ -3758,8 +3758,9 @@ function shotTarget(ci){
   if(H.isles&&isleAim&&isleAim.k===isleKey(ci,aim)) return {carry:isleAim.carry,kind:isleAim.pin?'normal':'isle'};   /* island holes: the planned landing spot */
   const full=carryOf(ci,lieMul(ci)), roll=rollFrac(ci), toP=toPin(), pinA=Math.atan2(H.pin[0]-ball.p.x,H.pin[1]-ball.p.z);
   const fa=windLine(ci);   /* the line the ball will really take: aimed off for a crosswind, it drifts back onto this */
-  const atPin=Math.abs(((fa-pinA)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI)<0.2;
-  if(atPin&&full>=toP-0.5){ const p=basketPow(ci,toP); if(p) return {carry:carryOf(ci,lieMul(ci)*p),kind:'normal',basket:true}; }   /* in range: throw it at the chains, not at the ground below them */
+  const off=x=>Math.abs(((x-pinA)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI), reach=full>=toP-0.5;
+  const atPin=Math.min(off(fa),off(aim))<(reach?0.8:0.2);   /* in reach, a throw aimed roughly at the basket is planned for the basket, even aimed off to curve it in; the full-power line's drift (in a crosswind) doesn't count against it */
+  if(atPin&&reach){ const p=basketPow(ci,toP); if(p) return {carry:carryOf(ci,lieMul(ci)*p),kind:'normal',basket:true}; }   /* in range: throw it at the chains, not at the ground below them */
   // at the pin: land short and let it roll up — but at least onto the front of the green, not into whatever guards it
   let front=0; if(atPin){ const dx=Math.sin(fa), dz=Math.cos(fa); for(let d=Math.max(0,toP-45);d<toP;d+=1){ const sf=surfAt(ball.p.x+dx*d,ball.p.z+dz*d); if(sf==='green'||sf==='fringe'){ front=d; break; } } }
   const carry=atPin?Math.min(full,Math.max(toP*(0.99-roll),Math.min(front+3,toP))):full, total=atPin?Math.max(carry,toP):carry*(1+roll);
