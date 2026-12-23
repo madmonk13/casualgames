@@ -2132,7 +2132,7 @@ function rangeHit(prev){                                 // did the ball pass th
     if((d0>0)===(d1>0)) continue; const u=d0/(d0-d1), qx=mix(prev.x,P.x,u), qy=mix(prev.y,P.y,u), qz=mix(prev.z,P.z,u), r=Math.hypot(qx-cx,qy-cy,qz-cz);
     if(r>=T.R) continue;
     const sg=d0>0?1:-1, vn=V.x*T.nx*sg+V.z*T.nz*sg; P.set(qx+T.nx*sg*0.06,qy,qz+T.nz*sg*0.06);
-    V.x=(V.x-T.nx*sg*vn)*0.3-T.nx*sg*vn*0.25; V.z=(V.z-T.nz*sg*vn)*0.3-T.nz*sg*vn*0.25; V.y*=0.3; ball.rpm=0; T.wob=1; sfxLand(22,'rough');
+    V.x=(V.x-T.nx*sg*vn)*0.3-T.nx*sg*vn*0.25; V.z=(V.z-T.nz*sg*vn)*0.3-T.nz*sg*vn*0.25; V.y*=0.3; ball.rpm=0; T.wob=1; sfxClack(22);
     if(sg>0&&!rangeShot.hit){ const z=RANGE_PTS.find(p=>r/T.R<p[0])||RANGE_PTS[3], pts=z[1]*(T.move?2:1); rangeShot.bonus+=pts; rangeShot.hit=T;
       celebrate(z[2]+' +'+pts,z[1]>=250?'pink':z[1]>=150?'gold':'green'); sfxChime(z[1]>=150?'great':'par');
       const mk=new THREE.Mesh(new THREE.CircleGeometry(0.09*clamp(T.R/2.6,1,1.8),12),new THREE.MeshBasicMaterial({color:0x111111})), lp=T.g.worldToLocal(_tmp.set(qx,qy,qz));
@@ -3248,8 +3248,8 @@ function cityNight(){ for(const m of M.cityWalls||[]) if(m) m.emissiveIntensity=
 // a ball that reaches a building bounces back off its wall (it's out of bounds either way)
 function cityHit(P,V){ for(const B of CITY){ const dx=P.x-B.cx, dz=P.z-B.cz; if(dx*dx+dz*dz>(B.hw+B.hd+1)**2||P.y>B.top-(B.play?1.5:0)) continue;   /* (a playable roof: the turf is the top, so only a ball well below it meets the wall) */
     const u=dx*B.ax+dz*B.az, v=-dx*B.az+dz*B.ax, pu=B.hw+BALL_R-Math.abs(u), pv=B.hd+BALL_R-Math.abs(v); if(pu<=0||pv<=0) continue;
-    if(pu<pv){ const s=Math.sign(u), vn=V.x*B.ax+V.z*B.az; if(vn*s<0){ V.x-=1.4*vn*B.ax; V.z-=1.4*vn*B.az; sfxLand(Math.abs(vn),'rough'); } P.x+=B.ax*s*pu; P.z+=B.az*s*pu; }
-    else { const s=Math.sign(v), nx=-B.az, nz=B.ax, vn=V.x*nx+V.z*nz; if(vn*s<0){ V.x-=1.4*vn*nx; V.z-=1.4*vn*nz; sfxLand(Math.abs(vn),'rough'); } P.x+=nx*s*pv; P.z+=nz*s*pv; } } }
+    if(pu<pv){ const s=Math.sign(u), vn=V.x*B.ax+V.z*B.az; if(vn*s<0){ V.x-=1.4*vn*B.ax; V.z-=1.4*vn*B.az; sfxClack(Math.abs(vn)); } P.x+=B.ax*s*pu; P.z+=B.az*s*pu; }
+    else { const s=Math.sign(v), nx=-B.az, nz=B.ax, vn=V.x*nx+V.z*nz; if(vn*s<0){ V.x-=1.4*vn*nx; V.z-=1.4*vn*nz; sfxClack(Math.abs(vn)); } P.x+=nx*s*pv; P.z+=nz*s*pv; } } }
 // Wine Country / Farmland / Spring Garden scenery (built once per hole; nothing here gets in the ball's way)
 let DECOR={mill:null,koi:[],lanterns:null};
 function rowsMat(){ if(!M.rows){ const c=mkCanvas(64,32), g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,64,32); for(let i=0;i<260;i++){ const v=150+Math.random()*105|0; g.fillStyle=`rgb(${v},${v},${v})`; g.fillRect(Math.random()*64,Math.random()*32,2+Math.random()*3,2+Math.random()*3); }
@@ -3645,7 +3645,7 @@ function flightStep(dt){
   for(const T of TREES){ const dx=P.x-T.x, dz=P.z-T.z; if(Math.abs(dx)>T.cr+1||Math.abs(dz)>T.cr+1) continue;
     const dy=P.y-(T.y+T.ch+T.cr*0.3); if(dx*dx+dz*dz+dy*dy*0.7<T.cr*T.cr){ if(!ball.inTree){ ball.inTree=true; sfxLeaves(); V.multiplyScalar(0.18); V.x+=(Math.random()-0.5)*3; V.z+=(Math.random()-0.5)*3; V.y=Math.min(V.y,0); ball.phi=(Math.random()-0.5)*1.6; ball.v0=Math.max(ball.v0,30); } }
     else ball.inTree=false;
-    if(P.y<T.y+T.h&&dx*dx+dz*dz<(T.trunkR+0.05)**2){ const d=Math.hypot(dx,dz)||1e-6, nx=dx/d, nz=dz/d, vn=V.x*nx+V.z*nz; if(vn<0){ V.x-=1.5*vn*nx; V.z-=1.5*vn*nz; sfxLand(10,'rough'); } } }
+    if(P.y<T.y+T.h&&dx*dx+dz*dz<(T.trunkR+0.05)**2){ const d=Math.hypot(dx,dz)||1e-6, nx=dx/d, nz=dz/d, vn=V.x*nx+V.z*nz; if(vn<0){ V.x-=1.5*vn*nx; V.z-=1.5*vn*nz; sfxClack(10); } } }
   if(flightPts<600&&(ball.t*60|0)>=flightPts){ trail.geometry.attributes.position.setXYZ(flightPts++,P.x,P.y,P.z); trail.geometry.setDrawRange(0,flightPts); trail.geometry.attributes.position.needsUpdate=true; }
   if(H.range) rangeHit(_rp);
   // water surface
@@ -3661,7 +3661,7 @@ function flightStep(dt){
     const vn=V.dot(_n); if(vn>=0) return; const S2=SURF[s];
     _tmp.copy(V).addScaledVector(_n,-vn);                                                  // tangential part
     const skid=(s==='sand'?0.05:s==='deep'?0.12:s==='rough'?0.22:0.34)*clamp(1-Math.abs(ball.phi)*0.6,0.4,1);   /* flat in, it skids; on its edge it digs in */
-    _tmp.multiplyScalar(skid); V.copy(_tmp); V.y=0; sfxLand(Math.min(-vn,6),s); landMarks(s,-vn,P);
+    _tmp.multiplyScalar(skid); V.copy(_tmp); V.y=0; sfxDiscLand(Math.min(-vn,6),s); landMarks(s,-vn,P);
     ball.mode='roll'; ball.lie=s; trailFade();
   }
 }
@@ -3900,7 +3900,7 @@ function strike(power,acc){ swooshEnd(); const shape=strikeShape(acc); acc=bendA
   ball.p.y=meshH(ball.p.x,ball.p.z)+1.1; ball.disc=clubIdx; ball.v0=Math.max(v,1); ball.phi=-acc*0.32; ball.th=(c.nose+throwY*AIM_LIFT*0.5)*DEG; ball.inBasket=false;   /* released at hip height; off the meter's line, it's let go on a hyzer (left) or anhyzer (right) angle */
   replayRec=DISC||ball.lie==='green'||H.range?null:{pts:[],t:0,from:toPin(),full:true};   /* a shot from off the green: replayed if it goes in (never in Just Disc) */
   ball.mode='fly'; ball.t=0; ball.inTree=false; ball.marked=false; strokes++; phase='flight'; camMode='flight'; trailClear();
-  shotMarks(dir,power); sfxStrike(clubIdx,power);
+  shotMarks(dir,power); sfxThrow(power);
   { const cy=carryInfo(clubIdx,lm*power,dir,true)[0], roll=cy*rollFrac(clubIdx)*1.4, bx=ball.p.x, bz=ball.p.z;              // grass ready before the ball gets there
     ensureTufts(bx+Math.sin(dir)*cy,bz+Math.cos(dir)*cy); ensureTufts(bx+Math.sin(dir)*(cy+roll),bz+Math.cos(dir)*(cy+roll)); } buildHUD(); updateUI();
   showMsg({pure:'Flat release',hook:'Big hyzer!',draw:'Hyzer',fade:'Anhyzer',slice:'Big anhyzer!'}[shape],1.0);
@@ -3956,12 +3956,23 @@ function basketHit(P,V){ if(H.range||ball.inBasket) return false;
   const bx=H.pin[0], bz=H.pin[1], dx=P.x-bx, dz=P.z-bz, d=Math.hypot(dx,dz); if(d>0.5) return false;
   const gy=hAt(bx,bz), y=P.y-gy, hs=Math.hypot(V.x,V.z);
   if(y>0.6&&y<1.36&&d<0.3){ if(hs<15||d<0.16){ ball.inBasket=true; sfxChains(hs); holed(); return true; } }   /* into the chains (too hot off-centre and it cuts through) */
-  if(((y>0.58&&y<0.85)||(y>1.28&&y<1.45))&&d<0.4&&d>0.28){ const nx=dx/(d||1), nz=dz/(d||1), vn=V.x*nx+V.z*nz; if(vn<0){ V.x-=1.5*vn*nx; V.z-=1.5*vn*nz; V.multiplyScalar(0.5); sfxLand(6,'rough'); ball.phi*=0.5; } return false; }   /* the tray's wall or the top band: kicked out (between them the chains hang open to the side) */
+  if(((y>0.58&&y<0.85)||(y>1.28&&y<1.45))&&d<0.4&&d>0.28){ const nx=dx/(d||1), nz=dz/(d||1), vn=V.x*nx+V.z*nz; if(vn<0){ V.x-=1.5*vn*nx; V.z-=1.5*vn*nz; V.multiplyScalar(0.5); sfxClang(6); ball.phi*=0.5; } return false; }   /* the tray's wall or the top band: kicked out (between them the chains hang open to the side) */
   if(y>1.36&&y<1.62&&d<0.36&&V.y<0){ const q=d>0.02?1/d:0, a=Math.random()*6.28, nx=q?dx*q:Math.sin(a), nz=q?dz*q:Math.cos(a);   /* skips off the lid: the domed cap always sheds it over the edge, so a slow disc can't settle on top */
-    P.y=gy+1.62; V.multiplyScalar(0.6); V.y=Math.abs(V.y)*0.5; const vo=V.x*nx+V.z*nz; if(vo<1.6){ V.x+=(1.6-vo)*nx; V.z+=(1.6-vo)*nz; } if(Math.abs(V.y)>0.3) sfxLand(5,'rough'); return false; }
-  if(y<=0.6&&d<0.05+DISC_R){ const nx=dx/(d||1), nz=dz/(d||1), vn=V.x*nx+V.z*nz; if(vn<0){ V.x-=1.6*vn*nx; V.z-=1.6*vn*nz; V.multiplyScalar(0.4); sfxLand(5,'rough'); } }   /* the pole */
+    P.y=gy+1.62; V.multiplyScalar(0.6); V.y=Math.abs(V.y)*0.5; const vo=V.x*nx+V.z*nz; if(vo<1.6){ V.x+=(1.6-vo)*nx; V.z+=(1.6-vo)*nz; } if(Math.abs(V.y)>0.3) sfxClang(5); return false; }
+  if(y<=0.6&&d<0.05+DISC_R){ const nx=dx/(d||1), nz=dz/(d||1), vn=V.x*nx+V.z*nz; if(vn<0){ V.x-=1.6*vn*nx; V.z-=1.6*vn*nz; V.multiplyScalar(0.4); sfxClang(5); } }   /* the pole */
   return false; }
 function sfxChains(v){ if(!audioOK()) return; const t=_ac.currentTime; for(let i=0;i<9;i++){ const tt=t+i*0.035+Math.random()*0.03; burst(tt,0.05+Math.random()*0.05,0.12*clamp(v/8,0.4,1.2)*(1-i/11),'bandpass',3500+Math.random()*4000,6); } }
+/* disc sounds: the throw is a hand letting go and an airy whoosh, not a club; landings are light plastic; trees and walls clack; the basket rings */
+function sfxThrow(q){ if(!audioOK()) return; const t=_ac.currentTime, v=0.45+0.55*clamp(q,0,1);
+  burst(t,0.018,0.16*v,'bandpass',2200,2.5); mode(520,t,0.03,0.05*v,380);
+  burst(t,0.32,0.34*v,'bandpass',500,0.9,1700,0.09); burst(t+0.12,0.75,0.14*v,'bandpass',1300,1.4,650,0.08); }
+function sfxDiscLand(v,s){ if(!audioOK()) return; const vol=clamp(v/6,0,1); if(vol<0.06) return; const t=gate('land',0.08); if(t<0) return;
+  if(s==='sand'){ burst(t,0.16,0.28*vol,'lowpass',800); return; }
+  mode(340,t,0.035,0.12*vol,250,'triangle'); burst(t,0.02,0.16*vol,'bandpass',1500,1.6); burst(t+0.01,0.22,0.12*vol,'lowpass',1400,0.8,500,0.02); }
+function sfxClack(v){ if(!audioOK()) return; const vol=clamp(v/10,0.3,1); const t=gate('clack',0.06); if(t<0) return;
+  burst(t,0.012,0.4*vol,'bandpass',2600,2); mode(780,t,0.05,0.2*vol,600,'triangle'); mode(1350,t,0.03,0.08*vol,1100); mode(160,t,0.06,0.14*vol,110); }
+function sfxClang(v){ if(!audioOK()) return; const vol=clamp(v/6,0.35,1); const t=gate('clang',0.08); if(t<0) return;
+  burst(t,0.01,0.3*vol,'highpass',3000); mode(1180,t,0.5,0.1*vol,1170); mode(1890,t,0.35,0.06*vol,1880); mode(2730,t,0.22,0.04*vol,2720); }
 function holed(){
   pendingReplay=!DISC&&!!(replayRec&&(replayRec.full||camMode==='putt'&&replayRec.from*3.281>=settings.replayFt)&&!H.range);
   if(lastPuttFrom!=null){ missHint.note(true,'putt'); lastPuttFrom=null; }
