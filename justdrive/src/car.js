@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { DEFAULT_COLORS, DEFAULT_STYLE } from './save.js';
 import { tailMat, headMat, glassMat } from './vehicles.js';
-import { glowGeometry, glowMesh } from './nightlights.js';
+import { glowGeometry, glowMesh, addHeadlamps, shareHeadlamp, poolMesh, poolSingle, setPool } from './nightlights.js';
 import { TILE, tileUV, shadeByHeight, noiseTexture } from './look.js';
 import { Rider, bikeParts, bikePose, BIKE } from './rider.js';
 
@@ -399,6 +399,9 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     loose = [];
     style = STYLES[name] || STYLES[DEFAULT_STYLE];
     const S = style;
+    // where its headlights are: a car's pair, or the motorcycle's one
+    nose = S.bike ? { single: true, y: BIKE.lamp[0], z: BIKE.lamp[1] } : { single: false, y: S.head[0], z: S.head[1] };
+    fitLights();
     const add = (geo, mat, shadow = true, parent = tilt) => {
       // (the lamps take the lens from the cars' atlas; the paint its baked shading, darker low down)
       if ((mat === headMat || mat === tailMat) && !geo.userData.tiled) tileUV(geo, TILE.lens);
@@ -660,11 +663,39 @@ export function buildCar(styleName = DEFAULT_STYLE) {
     if (wing) wing.rotation.z = -Math.max(0, d - 0.55) * 0.5;
   }
 
+  // the light the headlights throw (see lights()), put where this body style's headlights are
+  let lamps = null, pool = null, nose = { single: false, y: 0.6, z: 2.2 };
+  function fitLights() {
+    const { single, y, z } = nose;
+    // (each aimed straight ahead; the beam's middle meets the road far out, so it's dimmer close up)
+    if (lamps) {
+      lamps.forEach((l, i) => {
+        const x = single ? 0 : (i ? -1 : 1) * 0.62;
+        l.position.set(x, y + 0.05, z + 0.1);
+        l.target.position.set(x, -0.3, z + 40);
+        shareHeadlamp(l, single ? (i ? 0 : 1.3) : 1);
+      });
+    }
+    if (pool) {
+      pool.position.z = z + 0.1;
+      poolSingle(pool, single);
+    }
+  }
   build(styleName);
   let inside = false;
 
   return {
     group,
+    // the light the headlights throw: real spotlights, or (low: on low graphics) a pool on the road
+    lights(low) {
+      if (low) group.add((pool = poolMesh(3.6, 18, 0)));
+      else lamps = addHeadlamps(group);
+      fitLights();
+    },
+    // how far the road is clear ahead of the headlights: the pool stops short of what's in front
+    setPool(free, dt) {
+      if (pool) setPool(pool, free, dt);
+    },
     setStyle(name) {
       build(name);
       this.setInside(inside);

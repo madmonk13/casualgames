@@ -13,7 +13,9 @@
 
 import * as THREE from 'three';
 import { Car, boxOverlap } from './driving.js';
-import { buildCar } from './car.js';
+import { buildCar, STYLES } from './car.js';
+import { poolMesh } from './nightlights.js';
+import { BIKE } from './rider.js';
 
 // the rivals: the fastest first (pace: the share of the fastest the bends allow they'll take)
 export const RIVALS = [
@@ -73,6 +75,9 @@ export class Race {
     this.city = city;
     this.rivals = RIVALS.map((r) => {
       const mesh = solidCar(r.style, r.color, r.stripe);
+      // its headlights' light after dark, a short way ahead (one lamp on the motorcycle)
+      const S = STYLES[r.style], bike = !!S?.bike;
+      mesh.add(poolMesh(bike ? 2.6 : 3.6, 16, (bike ? BIKE.lamp[1] : S?.head?.[1] ?? 2.2) + 0.1, { single: bike, reach: 0.6 }));
       mesh.visible = false;
       scene.add(mesh);
       const body = new Car();

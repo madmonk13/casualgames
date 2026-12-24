@@ -9,6 +9,7 @@
 
 import * as THREE from 'three';
 import { buildVehicle, randomPaint } from './vehicles.js';
+import { setPool } from './nightlights.js';
 import { BLOCKS, streetAt, ROAD_W, LANE_W, heightAt } from './city.js';
 import { bump, settle, rattle, clearBump, STRAND_GONE } from './bump.js';
 
@@ -162,7 +163,7 @@ export class Traffic {
       const type = pickType();
       const built = buildVehicle(type, randomPaint(Math.random, type), { variant: Math.random() });
       const v = {
-        type, group: built.group, spec: built.spec, blinkers: built.blinkers,
+        type, group: built.group, spec: built.spec, blinkers: built.blinkers, pool: built.pool,
         x: 0, z: 0, yaw: 0, vx: 0, vz: 0, ox: 0, oz: 0, speed: 0, cruise: 0,
         stun: 0, wait: 0, stall: 0, ghost: 0, turn: 0, path: null, s: 0, honked: 0,
       };
@@ -393,6 +394,12 @@ export class Traffic {
       }
     }
 
+    // after dark, its headlights' light reaches to whatever's in front or just into the next
+    // intersection, and pulls in going round a corner (so it never paints into a wall)
+    if (this.lit && v.pool && Math.abs(v.x - player.x) + Math.abs(v.z - player.z) < 260) {
+      const free = v.path.kind === 'turn' ? 2 : Math.min(gap, v.path.len - v.s - myHalf + 7);
+      setPool(v.pool, free, dt);
+    }
     // a shove from the player slides it, then it eases back into the lane
     settle(v, dt);
     this.pose(v);

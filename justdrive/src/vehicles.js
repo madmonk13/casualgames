@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { glowGeometry, glowMesh, addLamp } from './nightlights.js';
+import { glowGeometry, glowMesh, addLamp, poolMesh } from './nightlights.js';
 import { carAtlas, TILE, tileUV, shadeByHeight } from './look.js';
 import { Rider, bikeParts, bikePose, BIKE } from './rider.js';
 
@@ -315,7 +315,7 @@ function brokenExtras(s, paint) {
   return g;
 }
 
-// Returns { group, spec, blinkers: [left, right] }
+// Returns { group, spec, blinkers: [left, right], pool } (pool: its headlights' light, see nightlights.js)
 // (variant: a number in [0, 1) to pick one of the type's body shapes; 0 for the first)
 export function buildVehicle(type, paint, { broken = false, variant = 0 } = {}) {
   const vi = Math.floor(variant * variants(type));
@@ -339,7 +339,11 @@ export function buildVehicle(type, paint, { broken = false, variant = 0 } = {}) 
     group.add(mesh);
   }
   if (broken) group.add(brokenExtras(s, paint));
-  return { group, spec: s, blinkers };
+  // after dark, its headlights' light on the road ahead (one lamp on a motorbike; none broken down).
+  // It starts at half its reach: whoever drives it can let it out to what's clear ahead (setPool)
+  let pool = null;
+  if (!broken) group.add((pool = poolMesh(s.W + 1.6, Math.min(18, 10 + s.W * 2.5), s.L / 2 + 0.1, { single: !!s.bike, reach: 0.5 })));
+  return { group, spec: s, blinkers, pool };
 }
 buildVehicle.spec = (type) => SPECS[type];
 

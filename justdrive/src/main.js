@@ -10,7 +10,7 @@ import { City, streetAt, LANE_W, BLOCKS, BLOCK, RAIL_Z, RAIL_HW, HALF, ROAD_W, S
 import { buildCar } from './car.js';
 import { damageLook, steamPoint } from './vehicles.js';
 import { Debris } from './debris.js';
-import { setNight } from './nightlights.js';
+import { setNight, setPoolFade } from './nightlights.js';
 import { setWet } from './look.js';
 import { looseGround } from './ground.js';
 import { Gulls } from './gulls.js';
@@ -296,6 +296,7 @@ const body = new Car();
 body.setStyle(save.style);
 const car = buildCar(save.style);
 car.setColors(save.colors);
+car.lights(LOW); // its headlights: real spotlights, or a cheap pool of light on the road on low graphics
 scene.add(car.group);
 // bits knocked off it tumble off down the road
 const debris = new Debris(scene);
@@ -674,7 +675,7 @@ input.onKeyDown = (code) => {
   if (code === 'KeyC') return setView(save.view === 'car' ? 'chase' : 'car');
   if (state === 'results' && code === 'Enter') startRun(run.mode);
   if (state === 'menu') {
-    const mode = { Digit1: 'getaway', Digit2: 'delivery', Digit3: 'relay', Digit4: 'joyride', Digit5: 'trial', Digit6: 'race' }[code]; // top to bottom on the menu
+    const mode = { Digit1: 'delivery', Digit2: 'relay', Digit3: 'trial', Digit4: 'race', Digit5: 'getaway', Digit6: 'joyride' }[code]; // top to bottom on the menu
     if (mode) ui.choose(mode);
   }
 };
@@ -1395,6 +1396,21 @@ function updateBulletTime(real) {
   if (!bt.on && (bt.k > 0.98 || state !== 'run')) bt.k = 1;
 }
 
+// how far the road's clear ahead of your nose (for your headlights' pool on low graphics): the
+// nearest vehicle in front, out to the pool's reach
+function clearAhead(reach = 18) {
+  const fx = Math.sin(body.facing), fz = Math.cos(body.facing), p = body.pos, nose = 2.3;
+  let free = reach;
+  for (const v of allTraffic.vehicles) {
+    if (!v.group?.visible) continue;
+    const dx = v.x - p.x, dz = v.z - p.z;
+    const along = dx * fx + dz * fz - nose - v.spec.L / 2;
+    if (along < -v.spec.L || along >= free || Math.abs(dx * fz - dz * fx) > 1.4 + v.spec.W / 2) continue;
+    free = Math.max(0, along);
+  }
+  return free;
+}
+
 function updateCamera(dt, snap = false) {
   const p = view.pos;
   const inside = save.view === 'car' && (state === 'run' || state === 'ready') && !bt.on;
@@ -1507,6 +1523,9 @@ function updateCamera(dt, snap = false) {
   env.shelter = (env.shelter || 0) + (roofed - (env.shelter || 0)) * Math.min(1, dt * 6);
   env.update(dt, camera, renderer);
   setNight(env.dark ?? 0);
+  if (scene.fog) setPoolFade(scene.fog.near, scene.fog.far);
+  traffic.lit = (env.dark ?? 0) > 0.25; // (dark enough for the headlights' light to show)
+  if (LOW && traffic.lit) car.setPool(clearAhead(), dt);
   setWet(env.wet, env.p.horizon);
 }
 

@@ -3,11 +3,11 @@
 A casual driving game for the browser, built with Three.js: one hilly city full of traffic, six ways to drive it. It grew out of No Brakes (the car, traffic models, sound and day/night come from there) by way of two forks, Drop Rush and Getaway, which it merges. There is no build step.
 
 - **🥡 Delivery:** pick up takeout from restaurants and race it to customers before the shift clock runs out.
-- **🚨 Getaway:** the police are after you. Stay free as long as you can.
 - **🏁 Relay:** one checkpoint after another, each against its own clock.
-- **🚗 Joyride:** no clock, no orders, no police.
 - **⏱️ Time Trial:** laps of a circuit on empty streets, against a ghost of your best lap.
 - **🏎️ Race:** the Time Trial's circuits against five rival cars, starting from the back of the grid.
+- **🚨 Getaway:** the police are after you. Stay free as long as you can.
+- **🚗 Joyride:** no clock, no orders, no police.
 
 ## Run
 
@@ -27,7 +27,7 @@ Then open http://localhost:5176.
 
 - **Touch controls are split screen.** Put your left thumb down anywhere on the left half: push up to accelerate, pull down to brake, and keep pulling once stopped to reverse. Put your right thumb down anywhere on the right half and slide left or right to steer. Each joystick appears where your thumb lands and springs back when you let go.
 - **Mode intros:** the first time you start each mode, a few tips walk you through it, each pointing at the part of the screen it's about (like Just Golf's first-hole tips). Tick "Don't show again" to stop that mode's intro; Settings → Mode intros switches them all back on.
-- **Keyboard:** ↑/↓ or W/S for gas and brake (hold ↓ to reverse), ←/→ or A/D to steer, Space for the brake alone, P or Esc to pause, M to mute, C to switch between the view behind the car and the one from inside it. On the menu, 1 to 6 start Getaway, Delivery, Relay, Joyride, Time Trial and Race (the buttons, top to bottom); Enter on the results goes again.
+- **Keyboard:** ↑/↓ or W/S for gas and brake (hold ↓ to reverse), ←/→ or A/D to steer, Space for the brake alone, P or Esc to pause, M to mute, C to switch between the view behind the car and the one from inside it. On the menu, 1 to 6 start Delivery, Relay, Time Trial, Race, Getaway and Joyride (the buttons, top to bottom); Enter on the results goes again.
 - **Driving:** real brakes and reverse. Brake hard while steering at speed and the back steps out into a slide. Sidewalks and parks are drivable; buildings, trees and lamps aren't. A few blocks have an alley straight through the middle: no traffic or police use them, so they make good shortcuts and escape routes. The edge of town is an unbroken wall of tall buildings.
 - **Hills:** every intersection is level, each block of street between two of them is one straight grade, and the roads are level from kerb to kerb. Downhill you pick up speed, uphill you lose it, and where the grade tips over at an intersection, take it fast and you catch air.
 - **Damage:** every crash costs the car health: how much depends on how fast you hit and how hard the thing is (walls and buildings worst, traffic by its size, police rams, trees and lamp posts less, hard landings too). Below half it smokes and the paint dulls; below a quarter the engine misfires. At zero it's totaled: it rolls to a stop, which ends a shift, a getaway or a relay (on a joyride it gets patched up after a moment).
@@ -58,16 +58,6 @@ Then open http://localhost:5176.
 - Each fare is $3 plus a bit per metre of the trip. The tip is up to 60% of the fare: the quicker you are and the less the food gets knocked about (every bump and hard landing rattles it), the bigger it is. Late orders pay half and no tip.
 - You pick how long a shift to work: 2, 5 or 10 minutes on the clock. Each delivery adds 8 seconds plus up to 14 more for a fast one. Best earnings and most deliveries are saved for each length.
 
-### 🚨 Getaway
-
-- A few seconds after you set off, police cars turn up and come for you. They route along the streets toward you, and once they're close and can see you they drive straight at you. Their sirens get louder and brighter as they close in; on the minimap they flash red and blue.
-- **Busted:** stopped or crawling with a cop right on you, the Busted meter fills (a cop that reaches a slow car pulls up alongside to box it in). Fill it and the run is over; keep moving and it drains.
-- **Wanted level:** one star to start, climbing the longer the chase goes on and every time you ram a police car. Each star brings more cops (up to seven) and faster ones.
-- **Leaving town doesn't lose them:** the police follow you down the tunnel, along the highway, round the harbor, through Maple Grove and along the link roads (finding their way round the warehouses and containers), and new ones turn up along the way. A cop in the street can't ram you while you're up on the highway, though.
-- **Lose 'em:** get out of every cop's line of sight (buildings block it, and up on a garage's decks only a cop on the same deck can see you) and the Lose 'em meter fills. Fill it and you drop a star, for 250 points per star. Shake off a one-star chase and they leave you alone for ten seconds.
-- **Roadblocks:** from three stars, every so often three police cars park across the street a couple of blocks ahead, with one tight gap. Thread it, smash through (it hurts), or find another way. Getting past one scores 150 points per star.
-- **Score:** 10 points a second per star while they're chasing you, plus the bonuses. Best score and longest run are saved.
-
 ### 🏁 Relay
 
 - A blue checkpoint glows somewhere ahead; drive through it (no need to stop) before its timer runs out and the next one lights up. Run out of time and the relay's over. The arrow over your car and a blue dot on the minimap point the way.
@@ -75,10 +65,6 @@ Then open http://localhost:5176.
 - The map is split into areas: town, the harbor, the highway, Harbor Road, Maple Grove and the spur road. A checkpoint is either in the area you're in, or on the way out of it: the tunnel mouth, the top of the highway ramp, the coast road's cut into the harbor, Mill Rd or Orchard Rd out to the suburb, the Harbor Road fork on the quay, the gate in Maple Grove's fence, or for the spur the north link, its slip road off the highway (only heading out of town) and Yard Rd. Once you're through, the next one is in the new area. So it never sends you somewhere you can't see how to reach.
 - The next checkpoint is ahead of you wherever it can be: in the direction you were heading as you went through the last one (on the highway and Harbor Road, further along the way you're going). It only sends you out of an area through a way out that's behind you if there's nothing else, so you're seldom turned right round.
 - The score is the checkpoints reached; the most in one relay and the longest relay are saved.
-
-### 🚗 Joyride
-
-- Just the city, and stunts: points for **air** (100 a second, from a 0.3 s hop) and **drifts** (brake hard into a turn: 80 a second). Squeeze past traffic and it honks at you, but near misses don't score (`NEAR_MISS_POINTS`). Your best stunt score and longest jump are saved. End it from the pause menu.
 
 ### ⏱️ Time Trial
 
@@ -93,6 +79,20 @@ Then open http://localhost:5176.
 - The rivals drive with the same physics as you, following the circuit and slowing for each bend in time. Each has its own pace, and its top speed is matched to your car's, so it's a fair race whatever you drive. They ease off a little when they're well ahead of you and push a little when they're well behind.
 - You can bump and shove them. They take no damage; you take a little (less than hitting a wall). A rival that gets wedged backs out, and one that ends up off the circuit is put back on it.
 - Your best finish on each circuit is saved (and the time, for the best finish). No ghost, and race laps don't count toward the Time Trial's bests. A race that's broken off can't be carried on later.
+
+### 🚨 Getaway
+
+- A few seconds after you set off, police cars turn up and come for you. They route along the streets toward you, and once they're close and can see you they drive straight at you. Their sirens get louder and brighter as they close in; on the minimap they flash red and blue.
+- **Busted:** stopped or crawling with a cop right on you, the Busted meter fills (a cop that reaches a slow car pulls up alongside to box it in). Fill it and the run is over; keep moving and it drains.
+- **Wanted level:** one star to start, climbing the longer the chase goes on and every time you ram a police car. Each star brings more cops (up to seven) and faster ones.
+- **Leaving town doesn't lose them:** the police follow you down the tunnel, along the highway, round the harbor, through Maple Grove and along the link roads (finding their way round the warehouses and containers), and new ones turn up along the way. A cop in the street can't ram you while you're up on the highway, though.
+- **Lose 'em:** get out of every cop's line of sight (buildings block it, and up on a garage's decks only a cop on the same deck can see you) and the Lose 'em meter fills. Fill it and you drop a star, for 250 points per star. Shake off a one-star chase and they leave you alone for ten seconds.
+- **Roadblocks:** from three stars, every so often three police cars park across the street a couple of blocks ahead, with one tight gap. Thread it, smash through (it hurts), or find another way. Getting past one scores 150 points per star.
+- **Score:** 10 points a second per star while they're chasing you, plus the bonuses. Best score and longest run are saved.
+
+### 🚗 Joyride
+
+- Just the city, and stunts: points for **air** (100 a second, from a 0.3 s hop) and **drifts** (brake hard into a turn: 80 a second). Squeeze past traffic and it honks at you, but near misses don't score (`NEAR_MISS_POINTS`). Your best stunt score and longest jump are saved. End it from the pause menu.
 
 ## Layout
 
