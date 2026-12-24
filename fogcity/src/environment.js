@@ -284,7 +284,7 @@ export class Environment {
 
     // weather: alternate clear spells and showers of varying strength
     this.snowing = false;
-    this.weatherTimer = 80; // (rain's rarer here than fog)
+    this.weatherTimer = 150; // the first shower (well after the first fog bank: rain is rarer here than fog)
     this.snowTarget = 0;
     this.camPrev = new THREE.Vector3();
     this.camVel = new THREE.Vector3();
@@ -352,7 +352,8 @@ export class Environment {
     if (this.weatherTimer <= 0) {
       this.snowing = !this.snowing;
       this.snowTarget = this.snowing ? 0.4 + Math.random() * 0.6 : 0;
-      this.weatherTimer = this.snowing ? 30 + Math.random() * 40 : 40 + Math.random() * 50;
+      // (showers of 25–50 s, dry spells of 2–4 min: rain about a fifth of the time)
+      this.weatherTimer = this.snowing ? 25 + Math.random() * 25 : 120 + Math.random() * 120;
     }
     const target = this.forced ?? this.snowTarget;
     this.snowLevel += (target - this.snowLevel) * Math.min(1, dt * 0.25);
