@@ -94,10 +94,20 @@ export class Backdrop {
           bank[k] = b;
           i = k % nx;
           j = (k - i) / nx;
-          if (i > 0) stack.push(k - 1);
-          if (i < nx - 1) stack.push(k + 1);
-          if (j > 0) stack.push(k - nx);
-          if (j < nz - 1) stack.push(k + nx);
+          // (not along the very edge of the view: a river that stops a cell short of it would
+          // join the banks round its end there)
+          if (i > 1) stack.push(k - 1);
+          if (i < nx - 2) stack.push(k + 1);
+          if (j > 1) stack.push(k - nx);
+          if (j < nz - 2) stack.push(k + nx);
+        }
+      }
+      // the edge itself goes with the land just inside it
+      for (let j = 0; j < nz; j++) {
+        for (let i = 0; i < nx; i++) {
+          if (i > 0 && i < nx - 1 && j > 0 && j < nz - 1) continue;
+          const k = j * nx + i, ii = Math.min(nx - 2, Math.max(1, i)), jj = Math.min(nz - 2, Math.max(1, j));
+          if (kind[k] === 0) bank[k] = bank[jj * nx + ii];
         }
       }
     }

@@ -5,10 +5,10 @@
 
 export const CITIES = [
   { id: 'littlecity', name: 'Little City', blurb: 'The original: one hilly town, the harbour, the highway and the country', href: '../littlecity/', look: ['#7d9a5c', '#e84a3a'] },
-  { id: 'bridgecity', name: 'Bridge City', blurb: 'Pittsburgh, loosely: three rivers and their yellow bridges', save: 'dahntahn', look: ['#26282c', '#f2b01e'] },
-  { id: 'fogcity', name: 'Fog City', blurb: 'San Francisco, loosely: steep hills, cable cars and the fog', save: 'fogcity', look: ['#b8402c', '#dfe5ea'] },
-  { id: 'surfside', name: 'Surfside', blurb: 'Miami, loosely: Ocean Drive, the causeways and the beach', save: 'magiccity', look: ['#ef7f86', '#3f9ba3'] },
-  { id: 'jetcity', name: 'Jet City', blurb: 'Seattle, loosely: the waterfront, Queen Anne Hill and the drizzle', save: 'jetcity', look: ['#3f8a4a', '#56667a'] },
+  { id: 'bridgecity', name: 'Bridge City', blurb: 'Northeast: three rivers, yellow bridges and steep hills across the water', save: 'dahntahn', look: ['#26282c', '#f2b01e'] },
+  { id: 'fogcity', name: 'Fog City', blurb: 'West Coast: steep hills, cable cars and the fog rolling in off the bay', save: 'fogcity', look: ['#b8402c', '#dfe5ea'] },
+  { id: 'surfside', name: 'Surfside', blurb: 'Southeast: palm-lined beach drive, causeways over the bay, sun and showers', save: 'magiccity', look: ['#ef7f86', '#3f9ba3'] },
+  { id: 'jetcity', name: 'Jet City', blurb: 'Northwest: the waterfront, steep hills, streetcars and drizzle', save: 'jetcity', look: ['#3f8a4a', '#56667a'] },
 ];
 
 const PICK_KEY = 'justdrive.city';

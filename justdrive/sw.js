@@ -5,7 +5,7 @@
 // falling back to the cached copy. Three.js and the font come from CDNs and are
 // cache-first, since those URLs never change.
 
-const CACHE = 'justdrive-city-v1'; // (not 'justdrive-v…': that was Little City's, before it moved)
+const CACHE = 'justdrive-city-v2'; // (not 'justdrive-v…': that was Little City's, before it moved)
 const SHELL = [
   './', 'index.html', 'style.css', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
