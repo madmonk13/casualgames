@@ -2,3 +2,7 @@
 laser/levels
 bowling/_wt.txt
 bowling/test-delete.txt
+
+# the city forks: raw OpenStreetMap downloads (the games use the map built from them, src/mapdata.js)
+*/tools/osm/
+__pycache__/

@@ -1,0 +1,860 @@
+:root {
+  --ink: #1d2230;
+  --ink-soft: #586075;
+  --card: rgba(255, 255, 255, 0.92);
+  --line: #d6e6f3;
+  --accent: #e8332a;
+  --accent-dark: #b8231c;
+  --ice: #5fb8e8;
+  --gold: #f5b81c;
+  --good: #2fb36b;
+  /* road-sign colours: green for where to go, red for stop, yellow for heads-up, blue for services */
+  --guide: #006b45;
+  --guide-dark: #003a25;
+  --service: #1f4fa3;
+  --warn: #ffcc00;
+  --stop: #c8102e;
+  --stop-dark: #6e0718;
+  --sign-ink: #111;
+  /* Overpass is a free typeface modelled on Highway Gothic, the lettering on US road signs */
+  --sign-font: "Overpass", "Arial Narrow", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #a9d6fa;
+  font-family: "Fredoka", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--ink);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.hidden { display: none !important; }
+
+/* ---------- HUD ---------- */
+#hud {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  width: min(560px, calc(100% - 24px));
+}
+.hud-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.hud-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+/* the readouts are small white plates, like speed-limit signs */
+.stat {
+  flex: 1;
+  background: #fff;
+  color: var(--sign-ink);
+  border: 3px solid var(--sign-ink);
+  border-radius: 9px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+  font-family: var(--sign-font);
+  padding: 4px 8px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.stat .label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+.stat .value {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.stat .value.pop { animation: pop 0.25s ease-out; }
+@keyframes pop { 0% { transform: scale(1.35); color: var(--stop); } 100% { transform: scale(1); } }
+/* Getaway's score, stopped while you are: greyed out */
+.stat.idle { color: #8a8f99; border-color: #8a8f99; }
+/* running out of time: the plate turns red */
+.stat.low { background: var(--stop); color: #fff; border-color: #fff; outline: 3px solid var(--stop); animation: blink 0.6s steps(2) infinite; }
+
+.meters {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.meter {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  color: var(--sign-ink);
+  border: 2px solid var(--sign-ink);
+  border-radius: 7px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+  font-family: var(--sign-font);
+  padding: 3px 9px;
+}
+.meter .label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  min-width: 3.2em;
+}
+.meter .bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+}
+.meter .fill {
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  transform-origin: left center;
+  transition: transform 0.2s ease-out, background-color 0.3s;
+}
+#meter-time .fill { background: #3fcf6a; }
+#meter-time.warn .fill { background: #f5c518; }
+#meter-time.low .fill { background: #ff4d3d; animation: blink 0.6s steps(2) infinite; }
+#meter-relay .fill { background: #3fa9ff; } /* (the relay's own blue, as its checkpoints) */
+#meter-relay.warn .fill { background: #f5c518; }
+#meter-relay.low .fill { background: #ff4d3d; animation: blink 0.6s steps(2) infinite; }
+#meter-health .fill { background: #3fcf6a; }
+#meter-health.warn .fill { background: #f5c518; }
+#meter-health.low .fill { background: #ff4d3d; animation: blink 0.6s steps(2) infinite; }
+#meter-health.hit { animation: hit 0.35s ease-out; }
+#meter-food .fill { background: linear-gradient(90deg, #ff9a2e, #ffcf3a); }
+#meter-food.hit { animation: hit 0.35s ease-out; }
+#meter-bust .fill { background: linear-gradient(90deg, #ff5a3d, #ff2a2a); }
+#meter-bust.hot { box-shadow: 0 0 0 2px #ff3a30; animation: blink 0.4s steps(2) infinite; }
+#meter-evade .fill { background: linear-gradient(90deg, #3fcf6a, #9be86a); }
+.stars { color: var(--warn); -webkit-text-stroke: 1.2px var(--sign-ink); letter-spacing: 0.04em; font-size: 21px; }
+.stars.flash { animation: pop 0.4s ease-out; }
+.order-line.chased { box-shadow: 0 0 0 3px #ff3a30, 0 3px 8px rgba(0, 0, 0, 0.28); }
+.order-line.hidden-from { box-shadow: 0 0 0 3px #3fcf6a, 0 3px 8px rgba(0, 0, 0, 0.28); }
+.meter-val { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; min-width: 2.4em; text-align: right; }
+@keyframes blink { 50% { opacity: 0.45; } }
+@keyframes hit { 0% { transform: translateX(-4px); background: rgba(255, 77, 61, 0.85); } 50% { transform: translateX(4px); } 100% { transform: none; } }
+
+.hud-sub {
+  font-size: 13px;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.7);
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+.hud-sub:empty { display: none; }
+
+.small-btn {
+  position: fixed;
+  left: calc(12px + env(safe-area-inset-left));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  pointer-events: auto;
+  font: inherit;
+  font-size: 13px;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+#btn-mute,
+#btn-pause {
+  left: auto;
+  bottom: auto;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  color: #ddd3ee;
+  opacity: 0.9;
+  transition: opacity 0.15s;
+}
+#btn-mute:hover,
+#btn-pause:hover { opacity: 1; }
+/* the settings and results cards can reach the top corner: the speaker steps aside for them */
+body:has(#prefs:not(.hidden)) #btn-mute,
+body:has(#results:not(.hidden)) #btn-mute { display: none; }
+#btn-mute svg,
+#btn-pause svg {
+  width: 42px;
+  height: 42px;
+  display: block;
+  overflow: visible;
+  /* dark outline and soft halo so the light icons read against bright sky or dark road */
+  filter: drop-shadow(1px 0 0 #000) drop-shadow(-1px 0 0 #000) drop-shadow(0 1px 0 #000) drop-shadow(0 -1px 0 #000)
+    drop-shadow(0 0 3px rgba(0, 0, 0, 0.55));
+}
+/* pause on the left, mute on the right */
+#btn-pause {
+  right: auto;
+  left: calc(12px + env(safe-area-inset-left));
+}
+@media (max-width: 600px) {
+  /* the HUD spans the full width on phones; sit just below it */
+  #btn-mute,
+  #btn-pause { top: calc(160px + env(safe-area-inset-top)); }
+  /* with no HUD up (menus), the speaker goes back to the top corner */
+  body:has(#hud.hidden) #btn-mute { top: calc(12px + env(safe-area-inset-top)); }
+}
+
+/* ---------- Start hint, order panel, map, joysticks ---------- */
+#hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 32px));
+  text-align: center;
+  background: rgba(18, 48, 74, 0.75);
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 15px;
+  pointer-events: none;
+}
+.hint-touch { display: none; }
+@media (pointer: coarse) {
+  .hint-touch { display: block; }
+  .hint-keys { display: none; }
+}
+
+/* the current order: what to do, how far, and its timer and food meters */
+.order {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.order-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: #fff;
+  color: var(--sign-ink);
+  border: 2px solid var(--sign-ink);
+  border-radius: 7px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+  font-family: var(--sign-font);
+  padding: 5px 12px 3px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.order-line.pickup { box-shadow: 0 0 0 3px #ff8a1e, 0 3px 8px rgba(0, 0, 0, 0.28); }
+.order-line.dropoff { box-shadow: 0 0 0 3px #2fd37a, 0 3px 8px rgba(0, 0, 0, 0.28); }
+.order-dist { font-weight: 700; opacity: 0.75; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* north-up minimap */
+#map {
+  position: fixed;
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  width: 120px;
+  height: 120px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 6px 18px rgba(18, 48, 74, 0.3);
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  /* thumbs live at the bottom of the screen: the map moves up out of their way */
+  #map { bottom: auto; top: calc(216px + env(safe-area-inset-top)); width: 96px; height: 96px; }
+}
+
+
+/* speed lines: faint streaks round the edges of the screen at speed (main.js sets the opacity) */
+#speed-lines {
+  position: fixed;
+  inset: -10%;
+  pointer-events: none;
+  opacity: 0;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 255, 255, 0) 0deg 5deg, rgba(255, 255, 255, 0.7) 5deg 5.35deg, rgba(255, 255, 255, 0) 5.35deg 9deg);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 50%, transparent 42%, black 78%);
+  mask-image: radial-gradient(ellipse at 50% 50%, transparent 42%, black 78%);
+  animation: speed-lines 0.24s steps(3) infinite;
+}
+@keyframes speed-lines {
+  0% { transform: rotate(0deg) scale(1); }
+  33% { transform: rotate(1.7deg) scale(1.02); }
+  66% { transform: rotate(-1.2deg) scale(1.01); }
+}
+
+/* bullet time: black bars sliding in top and bottom (main.js adds .on) */
+#bullet-time::before,
+#bullet-time::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #000;
+  pointer-events: none;
+  transition: height 0.25s ease-out;
+}
+#bullet-time::before { top: 0; }
+#bullet-time::after { bottom: 0; }
+#bullet-time.on::before,
+#bullet-time.on::after { height: 9vh; }
+
+#zone-hint {
+  position: fixed;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  font-family: var(--sign-font);
+  font-size: 26px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: var(--stop);
+  border: 3px solid #fff;
+  outline: 3px solid var(--stop);
+  border-radius: 8px;
+  padding: 6px 16px 2px;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  animation: blink 0.5s steps(2) infinite;
+}
+
+.order-line.trial-line { box-shadow: 0 0 0 3px #b98cff, 0 3px 8px rgba(0, 0, 0, 0.28); }
+#trial-gap.up { color: #1e8e4e; }
+#trial-gap.down { color: #c8321f; }
+.order-line.relay-line { box-shadow: 0 0 0 3px #3fa9ff, 0 3px 8px rgba(0, 0, 0, 0.28); }
+
+/* ---------- Mode intros: tips pointing at the HUD, like Just Golf's first-hole tips ---------- */
+#tour { position: fixed; inset: 0; z-index: 30; display: none; }
+#tour.open { display: block; }
+#tour svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tour-ring {
+  position: absolute; border: 2px solid var(--gold); border-radius: 14px;
+  box-shadow: 0 0 16px rgba(245, 197, 24, 0.7); pointer-events: none;
+}
+/* each tip is a yellow warning sign, with a black-and-yellow barrier stripe along its foot */
+#tour-card {
+  position: absolute; box-sizing: border-box; background: var(--warn); color: var(--sign-ink);
+  font-family: var(--sign-font); border-radius: 12px; padding: 5px 5px 22px;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25), 0 14px 34px rgba(0, 0, 0, 0.45);
+}
+#tour-card::before {
+  content: ""; position: absolute; inset: 5px 5px 20px; border: 3px solid var(--sign-ink); border-radius: 8px; pointer-events: none;
+}
+#tour-card::after {
+  content: ""; position: absolute; left: 5px; right: 5px; bottom: 5px; height: 11px; border-radius: 3px;
+  background: repeating-linear-gradient(-45deg, var(--warn) 0 10px, var(--sign-ink) 10px 20px);
+}
+#tour-card > * { margin-left: 14px; margin-right: 14px; }
+#tour-card .tour-n { font-size: 12px; font-weight: 900; letter-spacing: 0.2em; text-transform: uppercase; margin-top: 12px; }
+#tour-card h3 { font-size: 26px; font-weight: 900; line-height: 1; text-transform: uppercase; margin: 2px 14px 6px; }
+#tour-card p { font-size: 15px; font-weight: 700; line-height: 1.32; margin: 0 0 7px; }
+#tour-card p b { font-weight: 900; }
+/* the colour words get a little chip of their colour, since coloured text won't read on yellow */
+#tour-card .or, #tour-card .gr, #tour-card .bl { padding: 1px 5px 0; border-radius: 4px; border: 2px solid var(--sign-ink); color: #fff; }
+#tour-card .or { background: #ff7a00; }
+#tour-card .gr { background: #1f9d55; }
+#tour-card .bl { background: #2f7fd4; }
+#tour-card label { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; cursor: pointer; margin-top: 2px; margin-bottom: 10px; }
+#tour-card input { accent-color: var(--sign-ink); width: 16px; height: 16px; }
+.tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.tour-dots { display: flex; gap: 4px; }
+.tour-dots i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--sign-ink); }
+.tour-dots i.on { background: var(--sign-ink); }
+.tour-btns { display: flex; gap: 8px; }
+#tour-card .btn { font-size: 14px; padding: 6px 9px 3px; }
+/* three buttons and the dots have to fit across a phone: the chevron only on the way forward */
+#tour-card .btn.w::after { content: none; }
+.tour-foot { flex-wrap: wrap; }
+
+/* the thumb joysticks: a track centred where the thumb landed, and a knob that follows it */
+.stick {
+  position: fixed;
+  pointer-events: none;
+  display: none;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 4px 14px rgba(18, 48, 74, 0.25);
+}
+.stick.on { display: block; }
+.stick.vertical { width: 56px; height: 196px; }
+.stick.horizontal { width: 196px; height: 56px; }
+.stick .knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  transform: translate(-50%, -50%);
+}
+
+#toast {
+  position: fixed;
+  top: 32%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  /* a tilted yellow sign popping up; directions (.guide) come as green guide signs */
+  font-family: var(--sign-font);
+  font-size: 24px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--sign-ink);
+  background: var(--warn);
+  border: 3px solid var(--sign-ink);
+  border-radius: 8px;
+  padding: 7px 16px 3px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  opacity: 0;
+  white-space: nowrap;
+  --tilt: -2deg;
+}
+#toast.guide { background: var(--guide); color: #fff; border-color: #fff; outline: 3px solid var(--guide); --tilt: 1.5deg; }
+#toast.show { animation: toast 1.4s ease-out forwards; }
+#combo {
+  position: fixed;
+  top: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 14px 2px;
+  border-radius: 7px;
+  border: 2px solid var(--warn);
+  outline: 2px solid var(--sign-ink);
+  background: var(--sign-ink);
+  color: var(--warn);
+  font-family: var(--sign-font);
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+#combo.show { opacity: 0.92; }
+#combo.pop { animation: combo-pop 0.35s ease-out; }
+@keyframes combo-pop {
+  0% { transform: translateX(-50%) scale(1.35); }
+  100% { transform: translateX(-50%) scale(1); }
+}
+@keyframes toast {
+  0% { opacity: 0; transform: translate(-50%, -30%) rotate(var(--tilt)) scale(0.8); }
+  15% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--tilt)) scale(1.05); }
+  80% { opacity: 1; transform: translate(-50%, -55%) rotate(var(--tilt)) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -70%) rotate(var(--tilt)) scale(1); }
+}
+
+/* ---------- Overlays: each screen is a road sign ---------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  /* no backdrop-filter: re-blurring the live WebGL canvas every frame is very costly */
+  background: rgba(185, 226, 255, 0.45);
+  overflow-y: auto;
+}
+/* a sign with its post(s) underneath */
+.sign-stand { display: flex; flex-direction: column; align-items: center; margin: auto; width: min(360px, 100%); }
+.posts { display: flex; justify-content: center; width: 100%; height: 34px; margin-top: -2px; flex: none; }
+.posts.two { justify-content: space-between; width: 62%; }
+.posts i { width: 14px; height: 100%; border-radius: 0 0 3px 3px; background: linear-gradient(90deg, #8c9197, #d9dde1 45%, #7b8086); }
+
+/* the sign face: a coloured panel with a border line inset from its edge */
+.sign {
+  width: 100%;
+  border-radius: 16px;
+  padding: 6px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  font-family: var(--sign-font);
+  text-align: center;
+}
+.sign-in {
+  border: 3px solid currentColor;
+  border-radius: 11px;
+  padding: 14px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.sign.guide { background: var(--guide); color: #fff; }
+.sign.service { background: var(--service); color: #fff; }
+.sign.reg { background: #fff; color: var(--sign-ink); border-radius: 12px; padding: 5px; }
+.sign.reg .sign-in { border-radius: 8px; }
+.card { margin: 0; }
+
+h1, h2 { margin: 0; font-family: var(--sign-font); font-weight: 900; line-height: 1; }
+h1 { font-size: 40px; letter-spacing: 0.01em; text-transform: uppercase; }
+h1 small { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0.25em; opacity: 0.9; margin-bottom: 4px; }
+h2 { font-size: 28px; text-transform: uppercase; }
+.menu-note { margin: 0; font-size: 13px; font-weight: 700; opacity: 0.85; }
+
+/* ---- buttons: everything you can tap is a raised plate, with a thick dark edge under it
+   like a key cap and a › chevron, and it sinks when pressed. Nothing else has that edge. ---- */
+.btn {
+  font-family: var(--sign-font);
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 9px 16px 5px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: transform 0.08s, box-shadow 0.08s;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn::after { content: "›"; font-size: 1.3em; line-height: 0.8; margin-top: -3px; }
+.btn:hover { filter: brightness(1.07); }
+.btn:active { transform: translateY(4px); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+/* white plate */
+.btn.w { background: #fff; color: var(--sign-ink); border: 3px solid var(--sign-ink); box-shadow: 0 5px 0 #1a1a1a, 0 8px 14px rgba(0, 0, 0, 0.3); }
+.btn.w:active { box-shadow: 0 1px 0 #1a1a1a, 0 2px 6px rgba(0, 0, 0, 0.3); }
+/* the main action: green, like a guide sign */
+.btn.g { background: var(--guide); color: #fff; border: 3px solid #fff; outline: 3px solid var(--guide); box-shadow: 0 6px 0 var(--guide-dark), 0 9px 16px rgba(0, 0, 0, 0.35); }
+.btn.g:active { box-shadow: 0 2px 0 var(--guide-dark), 0 3px 6px rgba(0, 0, 0, 0.3); }
+/* red: stop, end */
+.btn.r { background: var(--stop); color: #fff; border: 3px solid #fff; outline: 3px solid var(--stop); box-shadow: 0 6px 0 var(--stop-dark), 0 9px 16px rgba(0, 0, 0, 0.35); }
+.btn.r:active { box-shadow: 0 2px 0 var(--stop-dark); }
+/* black plate (on the yellow tips) */
+.btn.k { background: var(--sign-ink); color: var(--warn); border: 3px solid var(--sign-ink); box-shadow: 0 5px 0 #000, 0 8px 12px rgba(0, 0, 0, 0.3); }
+.btn.k:active { box-shadow: 0 1px 0 #000; }
+/* on a coloured sign: a white-edged plate in the sign's own colour */
+.btn.on-sign { background: rgba(255, 255, 255, 0.14); color: #fff; border: 3px solid #fff; box-shadow: 0 5px 0 rgba(0, 0, 0, 0.45), 0 8px 12px rgba(0, 0, 0, 0.25); }
+.btn.on-sign:active { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); }
+.btn.small { font-size: 14px; padding: 7px 12px 4px; }
+.sign-btns { display: flex; gap: 12px; margin-top: 4px; margin-bottom: 6px; }
+.sign-btns .btn { flex: 1; }
+
+/* ---- the menu: a green guide sign ---- */
+.shield {
+  align-self: center;
+  width: 46px; height: 50px; background: #fff; color: var(--sign-ink); font-weight: 900; font-size: 13px;
+  clip-path: path("M23 0 C30 6 40 6 46 4 L46 26 C46 40 34 47 23 50 C12 47 0 40 0 26 L0 4 C6 6 16 6 23 0 Z");
+  display: grid; place-items: center; padding-top: 6px; line-height: 1;
+}
+.modes { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+/* each mode an exit: a whole raised panel with a round GO chevron */
+.exit {
+  font-family: inherit; color: #fff; cursor: pointer;
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 10px 7px; background: #0a7d52; border: 2px solid rgba(255, 255, 255, 0.9); border-radius: 9px;
+  box-shadow: 0 5px 0 var(--guide-dark), 0 8px 12px rgba(0, 0, 0, 0.25);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.exit:hover { filter: brightness(1.1); }
+.exit:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--guide-dark); }
+.exit-tab { background: #fff; color: var(--guide); font-weight: 900; font-size: 11px; padding: 3px 6px 1px; border-radius: 4px; letter-spacing: 0.04em; white-space: nowrap; }
+.exit-name { flex: 1; text-align: left; font-size: 22px; font-weight: 800; line-height: 1.05; }
+.exit-name small { display: block; font-size: 12.5px; font-weight: 600; opacity: 0.85; }
+.go { width: 34px; height: 34px; flex: none; border-radius: 50%; background: #fff; color: var(--guide); display: grid; place-items: center; font-size: 26px; font-weight: 900; padding-top: 2px; }
+/* a circuit's shape, on its button */
+.circuit { width: 44px; height: 44px; flex: none; }
+.menu-row { display: flex; gap: 10px; }
+.menu-row .btn { flex: 1; font-size: 14px; padding: 7px 8px 4px; }
+/* carrying on an interrupted run: a white plate, so it stands out from the exits */
+#btn-continue { font-size: 15px; white-space: normal; line-height: 1.15; text-align: center; max-width: 100%; }
+
+/* ---- pause: a STOP sign, with its buttons hung underneath as plates ---- */
+.stop {
+  position: relative; width: 220px; height: 220px; flex: none; color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.35));
+}
+.stop::before, .stop::after {
+  content: ""; position: absolute; inset: 0; background: #fff; z-index: -1;
+  clip-path: polygon(29.3% 0, 70.7% 0, 100% 29.3%, 100% 70.7%, 70.7% 100%, 29.3% 100%, 0 70.7%, 0 29.3%);
+}
+.stop::after { inset: 7px; background: var(--stop); }
+.stop { isolation: isolate; font-family: var(--sign-font); }
+.stop h2 { font-size: 56px; letter-spacing: 0.04em; }
+.stop small { font-size: 14px; font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase; margin-top: 4px; }
+.plates { display: flex; flex-direction: column; gap: 16px; margin: 6px 0 12px; width: 200px; }
+
+/* ---- results: a yellow warning diamond over a white regulatory panel ---- */
+.diamond { width: 160px; height: 160px; position: relative; margin-bottom: -50px; z-index: 2; flex: none; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.35)); }
+.diamond::before { content: ""; position: absolute; inset: 0; background: var(--sign-ink); transform: rotate(45deg) scale(0.72); border-radius: 10px; }
+.diamond::after { content: ""; position: absolute; inset: 0; background: var(--warn); transform: rotate(45deg) scale(0.66); border-radius: 8px; }
+.diamond span {
+  position: absolute; inset: 0 34px; display: grid; place-items: center; z-index: 1; color: var(--sign-ink);
+  font-family: var(--sign-font); font-weight: 900; font-size: 17px; text-align: center; line-height: 1.05; text-transform: uppercase;
+}
+#results .sign-in { padding-top: 58px; }
+.res-head { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pill-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.pill { font-size: 15px; font-weight: 700; border-top: 2px solid #ddd; padding: 4px 10px 0; }
+.badge {
+  align-self: center;
+  background: var(--warn);
+  color: var(--sign-ink);
+  border: 2px solid var(--sign-ink);
+  border-radius: 4px;
+  font-weight: 900;
+  font-size: 13px;
+  padding: 3px 8px 1px;
+  animation: pop 0.5s ease-out;
+}
+.big-dist { font-size: 60px; font-weight: 900; line-height: 1; }
+.res-table { width: 100%; border-collapse: collapse; font-size: 15px; font-weight: 700; }
+.res-table td { padding: 5px 2px 3px; border-top: 2px solid #ddd; }
+.res-table td:first-child { text-align: left; }
+.res-table td:last-child { text-align: right; font-variant-numeric: tabular-nums; font-weight: 900; }
+.res-table tr.you td { background: #fff1b8; } /* (you, in a race's finishing order) */
+
+/* ---- settings: a blue motorist-services sign ---- */
+/* The car turns in the scene behind this panel, so keep it out of the way: along the top
+   in portrait, down the left side in landscape, and let the page behind show through. */
+.overlay.prefs {
+  align-items: flex-start;
+  background: none;
+}
+@media (min-aspect-ratio: 1/1) {
+  .overlay.prefs { align-items: center; justify-content: flex-start; }
+}
+.overlay.prefs .card { width: min(380px, 100%); }
+.overlay.prefs .sign-in { gap: 8px; padding: 12px 14px; }
+.pref { text-align: left; padding-top: 7px; border-top: 2px solid rgba(255, 255, 255, 0.5); }
+.pref-label { font-weight: 800; font-size: 16px; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+.svc-icon {
+  width: 32px; height: 32px; flex: none; background: #fff; border-radius: 5px; font-style: normal;
+  display: grid; place-items: center; font-size: 18px; line-height: 1;
+}
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.color-tabs { margin-bottom: 8px; align-items: center; }
+.color-tabs .svc-icon { margin-right: 4px; }
+.prefs-cols, .prefs-col { display: flex; flex-direction: column; gap: 8px; }
+.pref-inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pref-inline .pref-label { margin: 0; }
+.styles { display: flex; flex-wrap: wrap; gap: 6px; }
+/* choices sit raised until picked; the picked one is filled in and looks pressed in */
+.style-chip, .side-chip {
+  font-family: var(--sign-font); font-size: 13px; font-weight: 800; text-transform: uppercase;
+  padding: 5px 9px 2px; border-radius: 6px; cursor: pointer;
+  border: 2px solid #fff; background: var(--chip, rgba(255, 255, 255, 0.12)); color: #fff;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+.style-chip:active, .side-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); }
+.style-chip.selected, .side-chip.selected { background: #fff; color: var(--service); transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.25); }
+.swatch {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+.swatch.selected { box-shadow: 0 0 0 3px var(--service), 0 0 0 6px #fff; }
+.swatch.custom {
+  overflow: hidden;
+  background: conic-gradient(#e84a3a, #f5c518, #2fb36b, #1fb5b5, #2f7fd4, #8a5cd0, #e84a3a);
+}
+.pref-value { font-weight: 700; opacity: 0.8; margin-left: 2px; }
+.pref-slider input[type="range"] { width: 100%; margin: 4px 0 0; accent-color: #fff; touch-action: pan-x; }
+.slider-ends { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; opacity: 0.8; }
+.swatch.custom.selected { box-shadow: 0 0 0 3px var(--service), 0 0 0 6px #fff; }
+.swatch.custom input { position: absolute; inset: -6px; width: 44px; height: 44px; opacity: 0; cursor: pointer; }
+.overlay.prefs .sign-btns { margin-top: 6px; }
+.overlay.prefs .sign-btns .btn.g { flex: 2; }
+
+@media (max-width: 480px) {
+  h1 { font-size: 34px; }
+  .stat .value { font-size: 19px; }
+  .big-dist { font-size: 48px; }
+}
+/* short screens (phones on their side, small windows): no posts, smaller signs */
+@media (max-height: 640px) {
+  .posts { display: none; }
+}
+
+/* settings on a smaller phone held upright: packed closer, so it all fits without scrolling */
+@media (max-height: 800px) and (max-width: 480px) and (orientation: portrait) {
+  .overlay.prefs { padding-top: 8px; padding-bottom: 8px; }
+  .overlay.prefs .sign-in { padding: 7px 12px; gap: 4px; }
+  .overlay.prefs h2 { font-size: 22px; }
+  .prefs-cols, .prefs-col { gap: 5px; }
+  .pref { padding-top: 5px; }
+  .pref-label { font-size: 15px; margin-bottom: 3px; }
+  .pref-inline .pref-label { margin-bottom: 0; }
+  .svc-icon { width: 26px; height: 26px; font-size: 15px; }
+  .style-chip, .side-chip { font-size: 12px; padding: 4px 7px 1px; }
+  .swatches { gap: 6px; }
+  .swatch { width: 27px; height: 27px; }
+  .slider-ends { display: none; }
+  .overlay.prefs .sign-btns { margin: 2px 0 4px; }
+}
+
+/* Landscape phones: the screen is short, so the readouts (time, wanted or cash, score or speed)
+   stay centred along the top on their own, and the meters and the order or chase panel move
+   to the top left, opposite the minimap at the top right, all a bit smaller. */
+@media (max-height: 500px) and (orientation: landscape) {
+  #hud {
+    top: calc(6px + env(safe-area-inset-top));
+    left: 0;
+    right: 0;
+    width: auto;
+    transform: none;
+  }
+  .hud-row { width: min(340px, calc(100% - 140px)); margin: 0 auto; gap: 5px; }
+  .hud-side {
+    position: absolute;
+    left: calc(12px + env(safe-area-inset-left));
+    top: 48px;
+    width: 200px;
+    gap: 4px;
+  }
+  .hud-side .meters { flex-direction: column; gap: 4px; }
+  .stat { padding: 3px 6px; border-radius: 10px; }
+  .stat .label { font-size: 9px; }
+  .stat .value { font-size: 16px; }
+  .stars { font-size: 14px; }
+  .meter { padding: 2px 8px; gap: 6px; }
+  .meter .label { font-size: 9px; }
+  .meter .bar { height: 6px; }
+  .meter-val { font-size: 11px; }
+  .order { gap: 4px; }
+  .order-line { padding: 3px 10px; font-size: 11px; border-radius: 12px; }
+  #btn-mute,
+  #btn-pause { top: calc(4px + env(safe-area-inset-top)); width: 44px; height: 44px; }
+  #btn-mute svg,
+  #btn-pause svg { width: 34px; height: 34px; }
+  #map { top: calc(54px + env(safe-area-inset-top)); bottom: auto; width: 84px; height: 84px; }
+  #zone-hint { font-size: 24px; }
+  #toast { top: 38%; } /* (clear of the guide arrow, under the readouts) */
+
+  /* the menu goes wide instead of tall: the exits two by two */
+  .sign-stand { width: min(640px, 100%); }
+  .sign-in { padding: 8px 12px; gap: 6px; }
+  .shield { display: none; }
+  .menu-card h1 { font-size: 26px; }
+  h1 small { font-size: 10px; margin-bottom: 2px; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .exit { padding: 6px 8px 4px; }
+  .exit-name { font-size: 18px; }
+  .exit-name small { font-size: 11px; }
+  .go { width: 28px; height: 28px; font-size: 22px; }
+  .menu-card .menu-note { font-size: 11px; }
+  .menu-row .btn { padding: 5px 8px 3px; font-size: 13px; }
+  h2 { font-size: 22px; }
+  .btn { padding: 6px 14px 3px; font-size: 15px; }
+
+  /* pause: the stop sign and its plates side by side */
+  #pause .sign-stand { flex-direction: row; justify-content: center; gap: 24px; }
+  .stop { width: 170px; height: 170px; }
+  .stop h2 { font-size: 44px; }
+
+  /* results: the diamond to the left of the panel; in it the score and buttons on the left, the breakdown on the right */
+  #results .sign-stand { flex-direction: row; align-items: center; }
+  .diamond { width: 130px; height: 130px; margin: 0 -24px 0 0; }
+  .diamond span { inset: 0 28px; font-size: 14px; }
+  #results .sign-in { padding-top: 8px; padding-left: 30px; display: grid; grid-template-columns: 1fr 1.25fr; column-gap: 18px; row-gap: 6px; align-items: center; }
+  #results .sign-in > * { grid-column: 1; }
+  #results .sign-in > table { grid-column: 2; grid-row: 1 / span 2; }
+  .res-table { font-size: 13px; }
+  .res-table td { padding: 3px 2px 1px; }
+  .big-dist { font-size: 40px; }
+  #results .sign-btns { gap: 10px; }
+  #results .sign-btns .btn { padding: 6px 8px 3px; font-size: 14px; }
+
+  /* settings: two columns, down the left of the screen (the car turns on the right) */
+  .overlay.prefs { padding-top: 4px; padding-bottom: 4px; }
+  .overlay.prefs .card { width: min(600px, 80vw); }
+  .overlay.prefs .sign-in { padding: 4px 12px; gap: 3px; }
+  .overlay.prefs h2 { font-size: 20px; }
+  .prefs-cols { flex-direction: row; gap: 16px; }
+  .prefs-col { flex: 1; min-width: 0; gap: 4px; }
+  .pref { padding-top: 4px; }
+  .pref-label { font-size: 14px; }
+  .svc-icon { width: 26px; height: 26px; font-size: 15px; }
+  .style-chip, .side-chip { font-size: 11px; padding: 4px 7px 1px; }
+  .swatches { gap: 6px; }
+  .swatch { width: 26px; height: 26px; }
+  .pref-label { margin-bottom: 4px; }
+  .wide-only { display: none; }
+}
+
+/* the loading screen */
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: linear-gradient(#8fc6f2, #d4ecff);
+  transition: opacity 0.5s ease;
+}
+#loading.done { opacity: 0; pointer-events: none; }
+#loading h1 { font-size: 46px; color: var(--ink); }
+#loading h1 span { color: var(--accent); }
+.load-bar {
+  width: min(280px, 70vw);
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(29, 34, 48, 0.15);
+  overflow: hidden;
+}
+#load-fill {
+  width: 3%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.35s ease;
+}
+#load-text { font-size: 16px; font-weight: 600; color: var(--ink-soft); }
