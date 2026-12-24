@@ -438,12 +438,20 @@ export class Links {
       const lift = (r) => r.h + 0.045;
       dash += q.s - p.s;
       if (!p.deck) {
-        // out on the plain: the road, over the river on the bridge
-        const xm = (p.x + q.x) / 2;
-        if (xm > BR0 && xm < BR1) continue; // (the bridge is drawn whole, below)
-        sweep(S, p, q, -HW2, HW2, top, top, UP, ROAD);
+        // out on the plain: the road, over the river on the bridge (drawn whole, below): a piece
+        // reaching onto that is cut off right at its end, so the two meet with no grass between
+        const xm = (p.x + q.x) / 2, dx = q.x - p.x;
+        const ta = Math.abs(dx) > 1e-6 ? clamp01((BR0 - p.x) / dx) : xm > BR0 && xm < BR1 ? 0 : 1;
+        const tb = Math.abs(dx) > 1e-6 ? clamp01((BR1 - p.x) / dx) : xm > BR0 && xm < BR1 ? 1 : 1;
+        const cut = (t) => ({ ...p, x: lerp(p.x, q.x, t), z: lerp(p.z, q.z, t), h: lerp(p.h, q.h, t) });
         const atNorth = p.s > S4 && Math.abs(xm - NORTH.x) < NORTH.hw + 1; // (open on its right, south, where the north link joins)
-        for (const d of [-HW2 + 0.5, HW2 - 0.65]) if (!(atNorth && d > 0)) sweep(P, p, q, d, d + 0.15, lift, lift, UP, WHITE);
+        for (const [u, v] of [[0, Math.min(ta, tb)], [Math.max(ta, tb), 1]]) {
+          if (v - u < 1e-4) continue;
+          const a = cut(u), b = cut(v);
+          sweep(S, a, b, -HW2, HW2, top, top, UP, ROAD);
+          for (const d of [-HW2 + 0.5, HW2 - 0.65]) if (!(atNorth && d > 0)) sweep(P, a, b, d, d + 0.15, lift, lift, UP, WHITE);
+        }
+        // (the centre line carries on over the bridge)
         if (Math.floor(dash / 6) % 2 === 0) sweep(P, p, q, -0.08, 0.08, lift, lift, UP, YELLOW);
         continue;
       }

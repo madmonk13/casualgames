@@ -33,7 +33,7 @@ const MOUTH_HW = 4.6, MOUTH_Y0 = QUAY_Y - 0.8, MOUTH_Y1 = QUAY_Y + 6.1;
 const QD = 220; // from the cliff at the back to the water's edge
 const PIER_HW = 8;
 const PIERS = [{ x: -110, len: 90 }, { x: 0, len: 150, light: true }, { x: 110, len: 90 }];
-const RAIL = 0.9; // the low wall along the water
+const RAIL = 1.0; // the low wall along the water (as high as the seawalls in Just Drive)
 const CONT = { L: 12.2, W: 2.44, H: 2.6 }; // a shipping container
 const CONT_COLORS = [0xc0392b, 0x2f6fbf, 0x2e8b57, 0xe0a33a, 0x7a3e9d, 0xd8dde2, 0x1f4e79, 0xb5651d, 0x5a6470, 0xe8742a];
 

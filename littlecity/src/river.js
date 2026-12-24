@@ -103,7 +103,7 @@ export class River {
       }
     }
     // the culvert's headwalls either side of Harbor Road, each with the dark mouth of its pipe
-    const CONC = C(0xb8b4aa), DARK = C(0x8e8a80), RUST = C(0x5a3b2c), YEL = C(0xf0c21e), INK = C(0x1d2230), ROAD = C(0x55585f);
+    const CONC = C(0xb8b4aa), DARK = C(0x8e8a80), RUST = C(0x5a3b2c), YEL = C(0xf0c21e), INK = C(0x1d2230), ROAD = C(0x55585f), LINE = C(0xf2f2ee);
     for (const s of [-1, 1]) {
       const z = HARBOR_ROAD_Z + s * CULVERT, c = RIVER_XC;
       B.face([c - TOP_HW, PLAIN + 0.3, z], [c + TOP_HW, PLAIN + 0.3, z], [c + BED_HW, BED_Y, z], [c - BED_HW, BED_Y, z], [0, 0, s], CONC);
@@ -126,6 +126,10 @@ export class River {
       const x = (d) => c + s * d, w = hw + 0.6;
       slab(x(da), x(db), ya, yb, zc - w, zc + w, SLAB, CONC);
       B.face([x(da), ya + 0.01, zc - hw], [x(da), ya + 0.01, zc + hw], [x(db), yb + 0.01, zc + hw], [x(db), yb + 0.01, zc - hw], [0, 1, 0], ROAD);
+      // the street's paint carries on across (as the suburb's: a double yellow line, white edges)
+      for (const [za, zb, col] of [[-0.3, -0.12, YEL], [0.12, 0.3, YEL], [-hw + 0.4, -hw + 0.55, LINE], [hw - 0.55, hw - 0.4, LINE]]) {
+        B.face([x(da), ya + 0.03, zc + za], [x(da), ya + 0.03, zc + zb], [x(db), yb + 0.03, zc + zb], [x(db), yb + 0.03, zc + za], [0, 1, 0], col);
+      }
       const yAt = (d) => lerp(ya, yb, (d - da) / (db - da));
       for (const [pa, pb] of [[zc - w, zc - w + 0.35], [zc + w - 0.35, zc + w]]) slab(x(da), x(parapetTo), ya + PARAPET, yAt(parapetTo) + PARAPET, pa, pb, PARAPET, CONC);
       city.addDeck({ cx: x(da), cz: zc, ux: Math.sign(x(db) - x(da)), uz: 0, vx: 0, vz: 1, u0: 0, u1: Math.abs(db - da), v0: -w, v1: w, h0: ya, h1: yb, thick: SLAB });

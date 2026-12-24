@@ -1411,11 +1411,15 @@ export class City {
 
   // (lane: keep this far either side of the middle, east-west, clear for landing a jump in)
   plantPark(cx, cz, h, trees, r, lane = 0) {
-    const n = 10 + Math.floor(r() * 8);
+    const n = 10 + Math.floor(r() * 8), here = [];
     for (let k = 0; k < n; k++) {
       const x = cx + (r() * 2 - 1) * (h - 3), z = cz + (r() * 2 - 1) * (h - 3);
       if (Math.abs(z - cz) < lane) continue;
-      trees.push({ x, z, s: 0.9 + r() * 0.6 });
+      const s = 0.9 + r() * 0.6;
+      // (none growing out of another: the draws stay the same, so the rest of town comes out as before)
+      if (here.some((t) => Math.hypot(t.x - x, t.z - z) < 2)) continue;
+      here.push({ x, z });
+      trees.push({ x, z, s });
       this.addSolid(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 'tree', 3);
     }
   }
