@@ -1,4 +1,4 @@
-"""Dev server for Just Drive: Magic City with caching disabled, so edits show up on reload.
+"""Dev server for Just Drive: Surfside with caching disabled, so edits show up on reload.
 
 Usage: python3 tools/serve.py [port]   (default 5178)
 """
@@ -18,5 +18,5 @@ if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 5178
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     handler = functools.partial(NoCacheHandler, directory=root)
-    print(f"Just Drive: Magic City on http://localhost:{port}")
+    print(f"Just Drive: Surfside on http://localhost:{port}")
     http.server.ThreadingHTTPServer(("", port), handler).serve_forever()

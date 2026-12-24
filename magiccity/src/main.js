@@ -1,4 +1,4 @@
-// Just Drive: Magic City. A made-up Miami (downtown, the bay's causeways, the beach), the same ways to drive it.
+// Just Drive: Surfside. A made-up Miami (downtown, the bay's causeways, the beach), the same ways to drive it.
 //   Delivery: pick up takeout from restaurants and race it to customers before the shift clock runs out.
 //   Getaway:  the police are after you; stay free as long as you can.
 //   Joyride:  no clock, no orders, no police.

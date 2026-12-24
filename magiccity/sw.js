@@ -1,9 +1,9 @@
-// Service worker: lets Just Drive: Magic City install as an app and play offline.
+// Service worker: lets Just Drive: Surfside install as an app and play offline.
 // Game files are network-first (so updates show up as soon as you're online),
 // falling back to the cached copy. Three.js and the font come from CDNs and are
 // cache-first, since those URLs never change.
 
-const CACHE = 'magiccity-v9';
+const CACHE = 'magiccity-v12';
 const SHELL = [
   './', 'index.html', 'style.css', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',

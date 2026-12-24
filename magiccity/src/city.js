@@ -1,4 +1,4 @@
-// The city: Magic City, a made-up Miami (mapdata.js, laid out by tools/design_map.py): downtown
+// The city: Surfside, a made-up Miami (mapdata.js, laid out by tools/design_map.py): downtown
 // on the mainland, the causeways over Biscayne Bay, and the beach. The streets are the ground
 // (asphalt over all the dry land), the blocks between them are raised a kerb's height as
 // sidewalk, and the buildings stand on them. Everything static is merged into a few meshes per
@@ -25,8 +25,8 @@ export const LIMIT = 4000; // (no square edge to town: the seawalls and the barr
 export const WATER_Y = -2.0; // the water's surface, below the street
 export const CHUNK = 320; // the static meshes are split into squares this big, so they can be culled
 const CELL = 16; // spatial hash cell for collision lookups
-const BANK_WALL = 0.9; // the wall along the seawall, this high
-const BARRIER_H = 1.1; // the concrete barrier at the edge of town
+const BANK_WALL = 1.0; // the wall along the seawall, this high
+const BARRIER_H = 2.2; // the barrier round the edge of town (tall and striped, so it shows against the scenery)
 const chunkKey = (x, z) => `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
 export const AREA = [];
 for (let i = 0; i < MAP.area.length; i += 2) AREA.push([MAP.area[i], MAP.area[i + 1]]);
@@ -492,7 +492,7 @@ export class City {
   // ---------- the edges: the riverbank and the Crosstown ----------
   buildEdges(ground, solidB) {
     const sandC = new THREE.Color(0xeedcae);
-    const stone = new THREE.Color(0x9c958a), wallTop = new THREE.Color(0xb8b2a6), concrete = new THREE.Color(0xc9c6bf);
+    const stone = new THREE.Color(0x9c958a), wallTop = new THREE.Color(0xb8b2a6), stripes = [new THREE.Color(0xef7f86), new THREE.Color(0xf4f1ea)]; // (coral and white)
     const onArea = (x, z) => {
       // is (x, z) on the play area's outline (rather than a riverbank)?
       for (let i = 0; i < AREA.length; i++) {
@@ -504,6 +504,7 @@ export class City {
       return false;
     };
     this.bankSegs = []; // [x0, z0, x1, z1] the riverbank, for the minimap and the bridges
+    let stripe = 0;
     for (const L of this.land) {
       if (polyArea(L) < 0) L.reverse();
       // (in pieces of 6 m at most, so the gaps for the bridges come out the right size)
@@ -537,13 +538,20 @@ export class City {
           ground.wall(x0, z0, x1, z1, WATER_Y - 1, 0, stone);
           this.bankSegs.push([x0, z0, x1, z1]);
         }
-        // a wall along the top: stone on the river, a concrete barrier on the Crosstown
-        const h = east ? BARRIER_H : BANK_WALL, t = east ? 0.6 : 0.45, c = east ? concrete : wallTop;
-        // its outer face flush with the bank, the inner one t in
-        const ax = x0 - nx * t, az = z0 - nz * t, bx = x1 - nx * t, bz = z1 - nz * t;
-        solidB.wall(x0, z0, x1, z1, 0, h, c);
-        solidB.wall(bx, bz, ax, az, 0, h, c);
-        solidB.quad([x1, h, z1], [x0, h, z0], [ax, h, az], [bx, h, bz], [0, 1, 0], undefined, c);
+        // a wall along the top: stone on the water; round the edge of town a tall barrier in coral
+        // and white stripes, 3 m each
+        const h = east ? BARRIER_H : BANK_WALL, t = east ? 0.6 : 0.45;
+        const parts = east ? Math.max(1, Math.round(len / 3)) : 1;
+        for (let k = 0; k < parts; k++) {
+          const pa = k / parts, pb = (k + 1) / parts;
+          const sx0 = x0 + (x1 - x0) * pa, sz0 = z0 + (z1 - z0) * pa, sx1 = x0 + (x1 - x0) * pb, sz1 = z0 + (z1 - z0) * pb;
+          const c = east ? stripes[stripe++ % 2] : wallTop;
+          // its outer face flush with the bank, the inner one t in
+          const ax = sx0 - nx * t, az = sz0 - nz * t, bx = sx1 - nx * t, bz = sz1 - nz * t;
+          solidB.wall(sx0, sz0, sx1, sz1, 0, h, c);
+          solidB.wall(bx, bz, ax, az, 0, h, c);
+          solidB.quad([sx1, h, sz1], [sx0, h, sz0], [ax, h, az], [bx, h, bz], [0, 1, 0], undefined, c);
+        }
         // its collision: a turned box along the segment (a little long, so the joints are closed)
         const mx = (x0 + x1) / 2 - (nx * t) / 2, mz = (z0 + z1) / 2 - (nz * t) / 2;
         this.addSolidRotated(mx, mz, t / 2 + 0.05, len / 2 + 0.3, Math.atan2(ux, uz), 'wall', h + 0.4);

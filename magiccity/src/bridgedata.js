@@ -1,4 +1,4 @@
-// Bridges. Magic City's causeways are part of the street network (on fill, at street level), so
+// Bridges. Surfside's causeways are part of the street network (on fill, at street level), so
 // there are none of the old kinds: no bridge closed halfway (DRIVABLE) and none of scenery
 // (SCENERY). Kept so the shared code (bridges.js, city.js, main.js) still has the lists to read.
 

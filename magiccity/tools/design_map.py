@@ -1,4 +1,4 @@
-"""Builds src/mapdata.js for Magic City: a made-up Miami, laid out by hand (no map data).
+"""Builds src/mapdata.js for Surfside: a made-up Miami, laid out by hand (no map data).
 
     python3 tools/design_map.py [out.js]
 
@@ -273,6 +273,31 @@ STYLE = {
 }
 
 
+# No building narrower than this (metres) at its narrowest, nor with any part thinner than half of
+# it: a lot clipped by a street, or cut short at the end of a row, can leave a sliver that stands
+# as a slab only a few metres thick
+MIN_W = 10
+
+
+def min_width(r):
+    """the ring's narrowest extent: the least, over its edges' directions, of its depth across"""
+    best = math.inf
+    for i in range(len(r)):
+        (ax, az), (bx, bz) = r[i - 1], r[i]
+        L = math.hypot(bx - ax, bz - az)
+        if L < 1e-6:
+            continue
+        nx, nz = -(bz - az) / L, (bx - ax) / L
+        d = [(x - ax) * nx + (z - az) * nz for x, z in r]
+        best = min(best, max(d) - min(d))
+    return best
+
+
+def wide_enough(rings):
+    # (2 * area / perimeter: about the thickness of the thinnest arm, for an L or a T)
+    return all(min_width(r) >= MIN_W and 2 * abs(bm.area(r)) / bm.perimeter(r) >= MIN_W / 2 for r in rings)
+
+
 class Taken:
     """the ground already built on, at half a metre, so no two buildings overlap: overlapping
     buildings put two walls in the same plane, and those flicker (z-fighting)"""
@@ -331,7 +356,7 @@ def lay_out(blocks, lot, frame, rnd):
                     ox, oz = gx + rnd.uniform(0, 6), gz + rnd.uniform(0, 6)
                     r = rect(ox, oz, ox + w, oz + l)
                     f = bm.fit_to_lot(r, lot, frame)
-                    if len(f) == 1 and f[0] is r and rnd.random() < 0.8 and taken.free(f):
+                    if len(f) == 1 and f[0] is r and rnd.random() < 0.8 and taken.free(f) and wide_enough(f):
                         taken.take(f)
                         city.append({'h': round(rnd.uniform(6, 11), 1), 'rings': [r], 't': rnd.choice(STUCCO + DECO[:3])})
             continue
@@ -357,8 +382,6 @@ def lay_out(blocks, lot, frame, rnd):
                 e = min(a + w, a1)
                 r = rect(a, q0, e, q1) if long_x else rect(q0, a, q1, e)
                 a = e + gap
-                if e - (e - w) < 6:
-                    continue
                 fitted = bm.fit_to_lot(r, lot, frame)
                 if not fitted or not taken.free(fitted):
                     continue
@@ -366,7 +389,12 @@ def lay_out(blocks, lot, frame, rnd):
                 h = rnd.uniform(*hr)
                 if d == 'towers' and rnd.random() < 0.35:
                     h *= 0.45  # (lower buildings in among the towers)
-                city.append({'h': round(h, 1), 'rings': fitted, 't': rnd.choice(tints)})
+                t = rnd.choice(tints)
+                # (a sliver's left out, its ground left open; still taken, and after its draws, so every
+                # other building comes out as it was)
+                if not wide_enough(fitted):
+                    continue
+                city.append({'h': round(h, 1), 'rings': fitted, 't': t})
     return city
 
 
@@ -434,7 +462,7 @@ def write(out, nodes, edges, blocks, city, water, scen, lands, bg):
         o['t'] = b['t']
     data['beach'] = [bm.flat(r, 1) for r in BEACH]
     with open(out, 'w') as f:
-        f.write('// Magic City: a made-up Miami, laid out by tools/design_map.py.\n')
+        f.write('// Surfside: a made-up Miami, laid out by tools/design_map.py.\n')
         f.write('// Coordinates are metres from the middle of Biscayne Bay: x west, z north (as the game has it).\n')
         f.write('export const MAP = ')
         json.dump(data, f, separators=(',', ':'))

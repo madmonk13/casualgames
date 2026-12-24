@@ -1,5 +1,5 @@
 // Bridges you can drive onto, closed halfway across: each a deck (city.addDeck) rising gently off
-// the bank with railings, then barriers, a gate and a ROAD CLOSED sign. Magic City lists none in
+// the bank with railings, then barriers, a gate and a ROAD CLOSED sign. Surfside lists none in
 // bridgedata.js (its causeways are ordinary streets on filled land), so this builds nothing.
 
 import * as THREE from 'three';
