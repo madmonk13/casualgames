@@ -20,10 +20,13 @@ export const CITY = {
   // that its height: Mount Washington straight up behind the South Side, the North Side's hills
   // a good way back, the Hill beyond the Crosstown
   banks: [[200, 1200, 1], [0, -1500, 2], [-1700, 0, 3]],
-  landHeight({ x, z, d, n, bank, smooth }) {
+  bareSlopes: true, // (Mount Washington's face is wooded: nothing built on the steep slopes past the edge)
+  landHeight({ x, z, d, n, town, bank, smooth }) {
     if (bank === 2) {
-      const foot = 205 - 165 * smooth(640, 720, x); // (x is west)
-      return 0.5 + 125 * smooth(foot, foot + 210, d) + n * smooth(foot, foot + 60, d) * 2;
+      // (and never right at the back of town: the South Side's last buildings get a strip of flat
+      // behind them before the hill goes up)
+      const foot = 205 - 165 * smooth(640, 720, x), back = smooth(24, 120, town); // (x is west)
+      return 0.5 + (125 * smooth(foot, foot + 210, d) + n * smooth(foot, foot + 60, d) * 2) * back;
     }
     if (bank === 1) return 0.5 + 55 * smooth(650, 1250, d) + n * smooth(600, 700, d);
     if (bank === 3) return 0.5 + 70 * smooth(1160, 1500, -x) * (1 - smooth(150, 450, z)) * smooth(40, 160, d) + n * smooth(1160, 1260, -x);

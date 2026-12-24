@@ -462,6 +462,31 @@ def turned(cx, cz, ux, uz, a0, a1, c0, c1):
     return [P(a0, c0), P(a1, c0), P(a1, c1), P(a0, c1)]
 
 
+# No building narrower than this (metres) at its narrowest, nor with any part thinner than half of
+# it: a lot clipped by a street, or cut short at the end of a row, can leave a sliver that stands
+# as a slab only a few metres thick
+MIN_W = 10
+
+
+def min_width(r):
+    """the ring's narrowest extent: the least, over its edges' directions, of its depth across"""
+    best = math.inf
+    for i in range(len(r)):
+        (ax, az), (bx, bz) = r[i - 1], r[i]
+        L = math.hypot(bx - ax, bz - az)
+        if L < 1e-6:
+            continue
+        nx, nz = -(bz - az) / L, (bx - ax) / L
+        d = [(x - ax) * nx + (z - az) * nz for x, z in r]
+        best = min(best, max(d) - min(d))
+    return best
+
+
+def wide_enough(rings):
+    # (2 * area / perimeter: about the thickness of the thinnest arm, for an L or a T)
+    return all(min_width(r) >= MIN_W and 2 * abs(area(r)) / bm.perimeter(r) >= MIN_W / 2 for r in rings)
+
+
 def lay_out(blocks, lot, frame, rnd):
     """buildings for every block: a row (or two, back to back) of lots along its long side, the
     rows turned square to the block's own longest side (the grids here are all at angles)"""
@@ -512,7 +537,12 @@ def lay_out(blocks, lot, frame, rnd):
                 # (never a slab: no taller than five times its depth)
                 thick = min(2 * abs(area(q)) / bm.perimeter(q) for q in fitted) * 2
                 h = min(h, max(10.0, 5 * thick))
-                city.append({'h': round(h, 1), 'rings': fitted, 't': rnd.choice(tints)})
+                t = rnd.choice(tints)
+                # (a sliver's left out, its ground left open; still taken, and after its draws, so every
+                # other building comes out as it was)
+                if not wide_enough(fitted):
+                    continue
+                city.append({'h': round(h, 1), 'rings': fitted, 't': t})
                 built += sum(abs(area(r)) for r in fitted)
         # (EMPTY=1 python3 design_bridgecity.py lists the blocks left mostly bare)
         if os.environ.get('EMPTY') and built < 0.2 * abs(area(b)) and abs(area(b)) > 1500:

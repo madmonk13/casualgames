@@ -56,31 +56,37 @@ export class Backdrop {
       }
     }
     // how far each node is from the water (a chamfer distance over the grid)
-    const dist = new Float32Array(N).fill(1e9);
-    for (let k = 0; k < N; k++) if (kind[k] === 1) dist[k] = 0;
+    // how far each node is from the water (dist), and from town (dTown), in metres
     const D = STEP, DD = STEP * Math.SQRT2;
-    for (let j = 0; j < nz; j++) {
-      for (let i = 0; i < nx; i++) {
-        const k = j * nx + i;
-        if (i > 0) dist[k] = Math.min(dist[k], dist[k - 1] + D);
-        if (j > 0) {
-          dist[k] = Math.min(dist[k], dist[k - nx] + D);
-          if (i > 0) dist[k] = Math.min(dist[k], dist[k - nx - 1] + DD);
-          if (i < nx - 1) dist[k] = Math.min(dist[k], dist[k - nx + 1] + DD);
+    const chamfer = (is) => {
+      const dist = new Float32Array(N).fill(1e9);
+      for (let k = 0; k < N; k++) if (is(k)) dist[k] = 0;
+      for (let j = 0; j < nz; j++) {
+        for (let i = 0; i < nx; i++) {
+          const k = j * nx + i;
+          if (i > 0) dist[k] = Math.min(dist[k], dist[k - 1] + D);
+          if (j > 0) {
+            dist[k] = Math.min(dist[k], dist[k - nx] + D);
+            if (i > 0) dist[k] = Math.min(dist[k], dist[k - nx - 1] + DD);
+            if (i < nx - 1) dist[k] = Math.min(dist[k], dist[k - nx + 1] + DD);
+          }
         }
       }
-    }
-    for (let j = nz - 1; j >= 0; j--) {
-      for (let i = nx - 1; i >= 0; i--) {
-        const k = j * nx + i;
-        if (i < nx - 1) dist[k] = Math.min(dist[k], dist[k + 1] + D);
-        if (j < nz - 1) {
-          dist[k] = Math.min(dist[k], dist[k + nx] + D);
-          if (i < nx - 1) dist[k] = Math.min(dist[k], dist[k + nx + 1] + DD);
-          if (i > 0) dist[k] = Math.min(dist[k], dist[k + nx - 1] + DD);
+      for (let j = nz - 1; j >= 0; j--) {
+        for (let i = nx - 1; i >= 0; i--) {
+          const k = j * nx + i;
+          if (i < nx - 1) dist[k] = Math.min(dist[k], dist[k + 1] + D);
+          if (j < nz - 1) {
+            dist[k] = Math.min(dist[k], dist[k + nx] + D);
+            if (i < nx - 1) dist[k] = Math.min(dist[k], dist[k + nx + 1] + DD);
+            if (i > 0) dist[k] = Math.min(dist[k], dist[k + nx - 1] + DD);
+          }
         }
       }
-    }
+      return dist;
+    };
+    const dist = chamfer((k) => kind[k] === 1);
+    const dTown = CITY.landHeight ? chamfer((k) => kind[k] === 2) : null;
     // which bank each piece of land is on, where the city cares (flooded from a point on each)
     let bank = null;
     if (CITY.banks) {
@@ -125,7 +131,7 @@ export class Backdrop {
         // along the shore (or as the city has it)
         const d = dist[k], n = (hash2(i, j, 41) - 0.5) * 3;
         h[k] = CITY.landHeight
-          ? CITY.landHeight({ x, z, d, n, bank: bank ? bank[k] : 0, smooth })
+          ? CITY.landHeight({ x, z, d, n, town: dTown[k], bank: bank ? bank[k] : 0, smooth })
           : 0.5 + Math.max(0, cityHeight(x, z)) * smooth(0, 90, d) + n * smooth(60, 200, d);
       }
     }
@@ -329,6 +335,16 @@ export class Backdrop {
       let base = Infinity;
       for (const [x, z] of r) base = Math.min(base, this.heightAt(x, z));
       if (base < WATER_Y + 1) return; // (in the river: a bit of an old pier, a barge)
+      // (and where it'd be half buried in a hillside, none, in a city whose steep slopes are left
+      // bare: CITY.bareSlopes)
+      let top = base;
+      for (const [x, z] of r) top = Math.max(top, this.heightAt(x, z));
+      const [mx, mz] = r.reduce(([ax, az], [x, z]) => [ax + x / r.length, az + z / r.length], [0, 0]);
+      top = Math.max(top, this.heightAt(mx, mz));
+      if (CITY.bareSlopes && top - base > Math.max(3, hgt * 0.4)) {
+        this.buried = (this.buried || 0) + 1;
+        return;
+      }
       this._base = base;
       const tint = tints[Math.floor(hash2(n, 3, 9) * tints.length)];
       const y0 = base - 2, y1 = base + hgt;
