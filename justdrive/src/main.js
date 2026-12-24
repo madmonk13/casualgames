@@ -1,4 +1,4 @@
-// Just Drive: one hilly city, three ways to drive it.
+// Just Drive: a city (src/cities.js, chosen before this loads: boot.js), six ways to drive it.
 //   Delivery: pick up takeout from restaurants and race it to customers before the shift clock runs out.
 //   Getaway:  the police are after you; stay free as long as you can.
 //   Joyride:  no clock, no orders, no police.
@@ -6,10 +6,16 @@
 //   Trial:    laps of a circuit on empty streets, against a ghost of your best.
 
 import * as THREE from 'three';
-import { City, streetAt, LANE_W, BLOCKS, BLOCK, RAIL_Z, RAIL_HW, HALF, ROAD_W, SUBURB_STREETS, LIMIT, EDGE_DEPTH, TUNNEL_STREET, TUNNEL_X, TUNNEL_HW, HIGHWAY_FROM, HIGHWAY_STREET, HIGHWAY_HW } from './city.js';
+import { City, WATER_Y } from './city.js';
+import { CITY } from './mapdata.js';
+import { Backdrop } from './backdrop.js';
+import { Bridges } from './bridges.js';
+import { NODES, EDGES, KIND, lanes, nearestRoad, at } from './roads.js';
+import { lanePath, sample } from './traffic.js';
 import { buildCar } from './car.js';
 import { damageLook, steamPoint } from './vehicles.js';
 import { Debris } from './debris.js';
+import { FruitStand, pickSpot } from './fruitstand.js';
 import { setNight, setPoolFade } from './nightlights.js';
 import { setWet } from './look.js';
 import { looseGround } from './ground.js';
@@ -18,26 +24,13 @@ import { Car, CAR_HW, CAR_HL, MAX_HEALTH, GRAVITY, boxOverlap } from './driving.
 import { Traffic } from './traffic.js';
 import { setBumpCity, setBumpPeers, setScarLook, WRECK } from './bump.js';
 import { Signals } from './signals.js';
-import { Construction } from './construction.js';
 import { Skids } from './skids.js';
 import { Deliveries } from './deliveries.js';
 import { Police } from './police.js';
-import { Harbor } from './harbor.js';
-import { Highway } from './highway.js';
-import { LoopTraffic, loopRoute } from './looptraffic.js';
-import { Suburb } from './suburb.js';
-import { Ring } from './ring.js';
-import { Links, NORTH, EAST, spurAlong } from './links.js';
-import { FruitStand, pickSpot } from './fruitstand.js';
-import { HarborRoad } from './harborroad.js';
 import { poseArrow } from './arrow.js';
-import { Relay, AREA_NAMES } from './relay.js';
-import { Trial, gap, lapTime } from './trial.js';
+import { Relay } from './relay.js';
+import { Trial, gap, lapTime, crossing } from './trial.js';
 import { Race, ordinal, FIELD } from './race.js';
-import { Countryside } from './countryside.js';
-import { Rail } from './rail.js';
-import { Stunts } from './stunts.js';
-import { Ball } from './ball.js';
 import { Blobs } from './shadows.js';
 import { Input } from './input.js';
 import { UI, clock, money } from './ui.js';
@@ -47,8 +40,23 @@ import { Environment } from './environment.js';
 import { Sfx } from './audio.js';
 
 const STEP = 1 / 120;
+const WATER_WORD = CITY.water || 'water'; // (what you fly over off a wall: the river, the bay...)
 const CITY_SEED = 7; // the same town every time, so you get to know it
-const START = { x: streetAt(4) - LANE_W * 1.5, z: streetAt(3) + 20, facing: 0 }; // kerb lane, heading north
+// where you start: the kerb lane of the city's start street (CITY.start), heading away from the
+// crossing it names the way it says
+const START = (() => {
+  const { street, cross, toward: [tx, tz] } = CITY.start;
+  const n = crossing(street, cross);
+  const away = (e) => { const o = NODES[e.a === n ? e.b : e.a]; return (o.x - NODES[n].x) * tx + (o.z - NODES[n].z) * tz; };
+  const e = EDGES.filter((e) => e.name === street && (e.a === n || e.b === n)).sort((a, b) => away(b) - away(a))[0];
+  return laneSpot(e, n, 0.35);
+})();
+// a point a share k of the way along the kerb lane of edge e, going from node `from`, facing along it
+function laneSpot(e, from, k) {
+  const dir = e.a === from ? 1 : -1;
+  const L = lanePath(e, dir, Math.max(0, lanes(e, dir) - 1)), p = sample(L, L.len * k, { x: 0, z: 0, fx: 0, fz: 1 });
+  return { x: p.x, z: p.z, facing: Math.atan2(p.fx, p.fz) };
+}
 const COUNT_STEP = 0.6; // seconds per countdown beat
 const WRECK_TIME = 3; // seconds to watch a totaled car roll to a stop
 // Delivery
@@ -70,10 +78,7 @@ const BUSTED_TIME = 2.2; // seconds to watch them close in before the results
 const ROADBLOCK_BONUS = 150; // per star, for getting past a roadblock
 // Joyride stunts: points per second in the air, per second of drift, and per near miss
 const AIR_POINTS = 100, DRIFT_POINTS = 80, NEAR_MISS_POINTS = 0; // (0: no near miss bonus, they just honk at you; it was 50)
-const CHIMNEY_POINTS = 150; // knocking a chimney off a roof (Joyride's stunt points, Getaway's score)
-const RING_POINTS = 250, CARS_POINTS = 200, CRATE_POINTS = 100; // the stunt yard: through the ring of fire, over the parked cars, through the crates
-const FRUIT_POINTS = 250; // driving through the fruit stand (the same)
-const OVER_TRAIN_POINTS = 300, OVER_LINE_POINTS = 120, PLATFORM_POINTS = 100;
+const FRUIT_POINTS = 250; // driving through the fruit stand
 // stunts within COMBO_WINDOW seconds of each other chain into a combo: each one in it is worth
 // COMBO_STEP more of itself than the last, up to COMBO_MAX times
 const COMBO_WINDOW = 3, COMBO_STEP = 0.5, COMBO_MAX = 4;
@@ -150,53 +155,24 @@ await loadStep('Building the city', 0.15);
 const city = new City(scene, CITY_SEED);
 setBumpCity(city); // (so shoved traffic stops at walls, posts and trees)
 const signals = new Signals(scene, city);
-const works = new Construction(scene, city, START);
-// no delivery address inside the roadworks
-city.spots = city.spots.filter((s) => !works.inside(s.x, s.z));
 const traffic = new Traffic(scene, city, signals, LOW ? 18 : 30);
-traffic.works = works;
 const deliveries = new Deliveries(scene, city);
+// a fruit stand on a pavement within reach of the start (a new spot each load), waiting for a car chase
+const fruitSpot = pickSpot(city, START.x, START.z);
+const fruitStand = fruitSpot ? new FruitStand(scene, city, fruitSpot) : null;
 const police = new Police(scene, city);
-await loadStep('Down to the harbor', 0.45);
-const harbor = new Harbor(scene, city); // south of town, through the tunnel
-const highway = new Highway(scene, city); // and the long way round, over town and down the coast
-works.addCones(highway.cones); // (the cones by the broken barriers up on it)
-await loadStep('Out into the country', 0.6);
-const countryside = new Countryside(scene, highway); // the farmland, beach and sea round it all
-await loadStep('Laying out Maple Grove', 0.7);
-const suburb = new Suburb(scene, city, countryside); // Maple Grove, out west
-const ring = new Ring(scene, { city, countryside }); // and the bank round town, drivable all the way round
-const fruitStand = new FruitStand(scene, city, pickSpot(city)); // downtown somewhere (a new spot each load), waiting for a car chase
-police.river = suburb.river; // (a cop that follows you into the river is out of the chase)
-const ball = new Ball(suburb.group, suburb.field); // (on the school's pitch: push it into a goal)
-const harborRoad = new HarborRoad(scene, city); // the fork from the harbor out to it
-const links = new Links(scene, { city, highway, countryside }); // and two more ways onto the highway: off the east of town, and from the stunt yard
-// traffic on the loop out of town (tunnel, harbor road, highway), and both lots together for the
-// physics, the police, the minimap and the stunts
-const loopTraffic = new LoopTraffic(scene, loopRoute(harbor, highway), traffic.honks);
-// and the suburb's own, round Maple Loop
-const suburbTraffic = new LoopTraffic(scene, suburb.trafficRoute, traffic.honks, { count: 8, types: ['sedan', 'hatch', 'suv', 'pickup', 'van', 'motorbike', 'suv', 'hatch'], lanes: 1, closed: true });
-// and a few cars between the two along Harbor Road
-const harborRoadTraffic = new LoopTraffic(scene, harborRoad.trafficRoute((x, z) => suburb.ground(x, z)), traffic.honks, { count: 6, types: ['sedan', 'pickup', 'suv', 'van', 'hatch', 'boxtruck'], lanes: 1 });
-// the railway across it all, its level crossings, and the trains (which the physics treats as
-// very heavy traffic)
-await loadStep('Running the metro', 0.85);
-const rail = new Rail(scene, { city, suburb, countryside });
-for (const t of [traffic, loopTraffic, suburbTraffic, harborRoadTraffic, police]) t.rail = rail;
-// kickers, landing ramps and the stunt yard
-await loadStep('Calling in the traffic', 0.93);
-const stunts = new Stunts(scene, { city, harbor });
-const world = { city, suburb, countryside }; // (for what's under your wheels: ground.js)
-// gulls round the end of the long pier, over the quay, and along the beach beside the coast road
-const gulls = new Gulls(scene, [
-  { ...harbor.pierEnd, y: 24, r: 30, n: 6 }, { x: harbor.pierEnd.x - 60, z: harbor.pierEnd.z + 110, y: 18, r: 34, n: 5 },
-  ...[70, -150, -370].map((z) => ({ x: 468, z, y: 15, r: 26, n: 4 })),
-]);
+await loadStep(CITY.crossing || 'Across the water', 0.45);
+// the bay, the rest of the city round it all, and the bridge off it
+const backdrop = new Backdrop(scene);
+const bridges = new Bridges(scene, city, backdrop);
+await loadStep('Calling in the traffic', 0.9);
+const world = { city }; // (for what's under your wheels: ground.js)
+// gulls over the water, where the city has them
+const gulls = new Gulls(scene, CITY.gulls || []);
 const allTraffic = { vehicles: [], honks: traffic.honks, shove: (v, ...a) => (v.owner || traffic).shove(v, ...a) };
 // (a knocked vehicle can be knocked into any other, parked ones too; and shows its dents)
 setBumpPeers(allTraffic.vehicles, traffic.honks);
 setScarLook((v) => damageLook(v, WRECK));
-suburb.parked.honks = stunts.parked.honks = stunts.yardCars.honks = traffic.honks; // (their alarms)
 // contact shadows under everything that moves: traffic, trains, the police and you
 const carBlobs = new Blobs(scene, 220, 0.5);
 // vehicles lost in the fog aren't drawn (a vehicle's several parts, and there are a lot of them). By
@@ -219,19 +195,11 @@ function updateBlobs() {
   for (const c of police.cops) if (c.active) carBlobs.under(c.model.group, 2.2, 5.0);
   if (race.circuit) for (const R of race.rivals) carBlobs.under(R.mesh, 2.3, 5.0);
   if (car.group.visible) carBlobs.under(car.group, body.box.hw * 2.6, body.box.hl * 2.3);
-  if (suburb.group.visible) carBlobs.add(ball.x, suburb.field.y, ball.z, 1.5, 1.5);
   carBlobs.end();
 }
 function gatherTraffic() {
   allTraffic.vehicles.length = 0;
   for (const v of traffic.vehicles) allTraffic.vehicles.push(v);
-  for (const v of loopTraffic.vehicles) allTraffic.vehicles.push(v);
-  for (const v of suburbTraffic.vehicles) allTraffic.vehicles.push(v);
-  for (const v of harborRoadTraffic.vehicles) allTraffic.vehicles.push(v);
-  if (!empty) for (const v of rail.pool) allTraffic.vehicles.push(v);
-  for (const v of suburb.parked.cars) allTraffic.vehicles.push(v);
-  for (const v of stunts.parked.cars) allTraffic.vehicles.push(v); // (on the ferry)
-  for (const v of stunts.yardCars.cars) allTraffic.vehicles.push(v); // (to jump over)
 }
 // steam out of the wrecks near you
 function steamWrecks(dt) {
@@ -242,51 +210,10 @@ function steamWrecks(dt) {
     smoke.vent(v.x + Math.sin(yaw) * z, v.group.position.y + h, v.z + Math.cos(yaw) * z, dt);
   }
 }
-// no delivery address on the block the highway's ramp takes up
-{
-  const off = (s) => !highway.onRamp(s.x, s.z);
-  city.spots = city.spots.filter(off);
-  deliveries.restaurants = deliveries.restaurants.filter(off);
-  deliveries.homes = deliveries.homes.filter(off);
-  // and the suburb's houses, and its diner
-  for (const s of suburb.spots) (s.restaurant ? deliveries.restaurants : deliveries.homes).push(s);
-}
-// the police's ways out of town after you: down the tunnel, along the highway, and out either of
-// the suburb's streets (round whose own streets they find their way by its nav points)
-{
-  const tunnel = [];
-  for (let z = -HALF - 10; z > harbor.zH - 30; z -= 16) tunnel.push({ x: TUNNEL_X, z, y: harbor.roadH(z), fx: 0, fz: -1 });
-  // (and the links, links.js: the north link up to the spur, which counts as the suburb's; the east
-  // link and the spur off the side of the highway)
-  const north = [], east = [];
-  for (let z = NORTH.z0 + 4; z <= NORTH.z1 + 6; z += 16) north.push({ x: NORTH.x, z, y: city.groundAt(NORTH.x, z), fx: 0, fz: 1 });
-  north.push({ x: NORTH.x, z: NORTH.z1 + 4, y: city.groundAt(NORTH.x, NORTH.z1 + 4), fx: 0, fz: 1 });
-  for (let x = EAST.x0 + 4; x < EAST.x1 + 4; x += 10) east.push({ x, z: EAST.z, y: city.groundAt(x, EAST.z), fx: 1, fz: 0 });
-  const eastRoute = { entry: { i: BLOCKS, j: Math.round((EAST.z + HALF) / BLOCK) }, pts: east, width: EAST.hw, lane: 4.3, zone: 'harbor', stub: true };
-  const onSpur = (p) => links.onSpur(p), spur0 = spurAlong(40);
-  police.setRoutes([
-    { entry: { i: TUNNEL_STREET, j: 0 }, pts: tunnel, width: TUNNEL_HW, lane: 2.6, zone: 'harbor' },
-    { entry: { i: HIGHWAY_FROM, j: HIGHWAY_STREET }, pts: highway.pts.filter((p, k) => k % 3 === 0).map((p) => ({ x: p.x, z: p.z, y: p.h, fx: p.fx, fz: p.fz })), width: HIGHWAY_HW, lane: 6.3, zone: 'harbor',
-      branches: [{ x: EAST.x1 + HIGHWAY_HW, z: EAST.z, route: eastRoute }, { x: spur0.x, z: spur0.z, zone: 'suburb', near: onSpur }] },
-    eastRoute,
-    { entry: { i: TUNNEL_STREET, j: BLOCKS }, pts: north, width: ROAD_W / 2, lane: 4.3, zone: 'suburb', serves: onSpur },
-    ...suburb.entries.map((e, k) => {
-      const end = e.pts[e.pts.length - 1].x, z = e.pts[0].z, pts = [];
-      for (let x = -HALF - ROAD_W / 2 - 4; x > end; x -= 16) pts.push({ x, z, y: suburb.ground(x, z), fx: -1, fz: 0 });
-      pts.push({ x: end, z, y: suburb.ground(end, z), fx: -1, fz: 0 });
-      return { entry: { i: 0, j: SUBURB_STREETS[k] }, pts, width: ROAD_W / 2, lane: 4.3, zone: 'suburb' };
-    }),
-  ], harbor);
-  // (Harbor Road counts as the suburb's, and joins it straight to the harbor)
-  harborRoad.joinNav(suburb.navNodes);
-  links.joinNav(suburb.navNodes);
-  police.addZone('suburb', suburb.navNodes, (p) => suburb.inside(p) || suburb.inFields(p) || harborRoad.contains(p.x, p.z) || onSpur(p), true);
-  police.addLink('harbor', harborRoad.quaySide, 'suburb', harborRoad.roadSide);
-}
 // Relay's checkpoints, all over the map
-const relay = new Relay(scene, { city, harbor, highway, suburb, works, links });
+const relay = new Relay(scene, { city });
 // and the Time Trial's circuits
-const trial = new Trial(scene, { city, highway, suburb, links });
+const trial = new Trial(scene, { city });
 const race = new Race(scene, city);
 const sfx = new Sfx();
 
@@ -379,37 +306,21 @@ function parkAtStart(at = START) {
   steerSmooth = 0;
 }
 
-// Somewhere random to start (Settings: Start, Anywhere): in the kerb lane of a street in town, or
-// of one of Maple Grove's, facing along it. Not on the highway's ramp, at roadworks, or by the
-// railway; the same place as always if nowhere turns up.
+// Somewhere random to start (Settings: Start, Anywhere): in the kerb lane of a street downtown,
+// facing along it (not right by an intersection); the same place as always if nowhere turns up.
 function randomStart() {
-  const pick = (n) => Math.floor(Math.random() * n);
-  for (let tries = 0; tries < 60; tries++) {
-    let x, z, facing, lane;
-    if (Math.random() < 0.75) {
-      // a block of street in town: along a north-south one or an east-west one, either way
-      const c = streetAt(pick(BLOCKS + 1)), along = streetAt(pick(BLOCKS)) + 15 + Math.random() * (BLOCK - 30);
-      const ns = Math.random() < 0.5;
-      [x, z] = ns ? [c, along] : [along, c];
-      facing = (ns ? 0 : Math.PI / 2) + (Math.random() < 0.5 ? 0 : Math.PI);
-      lane = LANE_W * 1.5;
-    } else {
-      // a point along one of Maple Grove's streets, facing the next
-      const n = suburb.navNodes[pick(suburb.navNodes.length)], to = n.nb[pick(n.nb.length)];
-      if (!to || n.s?.entry || n.spur || n.x > -(LIMIT + EDGE_DEPTH) - 10) continue; // (not the roads in from town)
-      [x, z] = [n.x, n.z];
-      facing = Math.atan2(to.x - n.x, to.z - n.z);
-      lane = (n.s?.hw ?? 4) / 2;
-    }
-    // (into the lane on its right-hand side)
-    x -= Math.cos(facing) * lane;
-    z += Math.sin(facing) * lane;
-    if (highway.onRamp(x, z) || works.inside(x, z, 8) || Math.abs(z - RAIL_Z) < RAIL_HW + 12) continue;
-    return { x, z, facing };
+  const streets = EDGES.filter((e) => e.kind === KIND.street && e.len > 50);
+  for (let tries = 0; tries < 30; tries++) {
+    const e = streets[Math.floor(Math.random() * streets.length)];
+    const from = Math.random() < 0.5 ? e.a : e.b, dir = e.a === from ? 1 : -1;
+    if (!lanes(e, dir)) continue;
+    const spot = laneSpot(e, from, 0.25 + Math.random() * 0.5);
+    if (city.insideBuilding(spot.x, spot.z, 2)) continue;
+    return spot;
   }
   return START;
 }
-const startArea = (p) => (p.x < -(LIMIT + EDGE_DEPTH) ? 'suburb' : 'town');
+const startArea = () => 'town';
 
 // Time Trial has the streets to itself: no traffic, and no trains. (on: empty them; otherwise it's
 // all put back, round where you are)
@@ -417,24 +328,17 @@ let empty = false;
 function fillStreets(on = true) {
   empty = !on;
   traffic.reset(body.pos.x, body.pos.z);
-  loopTraffic.reset(body.pos);
-  suburbTraffic.reset(body.pos);
-  harborRoadTraffic.reset(body.pos);
-  rail.reset();
   if (empty) {
-    for (const t of [traffic, loopTraffic, suburbTraffic, harborRoadTraffic]) {
-      for (const v of t.vehicles) {
-        v.path = null;
-        v.group.visible = false;
-      }
+    for (const v of traffic.vehicles) {
+      v.path = null;
+      v.group.visible = false;
     }
-    for (const t of rail.trains) for (const c of t.cars) c.group.visible = false;
   }
-  trafficAway = null; // (shown or hidden afresh)
   gatherTraffic();
 }
 
-const picked = { delivery: DEFAULT_SHIFT, trial: 'harbor', race: 'harbor' }; // what was last chosen for the modes with a choice
+const FIRST_CIRCUIT = Object.keys(CITY.circuits)[0];
+const picked = { delivery: DEFAULT_SHIFT, trial: FIRST_CIRCUIT, race: FIRST_CIRCUIT }; // what was last chosen for the modes with a choice
 
 // mode: which; resume: a saved run to carry on (see snapshotRun), or null for a new one;
 // choice: a shift's length in minutes, or which circuit
@@ -442,21 +346,15 @@ function startRun(mode, resume = null, choice = null) {
   if (!resume) clearRun();
   if (resume) choice = resume.run.shift;
   if (choice && mode in picked) picked[mode] = choice;
-  works.reset(); // (first: a random start keeps clear of the roadworks)
   const circuit = mode === 'race' || mode === 'trial'; // (a circuit's streets are emptied for it)
   parkAtStart(!resume && !circuit && save.start === 'random' ? randomStart() : START);
   skids.clear();
   debris.clear();
-  ball.reset();
+  fruitStand?.reset();
   car.reset();
   fillStreets(!circuit);
   police.reset();
   city.resetKnocks();
-  suburb.resetChimneys();
-  fruitStand.reset();
-  highway.resetHorses();
-  suburb.parked.reset();
-  stunts.reset();
   if (mode === 'delivery') deliveries.reset(body.pos);
   else deliveries.hide();
   if (mode === 'relay') relay.reset(body.pos, startArea(body.pos));
@@ -535,9 +433,6 @@ function applyResume(d) {
   view.pos.copy(body.pos);
   view.facing = body.facing;
   traffic.reset(body.pos.x, body.pos.z);
-  loopTraffic.reset(body.pos);
-  suburbTraffic.reset(body.pos);
-  harborRoadTraffic.reset(body.pos);
   gatherTraffic();
   env.restore(d.env);
   if (d.mode === 'delivery') deliveries.restore(d.deliveries, body.pos);
@@ -717,7 +612,6 @@ function updateRun(dt) {
   handleSmashes();
   handleWater();
   handleAir(dt);
-  handleBall(dt);
   if (body.crashed) return startEnding({ totaled: true });
 
   if (run.mode === 'delivery') updateDelivery(dt);
@@ -741,11 +635,9 @@ function updateRelay(dt) {
     if (e.type === 'reached') {
       run.checkpoints = e.n;
       run.spare += e.spare;
-      if (e.entered) run.gates++;
       sfx.coin();
-      if (e.entered) sfx.chime();
       const c = relay.cp;
-      ui.toast(c.via ? `#${e.n}! Next: ${c.via}` : e.entered ? `#${e.n}! Into ${AREA_NAMES[e.area]}` : `#${e.n}! ${c.limit}s for the next`, c.via || e.entered ? 'guide' : '');
+      ui.toast(`#${e.n}! ${c.name ? `${c.name}: ` : ''}${c.limit}s`);
     } else if (e.type === 'tick') sfx.count(false);
     else if (e.type === 'timeout') {
       relay.events.length = 0;
@@ -1018,61 +910,22 @@ function updateEnding(dt) {
   endRun(run.how);
 }
 
-// chimneys knocked off the roofs: a shower of bricks, no harm done, and a bonus
-const BRICK = new THREE.BoxGeometry(0.24, 0.12, 0.42);
+// the fruit stand: crates, awning and fruit, everywhere, and a bonus
 function handleSmashes() {
   for (const c of body.smashed) {
-    const sm = c.smash;
-    if (sm.kind === 'sawhorse') {
-      // the boards and legs, flying
-      for (const part of highway.horsePieces(sm.k)) debris.throw(part, { x: body.vel.x * (0.5 + Math.random() * 0.5), z: body.vel.z * (0.5 + Math.random() * 0.5) });
-      sfx.thud('barrier');
-      shake = Math.max(shake, 0.15);
-      continue;
+    if (c.smash.kind !== 'fruit' || !fruitStand) continue;
+    for (const part of fruitStand.pieces()) {
+      const k = 0.4 + Math.random() * 0.7;
+      debris.throw(part, { x: body.vel.x * k + (Math.random() - 0.5) * 6, z: body.vel.z * k + (Math.random() - 0.5) * 6 });
     }
-    if (sm.kind === 'fruit') {
-      // crates, awning and fruit, everywhere
-      for (const part of fruitStand.pieces()) {
-        const k = 0.4 + Math.random() * 0.7;
-        debris.throw(part, { x: body.vel.x * k + (Math.random() - 0.5) * 6, z: body.vel.z * k + (Math.random() - 0.5) * 6 });
-      }
-      sfx.thud('crate');
-      sfx.crash(Math.min(10, body.speed));
-      shake = Math.max(shake, 0.25);
-      if (run.mode === 'joyride') stunt('Fruit Salad! 🍉', FRUIT_POINTS);
-      else if (run.mode === 'getaway') {
-        run.score += FRUIT_POINTS;
-        ui.toast(`Fruit Salad! 🍉 +${FRUIT_POINTS}`);
-      } else ui.toast('Fruit Salad! 🍉');
-      continue;
-    }
-    if (sm.kind === 'crates') {
-      for (const part of stunts.cratePieces()) {
-        const k = 0.4 + Math.random() * 0.7;
-        debris.throw(part, { x: body.vel.x * k + (Math.random() - 0.5) * 6, z: body.vel.z * k + (Math.random() - 0.5) * 6 });
-      }
-      sfx.thud('crate');
-      sfx.crash(Math.min(10, body.speed));
-      shake = Math.max(shake, 0.25);
-      if (run.mode === 'joyride') stunt('Special delivery! 📦', CRATE_POINTS);
-      else ui.toast('Special delivery! 📦');
-      continue;
-    }
-    for (let k = 0; k < 7; k++) {
-      const b = new THREE.Mesh(BRICK, suburb.brickMat);
-      b.position.set(sm.x + (Math.random() - 0.5) * 0.9, sm.y + (Math.random() - 0.3) * 2.4, sm.z + (Math.random() - 0.5) * 0.9);
-      b.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-      debris.throw(b, { x: body.vel.x * (0.4 + Math.random() * 0.5), z: body.vel.z * (0.4 + Math.random() * 0.5) });
-    }
-    smoke.sparks({ x: sm.x, y: sm.y, z: sm.z, side: 0 }, body.vel);
     sfx.thud('crate');
     sfx.crash(Math.min(10, body.speed));
     shake = Math.max(shake, 0.25);
-    if (run.mode === 'joyride') stunt('Chimney sweep! 🧱', CHIMNEY_POINTS);
+    if (run.mode === 'joyride') stunt('Fruit Salad! 🍉', FRUIT_POINTS);
     else if (run.mode === 'getaway') {
-      run.score += CHIMNEY_POINTS;
-      ui.toast(`Chimney sweep! 🧱 +${CHIMNEY_POINTS}`);
-    } else ui.toast('Chimney sweep! 🧱');
+      run.score += FRUIT_POINTS;
+      ui.toast(`Fruit Salad! 🍉 +${FRUIT_POINTS}`);
+    } else ui.toast('Fruit Salad! 🍉');
   }
   body.smashed.length = 0;
 }
@@ -1107,28 +960,23 @@ function handleHits() {
     }
   }
   for (const v of traffic.honks) {
-    if (Math.hypot(v.x - body.pos.x, v.z - body.pos.z) < 60) sfx.horn(v.type === 'bus' || v.type === 'boxtruck');
+    const d = Math.hypot(v.x - body.pos.x, v.z - body.pos.z);
+    if (d < 60) {
+      if (v.cable) sfx.clang(1 - d / 70);
+      else sfx.horn(v.type === 'bus' || v.type === 'boxtruck');
+    }
   }
   traffic.honks.length = 0;
 }
 
 // Airtime: a toast for a good jump; a hard landing rattles the food like a bump does
-// (and, while you're up there, whether you went over the metro, or a train on it, and whether you
-// took off from a station platform)
-let airOver = null, airFrom = null, airWater = false, airRing = false, airCars = false;
-const airAt = new THREE.Vector3(); // (where you were last frame)
-const WATER_JUMP_POINTS = 200;
-const RIVER_JUMP_POINTS = 300; // over the gap where the bridge is out (river.js)
+// (and, while you're up there, whether you went out over the river)
+let airOver = null;
+const RIVER_JUMP_POINTS = 300; // off the end of a closed bridge, or the bank, and back onto land
 function handleAir(dt) {
   if (body.airborne) {
-    if (airClock === 0) airFrom = lastGround && rail.onPlatform(lastGround.x, lastGround.z) ? 'platform' : null;
     airClock += dt;
-    const o = rail.overLine(body.pos.x, body.pos.z, body.pos.y);
-    if (o === 'train' || (o && !airOver)) airOver = o;
-    if (stunts.overWater(body.pos.x, body.pos.z)) airWater = true;
-    if (stunts.overCars(body.pos.x, body.pos.z)) airCars = true;
-    if (stunts.throughRing(airAt, body.pos)) airRing = true;
-    if (suburb.river.overGap(body.pos.x, body.pos.z)) airOver = 'river';
+    if (!city.onLand(body.pos.x, body.pos.z) && !bridges.at(body.pos.x, body.pos.z)) airOver = 'river';
   } else {
     if (airClock > 0) {
       // (Joyride scores even a short hop; elsewhere only a real jump gets a callout)
@@ -1136,24 +984,16 @@ function handleAir(dt) {
         run.bestAir = Math.max(run.bestAir, airClock);
         if (run.mode === 'joyride') {
           const list = [[`Air ${airClock.toFixed(1)}s`, Math.round(airClock * AIR_POINTS)]];
-          if (airOver === 'train') list.push(['Over the train', OVER_TRAIN_POINTS]);
-          else if (airOver === 'river') list.push(['Bridge out', RIVER_JUMP_POINTS]);
-          else if (airOver === 'line') list.push(['Over the line', OVER_LINE_POINTS]);
-          if (airFrom === 'platform') list.push(['Platform leap', PLATFORM_POINTS]);
-          if (airRing) list.push(['Ring of fire 🔥', RING_POINTS]);
-          if (airCars && !stunts.overCars(body.pos.x, body.pos.z)) list.push(['Over the cars', CARS_POINTS]);
-          if (airWater) list.push(['Water jump', WATER_JUMP_POINTS]);
+          if (airOver === 'river') list.push([`Over the ${WATER_WORD}`, RIVER_JUMP_POINTS]);
           scoreStunts(list);
-        } else ui.toast(airRing ? 'Ring of fire! 🔥' : airOver === 'train' ? 'Over the train!' : airOver === 'river' ? 'Over the river!' : `Airtime ${airClock.toFixed(1)}s!`);
+        } else ui.toast(airOver === 'river' ? `Over the ${WATER_WORD}!` : `Airtime ${airClock.toFixed(1)}s!`);
         sfx.chime();
       }
       airClock = 0;
-      airOver = airFrom = null;
-      airWater = airRing = airCars = false;
+      airOver = null;
     }
-    if (body.contact) lastGround = { x: body.pos.x, z: body.pos.z };
+    if (body.contact && city.onLand(body.pos.x, body.pos.z) && !bridges.at(body.pos.x, body.pos.z)) lastGround = { x: body.pos.x, z: body.pos.z };
   }
-  airAt.copy(body.pos);
   if (body.landing > 0) {
     sfx.landing(body.landing * 2);
     shake = Math.max(shake, Math.min(0.6, body.landing * 0.05));
@@ -1169,21 +1009,28 @@ const comboMult = () => Math.min(COMBO_MAX, 1 + COMBO_STEP * (combo - 1));
 function stunt(what, points) {
   scoreStunts([[what, points]]);
 }
-// into the harbor off the water jump (or off the ferry): a splash, and you're back on the quay;
-// into the river short of the far side of the bridge: back on the bank you came from
+// into the river (off the bank, off a bridge, or over the barricade): a splash, and you're back on
+// the street nearest where you last had your wheels on the ground, facing along it
 function handleWater() {
-  const river = suburb.river.inWater(body.pos.x, body.pos.z, body.pos.y);
-  if (!river && !stunts.inWater(body.pos.x, body.pos.z, body.pos.y)) return;
+  if (body.pos.y > WATER_Y + 0.6 || city.onLand(body.pos.x, body.pos.z)) return;
   sfx.splash();
   ui.toast('Splash!');
-  const r = river ? suburb.river.respawn(body.vel.x, body.pos.x, body.pos.z) : stunts.respawn;
+  const g = lastGround || START;
+  const n = nearestRoad(g.x, g.z, (e) => e.kind === KIND.street);
+  let r = START;
+  if (n) {
+    // (a little way back from the end of its street, facing away from the water)
+    const s = Math.max(n.e.clear[0] + 4, Math.min(n.e.len - n.e.clear[1] - 4, n.s));
+    const p = at(n.e, s), q = at(n.e, n.e.len / 2);
+    const toward = (q.x - p.x) * p.fx + (q.z - p.z) * p.fz >= 0 ? 1 : -1;
+    r = { x: p.x - p.fz * toward * 1.7, z: p.z + p.fx * toward * 1.7, facing: Math.atan2(p.fx * toward, p.fz * toward) };
+  }
   body.reset(r.x, r.z, r.facing);
   body.pos.y = city.surfaceAt(r.x, r.z, 50);
   prevPos.copy(body.pos);
   prevFacing = body.facing;
   airClock = 0;
-  airOver = airFrom = null;
-  airWater = airRing = airCars = false;
+  airOver = null;
   updateCamera(0, true);
 }
 
@@ -1218,36 +1065,6 @@ function handleDrift(dt) {
   }
 }
 
-// the railway: snapping a level crossing's barrier, or darting across right in front of a train
-function handleRail(events) {
-  if (state !== 'run') return;
-  for (const e of events) {
-    if (e.kind === 'gate') {
-      if (!e.player) continue;
-      sfx.knock();
-      sfx.thud('crate');
-      if (run.mode === 'joyride') stunt('Gate crasher', 40);
-    } else if (e.kind === 'beat') {
-      if (run.mode === 'joyride') stunt('Beat the train', 200);
-      else ui.toast('Beat the train!');
-    }
-  }
-}
-
-// the ball on Maple Grove's pitch: a thump when you hit it; 100 points in Joyride for a goal
-function handleBall(dt) {
-  if (!suburb.group.visible) return;
-  const e = ball.update(dt, body.box, body.pos.y, body.vel);
-  if (!e) return;
-  if (e.kicked && e.kicked > 1.5) sfx.ball(Math.min(1, e.kicked / 20));
-  if (e.goal) {
-    sfx.chime();
-    sfx.horn(false);
-    if (run.mode === 'joyride') stunt('GOAL! ⚽', 100);
-    else ui.toast('GOAL! ⚽');
-  }
-}
-
 // near misses: how close you came to each car you passed; once you're clear of it, as long as you
 // didn't touch it, it honks (and scores, if NEAR_MISS_POINTS isn't 0)
 function handleNearMisses() {
@@ -1277,6 +1094,7 @@ function handleNearMisses() {
       if (v.nearGap < NEAR_GAP && !v.touched) {
         if (NEAR_MISS_POINTS) stunt('Near miss', NEAR_MISS_POINTS);
         if (v.train) sfx.trainHorn(0.9);
+        else if (v.cable) sfx.clang(0.9);
         else sfx.horn(v.type === 'bus' || v.type === 'boxtruck');
       }
       v.nearGap = undefined;
@@ -1616,32 +1434,8 @@ function frameGap(idle) {
 }
 
 const player = { x: 0, z: 0, hw: body.box.hw, hl: body.box.hl, rot: 0, vx: 0, vz: 0 };
-let trafficAway = false; // the traffic's hidden while you're down at the harbor
 const speedLines = document.getElementById('speed-lines');
 let speedLinesShown = 0;
-
-// everything that can knock a roadworks cone flying: you, the police and traffic
-const movers = [];
-const youMover = { box: null, vx: 0, vz: 0, car: body, player: true };
-function coneMovers() {
-  movers.length = 0;
-  if (state === 'run' || state === 'ending') {
-    Object.assign(youMover, { box: body.box, vx: body.vel.x, vz: body.vel.z });
-    movers.push(youMover);
-  }
-  for (const c of police.cops) if (c.active) movers.push(c.mover || (c.mover = { box: null, vx: 0, vz: 0, car: c.body }));
-  for (const c of police.cops) if (c.active) Object.assign(c.mover, { box: c.body.box, vx: c.body.vel.x, vz: c.body.vel.z });
-  for (const v of allTraffic.vehicles) {
-    if (!v.vx && !v.vz) continue; // (stopped, or parked)
-    const m = v.mover || (v.mover = { box: v.box, vx: 0, vz: 0, y: undefined });
-    m.box = v.box;
-    m.vx = v.vx;
-    m.vz = v.vz;
-    m.y = v.y;
-    movers.push(m);
-  }
-  return movers;
-}
 
 let last = performance.now();
 function frame(now) {
@@ -1669,38 +1463,14 @@ function frame(now) {
   player.x = body.pos.x;
   player.z = body.pos.z;
   player.rot = body.facing;
-  // down at the harbor the town's traffic is parked out of sight, and the harbor only shows when
-  // you're near enough to see it
-  harbor.update(player);
-  suburb.update(player);
-  suburb.spin(dt, body);
-  harborRoad.update(player);
-  links.update(body.pos); // (its height too: up on the highway, you can see the spur from anywhere)
-  countryside.update(dt, camera.position);
-  gulls.update(dt, camera.position, harbor.group.visible);
-  fruitStand.update(body.pos);
-  const away = player.z < harbor.mid || player.x < -(LIMIT + EDGE_DEPTH) - 40; // (or out at the suburb)
-  if (away !== trafficAway && !empty) {
-    trafficAway = away;
-    for (const v of traffic.vehicles) v.group.visible = !away;
-  }
+  gulls.update(dt, camera.position, true);
   if (empty) traffic.clock += dt; // (the lights still change)
-  else {
-    if (!away) traffic.update(dt, player);
-    loopTraffic.update(dt, body, camera);
-    suburbTraffic.update(dt, body, camera);
-    harborRoadTraffic.update(dt, body, camera);
-  }
-  if (suburb.group.visible) suburb.parked.update(dt);
-  if (harbor.group.visible) stunts.parked.update(dt);
-  stunts.update(dt, time, body.pos);
-  if (empty) sfx.trainUpdate(Infinity, 0, dt);
-  else handleRail(rail.update(dt, { player: body, cops: police.cops, sfx }));
+  else traffic.update(dt, player);
   gatherTraffic();
   signals.update(traffic.clock);
+  fruitStand?.update(body.pos);
   city.update(time);
   city.updateKnocks(dt);
-  works.update(time, dt, coneMovers());
   const loose = body.contact && body.speed > 5 ? looseGround(body.pos, world) : null;
   smoke.emit(body, dt, loose, env.wet);
   steamWrecks(dt);
@@ -1744,21 +1514,11 @@ function frame(now) {
 }
 
 ui.city = city; // the minimap draws the parks and alleys
-ui.harbor = harbor;
-ui.highway = highway;
-ui.suburb = suburb;
-ui.ring = ring;
-ui.harborRoad = harborRoad;
-ui.links = links;
 ui.relay = relay;
 ui.trial = trial;
 ui.race = race;
-ui.rail = rail;
 parkAtStart();
 traffic.reset(body.pos.x, body.pos.z);
-loopTraffic.reset(body.pos);
-suburbTraffic.reset(body.pos);
-harborRoadTraffic.reset(body.pos);
 gatherTraffic();
 deliveries.hide();
 updateCamera(0, true);
@@ -1767,7 +1527,25 @@ ui.showMenu(save);
   const d = loadRun();
   ui.offerResume(d ? resumeLabel(d) : null);
 }
+// Compile every material's shaders now, not the first time each comes into view (which stalls a
+// frame mid-drive): everything in the scene, the hidden things too (police, rivals, markers...)
+{
+  const hidden = [];
+  scene.traverse((o) => {
+    if (!o.visible) {
+      hidden.push(o);
+      o.visible = true;
+    }
+  });
+  try {
+    if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+    else renderer.compile(scene, camera);
+  } catch (e) {
+    console.warn('shader warm-up', e);
+  }
+  for (const o of hidden) o.visible = false;
+}
 requestAnimationFrame(frame);
 
 // handy for debugging from the console
-window.__justdrive = { input, body, sfx, traffic, signals, works, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, harbor, highway, loopTraffic, countryside, gulls, suburb, suburbTraffic, harborRoad, harborRoadTraffic, links, relay, trial, race, rail, stunts, ball, fruitStand, get bt() { return bt; } };
+window.__justdrive = window.__city = { fruitStand, input, body, sfx, traffic, signals, police, deliveries, city, env, car, get state() { return state; }, get run() { return run; }, renderer, scene, camera, backdrop, bridges, gulls, relay, trial, race, get bt() { return bt; } };

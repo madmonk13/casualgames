@@ -6,7 +6,9 @@ import { gap, lapTime } from './trial.js';
 import { ordinal, FIELD } from './race.js';
 import { DEFAULT_COLORS, DEFAULT_STYLE, STYLE_IDS, DEFAULT_SENSITIVITY, SENS_MIN, SENS_MAX } from './save.js';
 import { STYLES } from './car.js';
-import { BLOCKS, BLOCK, streetAt, HALF, LIMIT, ROAD_W } from './city.js';
+import { MAP, CITY } from './mapdata.js';
+import { EDGES } from './roads.js';
+import { DRIVABLE } from './bridgedata.js';
 import { MAX_HEALTH } from './driving.js';
 
 const $ = (id) => document.getElementById(id);
@@ -99,7 +101,7 @@ const TOURS = {
     DRIVE,
     { t: 'Checkpoints', el: ['#relay'], b: () => '<p>Drive through the glowing <b class="bl">blue</b> checkpoint before its clock runs out, and the next one lights up. No need to stop. Run out of time and the relay\'s over.</p>' },
     { t: 'Finding it', el: ['#map'], b: () => '<p>Follow the arrow over your car, or the blue dot on the map. Each checkpoint gets a little less time than the last.</p>' },
-    { t: 'Out of town', el: ['#relay'], b: () => '<p>Before a checkpoint somewhere else (the harbor, the highway, Maple Grove, Harbor Road, the spur road) you\'ll get one on the way there first: the tunnel, the highway ramp, the road out to the suburb, the fork on the quay, the link road north.</p>' },
+    { t: 'Which street', el: ['#relay'], b: () => '<p>Each checkpoint is named for the street it\'s on. Mind the one-way streets: the traffic does.</p>' },
     damage('and the relay\'s over'),
     PAUSE,
   ],
@@ -650,44 +652,23 @@ export class UI {
     const k = W / 2 / R;
     const tx = (x) => W / 2 - (x - car.pos.x) * k; // +x is to the west on screen (north is +z)
     const tz = (z) => W / 2 - (z - car.pos.z) * k;
-    ctx.fillStyle = '#8f949e';
+    ctx.fillStyle = CITY.mapWater || '#5d7f86'; // (the water)
     ctx.fillRect(0, 0, W, W);
-    this.ring?.drawMap(ctx, tx, tz, k);
-    this.harbor?.drawMap(ctx, tx, tz, k);
-    this.harborRoad?.drawMap(ctx, tx, tz, k);
-    this.suburb?.drawMap(ctx, tx, tz, k, car);
-    ctx.fillStyle = '#c9cbd1';
-    ctx.fillRect(tx(LIMIT), tz(LIMIT), (2 * LIMIT) * k, (2 * LIMIT) * k);
-    // parks and alleys
+    // the town, drawn once to a canvas of its own at this scale, then just copied each frame
+    if (!this.townMap || this.townMap.k !== k) this.townMap = renderTown(k);
+    const T = this.townMap;
+    ctx.drawImage(T.canvas, tx(T.x1), tz(T.z1));
     const city = this.city;
-    if (city) {
-      ctx.fillStyle = '#7cbf5e';
-      for (const key of city.parks) {
-        const [i, j] = key.split(',').map(Number);
-        const x0 = streetAt(i) + ROAD_W / 2, z0 = streetAt(j) + ROAD_W / 2, s = BLOCK - ROAD_W;
-        ctx.fillRect(tx(x0 + s), tz(z0 + s), s * k, s * k);
-      }
-      ctx.fillStyle = '#6e737c';
-      for (const a of city.alleys) ctx.fillRect(tx(a.x1), tz(a.z1), (a.x1 - a.x0) * k, (a.z1 - a.z0) * k);
-      ctx.fillStyle = '#a3a8b0';
-      for (const g of city.garages || []) ctx.fillRect(tx(g.x1), tz(g.z1), (g.x1 - g.x0) * k, (g.z1 - g.z0) * k);
-    }
-    ctx.fillStyle = '#5b5f68';
-    for (let i = 0; i <= BLOCKS; i++) {
-      const s = streetAt(i);
-      ctx.fillRect(tx(s + ROAD_W / 2), tz(HALF + ROAD_W / 2), ROAD_W * k, (2 * HALF + ROAD_W) * k);
-      ctx.fillRect(tx(HALF + ROAD_W / 2), tz(s + ROAD_W / 2), (2 * HALF + ROAD_W) * k, ROAD_W * k);
-    }
-    this.rail?.drawMap(ctx, tx, tz, k);
-    this.links?.drawMap(ctx, tx, tz, k);
-    this.highway?.drawMap(ctx, tx, tz, k);
     this.trial?.drawMap(ctx, tx, tz, k);
     // the landmarks, as little icons
     if (city?.landmarks) {
       ctx.font = '22px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      for (const l of city.landmarks) ctx.fillText({ clock: '🕰️', stadium: '🏟️', mast: '📡', garage: '🅿️', harbor: '⚓' }[l.kind], tx(l.x), tz(l.z));
+      for (const l of city.landmarks) {
+        const icon = { stadium: '🏟️', fountain: '⛲', fort: '🏰' }[l.kind];
+        if (icon) ctx.fillText(icon, tx(l.x), tz(l.z));
+      }
     }
     ctx.fillStyle = '#e8ecf2';
     for (const v of traffic.vehicles) {
@@ -850,4 +831,62 @@ export class UI {
     this.setMode('results');
     this.show('results');
   }
+}
+
+// The Triangle for the minimap: the land, the blocks, the parks, the streets and the bridges as far
+// as they go, drawn at k pixels a metre (+x to the left, as on the map), on a canvas whose top-left
+// corner is the world's (x1, z1)
+function renderTown(k) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < MAP.area.length; i += 2) {
+    x0 = Math.min(x0, MAP.area[i]);
+    x1 = Math.max(x1, MAP.area[i]);
+    z0 = Math.min(z0, MAP.area[i + 1]);
+    z1 = Math.max(z1, MAP.area[i + 1]);
+  }
+  x0 -= 40;
+  z0 -= 40;
+  x1 += 40;
+  z1 += 40;
+  const c = document.createElement('canvas');
+  c.width = Math.ceil((x1 - x0) * k);
+  c.height = Math.ceil((z1 - z0) * k);
+  const ctx = c.getContext('2d');
+  const X = (x) => (x1 - x) * k, Z = (z) => (z1 - z) * k;
+  const poly = (flat) => {
+    ctx.beginPath();
+    for (let i = 0; i < flat.length; i += 2) (i ? ctx.lineTo : ctx.moveTo).call(ctx, X(flat[i]), Z(flat[i + 1]));
+    ctx.closePath();
+    ctx.fill();
+  };
+  ctx.fillStyle = '#5b5f68';
+  for (const L of MAP.land) poly(L);
+  ctx.fillStyle = '#c9cbd1';
+  for (const b of MAP.blocks) poly(b);
+  ctx.fillStyle = '#7cbf5e';
+  for (const p of MAP.parks) poly(p.r);
+  ctx.fillStyle = '#a3a8b0';
+  for (const b of MAP.buildings) for (const r of b.r) poly(r);
+  // the bridges, out as far as the barricade
+  ctx.strokeStyle = '#5b5f68';
+  ctx.lineCap = 'butt';
+  for (const d of DRIVABLE) {
+    ctx.lineWidth = (d.hw * 2 + 3) * k;
+    ctx.beginPath();
+    ctx.moveTo(X(d.a[0]), Z(d.a[1]));
+    ctx.lineTo(X(d.a[0] + d.ux * d.stop), Z(d.a[1] + d.uz * d.stop));
+    ctx.stroke();
+  }
+  // the alleys, narrow and darker
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const e of EDGES) {
+    if (!e.kind) continue;
+    ctx.strokeStyle = '#6e737c';
+    ctx.lineWidth = e.hw * 2 * k;
+    ctx.beginPath();
+    e.pts.forEach((p, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, X(p.x), Z(p.z)));
+    ctx.stroke();
+  }
+  return { canvas: c, k, x1, z1 };
 }

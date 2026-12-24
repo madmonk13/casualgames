@@ -3,7 +3,7 @@
 // one-shot. Browsers only allow audio after a user gesture, so the context starts on the first
 // pointer or key press.
 
-const MUTE_KEY = 'justdrive.muted';
+const MUTE_KEY = 'justdrive.muted'; // (one setting for every city)
 const COIN_STEPS = [0, 2, 4, 7, 9, 12, 14, 16, 19]; // pentatonic climb for coin streaks
 const GEAR = 14; // m/s per gear, for the engine note
 const CABIN_HZ = 650; // how muffled the outside sounds are from in the car (lower: more so)
@@ -457,6 +457,16 @@ export class Sfx {
     const v = 0.08 * vol * vol;
     this.tone(1180, { type: 'triangle', dur: 0.32, vol: v, attack: 0.002, out: this.cabin });
     this.tone(2830, { type: 'sine', dur: 0.14, vol: v * 0.45, attack: 0.002, out: this.cabin });
+  }
+
+  // A streetcar's bell: the driver's ring, a quick run of clangs (vol 0..1, with how close it is)
+  clang(vol) {
+    if (!this.ready || vol <= 0) return;
+    const v = 0.07 * vol * vol;
+    for (const [at, k] of [[0, 1], [0.13, 0.8], [0.26, 1], [0.52, 0.9], [0.65, 0.75]]) {
+      this.tone(1560, { type: 'triangle', at, dur: 0.38, vol: v * k, attack: 0.002, out: this.cabin });
+      this.tone(3710, { type: 'sine', at, dur: 0.12, vol: v * k * 0.4, attack: 0.002, out: this.cabin });
+    }
   }
 
   // A train's horn: two long blasts of a low, slightly sour chord

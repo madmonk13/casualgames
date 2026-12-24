@@ -1,7 +1,13 @@
 // Each mode's bests, and the car's style and colours, stored in localStorage. Every access is guarded so the
 // game still runs (without saving) in private windows or when storage is blocked.
+// Each city keeps its own bests, runs and ghosts, under the name it always has (CITY.save); the
+// preferences (the car, the controls, the view, the graphics) are kept once for them all.
+import { CITY } from './mapdata.js';
 
-const KEY = 'justdrive.save.v1';
+const KEY = `${CITY.save}.save.v1`;
+const PREFS_KEY = 'justdrive.prefs.v1';
+const PREFS = ['style', 'colors', 'steerSensitivity', 'start', 'view', 'arrow', 'bulletTime', 'graphics', 'autoLow', 'autoLowAt'];
+const CIRCUIT_IDS = Object.keys(CITY.circuits);
 
 export const DEFAULT_SENSITIVITY = 1; // steering: 1 = a 70 px slide (or a steering key) is full lock; lower is gentler (see input.js)
 export const SENS_MIN = 0.3;
@@ -21,8 +27,8 @@ export function defaultSave() {
     bestStunts: 0, // Joyride: most stunt points in one ride
     bestRelay: 0, // Relay: most checkpoints in one relay
     longestRelay: 0, // Relay: longest relay, in seconds
-    trials: { harbor: { lap: 0, total: 0 }, tour: { lap: 0, total: 0 } }, // Time Trial: each circuit's best lap and best run, in seconds (0: none yet)
-    races: { harbor: { place: 0, total: 0 }, tour: { place: 0, total: 0 } }, // Race: each circuit's best finish (1st...; 0: none yet) and the time it took
+    trials: Object.fromEntries(CIRCUIT_IDS.map((id) => [id, { lap: 0, total: 0 }])), // Time Trial: each circuit's best lap and best run, in seconds (0: none yet)
+    races: Object.fromEntries(CIRCUIT_IDS.map((id) => [id, { place: 0, total: 0 }])), // Race: each circuit's best finish (1st...; 0: none yet) and the time it took
     plays: 0,
     intros: { delivery: true, getaway: true, joyride: true, relay: true, trial: true, race: true }, // show each mode's intro tips when it starts
     style: DEFAULT_STYLE, // preference: the car's body style
@@ -53,9 +59,11 @@ function cleanBests(defaults, saved) {
 
 export function loadSave() {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultSave();
-    const save = { ...defaultSave(), ...JSON.parse(raw) };
+    const raw = localStorage.getItem(KEY), prefs = localStorage.getItem(PREFS_KEY);
+    if (!raw && !prefs) return defaultSave();
+    // (the preferences shared by every city over this one's own; before they were shared, each
+    // city kept its own, and this city's stand until they're next changed)
+    const save = { ...defaultSave(), ...JSON.parse(raw || '{}'), ...JSON.parse(prefs || '{}') };
     save.colors = cleanColors(save.colors);
     // (shifts were all two minutes before: that best carries over)
     if (save.bestCash !== undefined) save.shifts = { ...save.shifts, 2: { cash: save.bestCash, drops: save.bestDrops } };
@@ -90,7 +98,7 @@ export function loadGraphics() {
 // The run in progress, kept apart from the scores and settings: saved every few seconds (and
 // whenever the page goes out of sight), so a run survives a reload or the tablet dropping the app
 // in the background. Older than a few hours, it's let go.
-const RUN_KEY = 'justdrive.run.v1';
+const RUN_KEY = `${CITY.save}.run.v1`;
 const RUN_MAX_AGE = 6 * 3600 * 1000;
 export function loadRun() {
   try {
@@ -119,7 +127,7 @@ export function clearRun() {
 // Time Trial's ghosts: each circuit's best lap as it was driven (see trial.js), kept apart from the
 // scores, being a lot bigger. checkpoints: how many the circuit has (a lap of one that's changed
 // since is no use)
-const GHOST_KEY = 'justdrive.ghost.v1.';
+const GHOST_KEY = `${CITY.save}.ghost.v1.`;
 export function loadGhost(id, checkpoints) {
   try {
     const g = JSON.parse(localStorage.getItem(GHOST_KEY + id));
@@ -141,6 +149,7 @@ export function writeGhost(id, ghost) {
 export function writeSave(save) {
   try {
     localStorage.setItem(KEY, JSON.stringify(save));
+    localStorage.setItem(PREFS_KEY, JSON.stringify(Object.fromEntries(PREFS.map((k) => [k, save[k]]))));
   } catch {
     // storage unavailable; scores last for this session only
   }

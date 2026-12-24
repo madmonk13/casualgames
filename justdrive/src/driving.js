@@ -74,7 +74,7 @@ const LAND_DAMAGE = 2.5; // ...this much per m/s over
 const CONK_DECEL = 7; // engine dead, rolling to a stop
 // how heavy traffic is to shove, by type (and you: handling.mass). In a hit the lighter one gives
 // more: shoved further and its speed changed more, and the damage goes with how much yours changed
-export const VEHICLE_MASS = { motorbike: 0.25, sedan: 1, hatch: 0.9, suv: 1.15, pickup: 1.2, van: 1.3, boxtruck: 2.2, bus: 3, semi: 4, train: 40 };
+export const VEHICLE_MASS = { motorbike: 0.25, sedan: 1, hatch: 0.9, suv: 1.15, pickup: 1.2, van: 1.3, boxtruck: 2.2, bus: 3, semi: 4, cablecar: 3.5, streetcar: 4.5, train: 40 };
 const SLEW_SHARE = 0.35, SLEW_MAX = 3, SLEW_GRIP = 3.5; // a hit off-centre turns you: this much of a free body's spin, at most this fast (rad/s), stopped this quickly by the tyres
 const VEHICLE_HURT = 1.15; // (per m/s your speed changes in a hit with a vehicle)
 const TRAIN_HARD = 8; // (and a train hits that much harder: a moving one totals you)
@@ -89,6 +89,7 @@ const near = [];
 // half width across, half length along, rot the yaw (forward axis (sin rot, cos rot)). On overlap
 // fills out with the unit normal to push box a out along (away from b) and how far.
 export function boxOverlap(a, b, out) {
+  if (b.poly) return polyOverlap(a, b, out);
   const dx = b.x - a.x, dz = b.z - a.z;
   let best = Infinity;
   for (const box of [a, b]) {
@@ -107,6 +108,42 @@ export function boxOverlap(a, b, out) {
       }
     }
   }
+  out.depth = best;
+  return true;
+}
+
+// A box against a convex polygon (b.poly: [x, z, ...] counter-clockwise, b.axes its edges'
+// outward normals): separating axes are the box's two and the polygon's edges'
+function polyOverlap(a, b, out) {
+  const P = b.poly, A = b.axes;
+  const sa = Math.sin(a.rot), ca = Math.cos(a.rot);
+  let best = Infinity;
+  const test = (lx, lz) => {
+    const ra = a.hw * Math.abs(ca * lx - sa * lz) + a.hl * Math.abs(sa * lx + ca * lz);
+    const ca0 = a.x * lx + a.z * lz;
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < P.length; i += 2) {
+      const d = P[i] * lx + P[i + 1] * lz;
+      if (d < lo) lo = d;
+      if (d > hi) hi = d;
+    }
+    // push a along +l (out past hi) or -l (out past lo), whichever is shorter
+    const up = hi - (ca0 - ra), down = ca0 + ra - lo;
+    if (up <= 0 || down <= 0) return false;
+    if (up < best) {
+      best = up;
+      out.nx = lx;
+      out.nz = lz;
+    }
+    if (down < best) {
+      best = down;
+      out.nx = -lx;
+      out.nz = -lz;
+    }
+    return true;
+  };
+  if (!test(ca, -sa) || !test(sa, ca)) return false;
+  for (let i = 0; i < A.length; i += 2) if (!test(A[i], A[i + 1])) return false;
   out.depth = best;
   return true;
 }

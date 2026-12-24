@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Just Drive</title>
-  <meta name="description" content="Drive a hilly city full of traffic five ways: race takeout to customers in Delivery, shake off the police in Getaway, beat the clock to checkpoint after checkpoint in Relay, chase your own best lap in Time Trial, race five rivals round a circuit, or just cruise in Joyride.">
+  <meta name="description" content="Pick a city (Pittsburgh, San Francisco, Miami or Seattle, loosely, or the original Little City) and drive it full of traffic six ways: race takeout to customers in Delivery, shake off the police in Getaway, beat the clock to checkpoint after checkpoint in Relay, chase your own best lap in Time Trial, race five rivals round a circuit, or just cruise in Joyride.">
   <meta name="theme-color" content="#1d2230">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -97,7 +97,7 @@
     <div class="sign-stand">
       <div class="sign guide menu-card"><div class="sign-in">
         <div class="shield" aria-hidden="true">JD<br>1</div>
-        <h1><small>Welcome to</small>Just Drive</h1>
+        <h1 id="menu-title"><small>Welcome to</small>Just Drive</h1>
         <!-- a run that was interrupted (a reload, or the app closed in the background) -->
         <button id="btn-continue" class="btn w hidden"></button>
         <div class="modes">
@@ -113,6 +113,21 @@
           <button id="btn-prefs" class="btn on-sign">⚙ Settings</button>
           <button id="btn-reset" class="btn on-sign">Reset scores</button>
         </div>
+        <div class="menu-row"><button id="btn-city" class="btn on-sign">Change city</button></div>
+      </div></div>
+      <div class="posts two" aria-hidden="true"><i></i><i></i></div>
+    </div>
+  </div>
+
+  <!-- Which city: shown before anything's loaded (boot.js fills it in from src/cities.js) -->
+  <div id="cities" class="overlay hidden">
+    <div class="sign-stand">
+      <div class="sign guide menu-card"><div class="sign-in">
+        <div class="shield" aria-hidden="true">JD<br>1</div>
+        <h1><small>Welcome to</small>Just Drive</h1>
+        <p class="menu-note">Which city?</p>
+        <div id="city-choices" class="modes"></div>
+        <p class="menu-note"><span class="hint-keys">1–5 pick a city</span></p>
       </div></div>
       <div class="posts two" aria-hidden="true"><i></i><i></i></div>
     </div>
@@ -277,7 +292,7 @@
   <button id="btn-mute" class="small-btn" aria-label="Mute sound"></button>
   <button id="btn-pause" class="small-btn hidden" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.2"/><rect x="14" y="4" width="5" height="16" rx="1.2"/></svg></button>
 
-  <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/boot.js"></script>
   <script>
     // installable / offline support (service workers need https or localhost)
     if ('serviceWorker' in navigator && window.isSecureContext) {

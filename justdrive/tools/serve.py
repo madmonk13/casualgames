@@ -1,6 +1,6 @@
 """Dev server for Just Drive with caching disabled, so edits show up on reload.
 
-Usage: python3 tools/serve.py [port]   (default 5176)
+Usage: python3 tools/serve.py [port]   (default 5196)
 """
 import functools
 import http.server
@@ -15,7 +15,7 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 5176
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 5196
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     handler = functools.partial(NoCacheHandler, directory=root)
     print(f"Just Drive on http://localhost:{port}")

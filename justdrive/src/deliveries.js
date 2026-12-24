@@ -26,9 +26,9 @@ const UP = new THREE.Vector3(0, 1, 0), tmpN = new THREE.Vector3();
 
 // stand a marker on the road at a spot
 export function placeMarker(m, spot) {
-  // (a spot out of town carries its own height, on flat ground)
+  // (a spot can carry its own height: out of town, on flat ground)
   m.group.position.set(spot.x, spot.y ?? heightAt(spot.x, spot.z), spot.z);
-  m.pad.quaternion.setFromUnitVectors(UP, spot.y != null ? UP : normalAt(spot.x, spot.z, tmpN));
+  m.pad.quaternion.setFromUnitVectors(UP, spot.y != null ? UP : normalAt(spot.x, spot.z, tmpN)); // (tipped to the hill)
 }
 
 function labelTexture() {

@@ -1,16 +1,20 @@
 // Service worker: lets Just Drive install as an app and play offline.
+// Each city's map and settings (cities/<id>/) are cached the first time that city's played, so
+// the download is just the cities you drive; once played, a city works offline too.
 // Game files are network-first (so updates show up as soon as you're online),
 // falling back to the cached copy. Three.js and the font come from CDNs and are
 // cache-first, since those URLs never change.
 
-const CACHE = 'just-drive-v128';
+const CACHE = 'justdrive-city-v1'; // (not 'justdrive-v…': that was Little City's, before it moved)
 const SHELL = [
   './', 'index.html', 'style.css', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
-  'src/main.js', 'src/city.js', 'src/driving.js', 'src/traffic.js', 'src/signals.js', 'src/construction.js', 'src/skids.js', 'src/deliveries.js', 'src/police.js', 'src/vehicles.js', 'src/car.js',
-  'src/ui.js', 'src/scenery.js', 'src/save.js', 'src/rng.js', 'src/input.js', 'src/audio.js',
-  'src/environment.js', 'src/nightlights.js', 'src/harbor.js', 'src/highway.js', 'src/looptraffic.js', 'src/countryside.js', 'src/suburb.js', 'src/harborroad.js', 'src/relay.js', 'src/rail.js', 'src/stunts.js', 'src/shadows.js', 'src/look.js', 'src/bump.js', 'src/rider.js', 'src/ball.js', 'src/parked.js', 'src/debris.js', 'src/river.js', 'src/wings.js', 'src/ring.js',
-  'src/fruitstand.js', 'src/links.js', 'src/ground.js', 'src/gulls.js', 'src/trial.js', 'src/arrow.js', 'src/race.js',
+  'src/arrow.js', 'src/audio.js', 'src/boot.js', 'src/cities.js', 'src/backdrop.js', 'src/bridgedata.js', 'src/bridges.js', 'src/bump.js',
+  'src/car.js', 'src/city.js', 'src/debris.js', 'src/deliveries.js', 'src/driving.js', 'src/environment.js', 'src/fruitstand.js',
+  'src/ground.js', 'src/gulls.js', 'src/input.js', 'src/look.js', 'src/main.js', 'src/mapdata.js',
+  'src/nightlights.js', 'src/police.js', 'src/race.js', 'src/relay.js', 'src/rider.js', 'src/rng.js',
+  'src/roads.js', 'src/save.js', 'src/scenery.js', 'src/shadows.js', 'src/signals.js', 'src/signs.js',
+  'src/skids.js', 'src/traffic.js', 'src/trial.js', 'src/ui.js', 'src/vehicles.js',
 ];
 const CDN = [
   'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
@@ -26,7 +30,8 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))),
+    // (only this game's own old caches: the other games on the same site keep theirs)
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('justdrive-city-') && k !== CACHE).map((k) => caches.delete(k)))),
   );
   self.clients.claim();
 });

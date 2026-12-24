@@ -1,9 +1,14 @@
 // Time of day and weather. A day/night cycle recolours the sky, fog, lights and clouds
 // (no extra lights: night is a bright moonlit blue so the road stays easy to read),
-// and rain showers come and go. Rain is one Points object animated entirely in the vertex
+// and rain showers come and go, as often and as hard as the city's settings say (CITY.weather).
+// Some cities have fog too (CITY.fog): in most mornings, and banks of it rolling in off the water
+// now and then, closing in the view and greying the sky. Out on the horizon, in the same far-off
+// ring as the hills, a city can have its landmarks (CITY.horizon): the Golden Gate and Alcatraz,
+// or Mount Rainier and the Olympics. Rain is one Points object animated entirely in the vertex
 // shader (each point drawn as a thin streak), wrapped in a box that travels with the camera.
 
 import * as THREE from 'three';
+import { CITY } from './mapdata.js';
 
 export const DAY_LENGTH = 1200; // seconds for a full day and night
 const SNOW_DESKTOP = 5000;
@@ -39,15 +44,29 @@ const SKY_DIST = 1400;
 // into the horizon colour at its foot, the far one hazier.
 const HILLS_AT = 0.86;
 const HILL = new THREE.Color(0x5f7d63); // their colour, before the haze
-const RIDGES = [
+const RIDGES = CITY.ridges || [
   { r: 1, lo: 0.018, hi: 0.1, haze: 0.4, seed: 1.7, n: 200 },
   { r: 0.93, lo: 0.006, hi: 0.06, haze: 0.2, seed: 5.3, n: 160 },
 ];
+const WEATHER = CITY.weather || { first: 90, shower: [25, 25], strength: [0.4, 0.6], dry: [120, 120] };
+const FOG = CITY.fog; // (null: no fog in this city)
 // The light follows the same sweep from left to right so shadows swing through the day,
 // but it stays behind the player, high enough to keep the course front-lit and shadows short.
 const LIGHT_ELEV_MIN = THREE.MathUtils.degToRad(32);
 const LIGHT_ELEV_MAX = THREE.MathUtils.degToRad(58);
-const HANDOVER = 0.04; // share of the cycle over which the light swaps between sun and moon
+const HANDOVER = 0.04;
+// The fog: how far you can see when it's thickest, and its colour (by day, by night)
+const FOG_FAR_THICK = 210, FOG_NEAR_THICK = 25;
+const FOG_DAY = new THREE.Color(0xdfe5ea), FOG_NIGHT = new THREE.Color(0x4a5670);
+// Far-off landmarks, in the hills' units (see HILLS_AT): which way (x west, z north), how far out in
+// the ring, and their colours before the haze. The fog bank sits in front of them all.
+const RAINIER = { dir: [-0.55, -0.83], r: 0.97, color: new THREE.Color(0x56667a), haze: 0.32 };
+const OLYMPICS = { dir: [0.97, 0.25], r: 0.985, color: new THREE.Color(0x4f6075), haze: 0.42 };
+const SNOW = new THREE.Color(0xf4f6fa);
+const GATE = { dir: [0.866, 0.5], r: 0.9, color: new THREE.Color(0xb8402c), haze: 0.28 };
+const ROCK = { dir: [-0.09, 0.996], r: 0.89, color: new THREE.Color(0x5c5e4c), haze: 0.18, size: 1.9 };
+const ROCK_TOP = new THREE.Color(0xd8d2c2);
+const BANK_R = 0.86, BANK_N = 160; // share of the cycle over which the light swaps between sun and moon
 
 // Where a body sits on the arc; theta 0 = rising, PI/2 = highest, PI = setting.
 function arc(theta, out) {
@@ -235,6 +254,7 @@ export class Environment {
     this.tmpB = new THREE.Vector3();
     scene.add(this.sky);
     this.buildHills();
+    this.buildLandmarks();
 
     // rain
     const count = matchMedia('(pointer: coarse)').matches ? SNOW_MOBILE : SNOW_DESKTOP;
@@ -271,7 +291,7 @@ export class Environment {
 
     // weather: alternate clear spells and showers of varying strength
     this.snowing = false;
-    this.weatherTimer = 90; // the first shower comes a minute and a half in
+    this.weatherTimer = WEATHER.first; // the first shower
     this.snowTarget = 0;
     this.camPrev = new THREE.Vector3();
     this.camVel = new THREE.Vector3();
@@ -280,17 +300,28 @@ export class Environment {
     this.snowLevel = 0;
     this.wet = 0; // how wet the ground is: soaks in as it rains, dries off slowly afterwards
     this.forced = null;
+    // the fog: banks rolling in and out (fogBank), on top of the morning fog
+    this.fogging = false;
+    this.fogTimer = FOG ? FOG.first : Infinity;
+    this.fogBank = 0;
+    this.fogTarget = 0;
+    this.fogLevel = 0;
+    this.fogCol = new THREE.Color();
   }
 
   // for resuming after a reload: the time of day and the weather
   snapshot() {
-    return { clock: this.clock, snowing: this.snowing, weatherTimer: this.weatherTimer, snowTarget: this.snowTarget, snowLevel: this.snowLevel, wet: this.wet };
+    return {
+      clock: this.clock, snowing: this.snowing, weatherTimer: this.weatherTimer, snowTarget: this.snowTarget, snowLevel: this.snowLevel, wet: this.wet,
+      fogging: this.fogging, fogTimer: this.fogTimer, fogTarget: this.fogTarget, fogBank: this.fogBank,
+    };
   }
 
   restore(d) {
     if (!d) return;
-    for (const k of ['clock', 'weatherTimer', 'snowTarget', 'snowLevel', 'wet']) if (Number.isFinite(d[k])) this[k] = d[k];
+    for (const k of ['clock', 'weatherTimer', 'snowTarget', 'snowLevel', 'wet', 'fogTimer', 'fogTarget', 'fogBank']) if (Number.isFinite(d[k])) this[k] = d[k];
     this.snowing = !!d.snowing;
+    this.fogging = !!d.fogging;
   }
 
   // 0..1 through the day, 0 = sunrise
@@ -300,6 +331,11 @@ export class Environment {
 
   setPhase(t) {
     this.clock = ((t % 1) + 1) % 1 * DAY_LENGTH;
+  }
+
+  // Debug/override: a number 0..1 pins the fog at that thickness, null hands it back to the weather.
+  setFog(level) {
+    this.fogForced = level;
   }
 
   // Debug/override: a number 0..1 pins the rain at that strength, null hands it back to the weather.
@@ -322,13 +358,25 @@ export class Environment {
     this.weatherTimer -= dt;
     if (this.weatherTimer <= 0) {
       this.snowing = !this.snowing;
-      this.snowTarget = this.snowing ? 0.4 + Math.random() * 0.6 : 0;
-      // (showers of 25–50 s, dry spells of 2–4 min: rain about a fifth of the time)
-      this.weatherTimer = this.snowing ? 25 + Math.random() * 25 : 120 + Math.random() * 120;
+      this.snowTarget = this.snowing ? WEATHER.strength[0] + Math.random() * WEATHER.strength[1] : 0;
+      this.weatherTimer = this.snowing ? WEATHER.shower[0] + Math.random() * WEATHER.shower[1] : WEATHER.dry[0] + Math.random() * WEATHER.dry[1];
     }
     const target = this.forced ?? this.snowTarget;
     this.snowLevel += (target - this.snowLevel) * Math.min(1, dt * 0.25);
     if (Math.abs(target - this.snowLevel) < 0.002) this.snowLevel = target;
+    // fog banks: clear spells, then one rolls in for a while
+    this.fogTimer -= dt;
+    if (this.fogTimer <= 0) {
+      this.fogging = !this.fogging;
+      this.fogTarget = this.fogging ? FOG.thick[0] + Math.random() * FOG.thick[1] : 0;
+      this.fogTimer = this.fogging ? FOG.bank[0] + Math.random() * FOG.bank[1] : FOG.clear[0] + Math.random() * FOG.clear[1];
+    }
+    this.fogBank += (this.fogTarget - this.fogBank) * Math.min(1, dt * 0.12);
+    // and the morning fog, in from before dawn and burnt off by late morning
+    const ph = this.phase;
+    const clamp01 = (x) => Math.min(1, Math.max(0, x));
+    const morning = ph > 0.85 ? smooth(clamp01((ph - 0.85) / 0.12)) : 1 - smooth(clamp01((ph - 0.06) / 0.16));
+    this.fogLevel = this.fogForced ?? (FOG ? Math.min(1, Math.max(this.fogBank, morning * FOG.morning)) : 0);
     const soak = Math.min(1, this.snowLevel * 1.6);
     this.wet = soak > this.wet ? Math.min(soak, this.wet + dt / SOAK) : Math.max(soak, this.wet - dt / DRY);
   }
@@ -367,6 +415,160 @@ export class Environment {
     this.sky.add(this.hills);
   }
 
+  // The city's far-off landmarks, and the fog bank on the water: children of the hills, so they're
+  // scaled with them. Each landmark is built in its own frame (u along it, y up, w across) at its
+  // place in the ring, out of thin boxes.
+  buildLandmarks() {
+    const mat = () => new THREE.MeshBasicMaterial({ fog: false, side: THREE.DoubleSide, toneMapped: false });
+    const piece = (L, ang) => {
+      const pos = [];
+      const [dx, dz] = L.dir, c = Math.hypot(dx, dz), ox = (dx / c) * L.r, oz = (dz / c) * L.r;
+      // u: along the landmark, turned ang off square-on to the view; w: across it
+      const ux = -dz / c, uz = dx / c, ca = Math.cos(ang), sa = Math.sin(ang);
+      const Ux = ux * ca + (dx / c) * sa, Uz = uz * ca + (dz / c) * sa, Wx = -Uz, Wz = Ux;
+      const P = (u, y, w) => [ox + Ux * u + Wx * w, y, oz + Uz * u + Wz * w];
+      const box = (u0, y0, w0, u1, y1, w1) => {
+        const v = [];
+        for (const [u, y, w] of [[u0, y0, w0], [u1, y0, w0], [u1, y1, w0], [u0, y1, w0], [u0, y0, w1], [u1, y0, w1], [u1, y1, w1], [u0, y1, w1]]) v.push(P(u, y, w));
+        for (const f of [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7]]) pos.push(...v[f[0]], ...v[f[1]], ...v[f[2]], ...v[f[0]], ...v[f[2]], ...v[f[3]]);
+      };
+      // a thin rod from (u0, y0) to (u1, y1), t thick, at w
+      const rod = (u0, y0, u1, y1, t, w) => {
+        const l = Math.hypot(u1 - u0, y1 - y0), nu = (-(y1 - y0) / l) * t, ny = ((u1 - u0) / l) * t;
+        for (const sw of [-t, t]) {
+          const a = P(u0 - nu, y0 - ny, w + sw), b = P(u1 - nu, y1 - ny, w + sw), c2 = P(u1 + nu, y1 + ny, w + sw), d = P(u0 + nu, y0 + ny, w + sw);
+          pos.push(...a, ...b, ...c2, ...a, ...c2, ...d);
+        }
+      };
+      const mesh = (m) => {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos.splice(0), 3));
+        const out = new THREE.Mesh(g, m);
+        out.frustumCulled = false;
+        return out;
+      };
+      const tri = (u0, y0, u1, y1, u2, y2, w) => pos.push(...P(u0, y0, w), ...P(u1, y1, w), ...P(u2, y2, w));
+      return { box, rod, tri, mesh };
+    };
+
+    if (CITY.horizon === 'goldengate') {
+    // the Golden Gate: two towers, the deck out to each shore, the main cables and their side spans
+    {
+      const { box, rod, mesh } = piece(GATE, 0.55);
+      const S = 0.085, T = 0.062, D = 0.016, LEG = 0.0018, WD = 0.0028, END = 0.17;
+      for (const su of [-S, S]) {
+        for (const sw of [-WD, WD]) box(su - LEG, -0.02, sw - LEG * 0.7, su + LEG, T, sw + LEG * 0.7);
+        for (const y of [D + 0.006, 0.033, 0.046, T - 0.004]) box(su - LEG * 0.8, y, -WD, su + LEG * 0.8, y + 0.0022, WD); // the portals between the legs
+      }
+      box(-END, D - 0.0022, -WD, END, D, WD); // the deck
+      box(-END, D - 0.0045, -WD * 0.8, END, D - 0.0022, WD * 0.8); // its truss
+      const sag = (u) => D + 0.003 + (T - 0.002 - D - 0.003) * (u / S) ** 2;
+      for (const sw of [-WD, WD]) {
+        for (let i = 0; i < 16; i++) rod((-S * (8 - i)) / 8, sag((-S * (8 - i)) / 8), (-S * (7 - i)) / 8, sag((-S * (7 - i)) / 8), 0.0006, sw);
+        for (const sg of [-1, 1]) rod(sg * S, T - 0.002, sg * END * 0.82, D, 0.0006, sw);
+      }
+      for (let i = 1; i < 16; i++) { const u = -S + (i * S) / 8; rod(u, D, u, sag(u), 0.00025, WD); } // a few suspenders
+      this.gate = mesh(mat());
+    }
+    // Alcatraz: the rock, the cellhouse along its top, and the lighthouse
+    {
+      const { box: box1, mesh } = piece(ROCK, 0.2);
+      const K = ROCK.size, box = (...a) => box1(...a.map((v) => v * K)); // (bigger than life, so it reads)
+      const hump = [[-0.03, 0], [-0.022, 0.004], [-0.01, 0.0065], [0.006, 0.0072], [0.018, 0.0055], [0.026, 0.003], [0.032, 0]];
+      for (let i = 0; i + 1 < hump.length; i++) {
+        const [u0, y0] = hump[i], [u1, y1] = hump[i + 1];
+        box(u0, -0.02, -0.006, u1, (y0 + y1) / 2, 0.006);
+      }
+      this.rock = mesh(mat());
+      box(-0.009, 0.006, -0.003, 0.012, 0.0115, 0.003); // the cellhouse
+      box(-0.016, 0.0055, -0.002, -0.009, 0.0085, 0.002); // the warden's house
+      box(0.013, 0.0055, -0.0006, 0.0145, 0.019, 0.0006); // the lighthouse
+      box(0.022, 0.004, -0.002, 0.026, 0.0065, 0.002); // the water tower's block
+      this.rockTop = mesh(mat());
+    }
+    }
+    if (CITY.horizon === 'rainier') {
+    // Mount Rainier: one broad cone, its top a little flat and lopsided, the snow well down its flanks
+    {
+      const { tri: tri1, mesh } = piece(RAINIER, 0);
+      const KU = 1.5, KY = 1.9, tri = (u0, y0, u1, y1, u2, y2, w) => tri1(u0 * KU, y0 * KY, u1 * KU, y1 * KY, u2 * KU, y2 * KY, w); // (bigger than life, so it looms)
+      const cone = [[-0.24, -0.02], [-0.13, 0.026], [-0.06, 0.058], [-0.022, 0.08], [0.004, 0.086], [0.03, 0.08], [0.06, 0.064], [0.12, 0.034], [0.24, -0.02]];
+      for (let i = 0; i + 1 < cone.length; i++) tri(0, -0.02, ...cone[i], ...cone[i + 1], 0);
+      this.peak = mesh(mat());
+      const snow = [[-0.098, 0.042], [-0.07, 0.05], [-0.05, 0.043], [-0.03, 0.054], [-0.008, 0.045], [0.018, 0.055], [0.04, 0.046], [0.065, 0.052], [0.088, 0.043],
+        [0.06, 0.064], [0.03, 0.08], [0.004, 0.086], [-0.022, 0.08], [-0.06, 0.058], [-0.098, 0.042]];
+      for (let i = 0; i + 1 < snow.length; i++) tri(0, 0.065, ...snow[i], ...snow[i + 1], 0.002);
+      this.peakTop = mesh(mat());
+    }
+    // the Olympics: a long jagged range across the water, snow along its tops
+    {
+      const { tri, mesh } = piece(OLYMPICS, 0);
+      const n = 36, prof = [];
+      for (let i = 0; i <= n; i++) {
+        const u = -0.36 + (0.72 * i) / n, e = 1 - (Math.abs(u) / 0.36) ** 2;
+        const y = e * (0.022 + 0.012 * Math.abs(Math.sin(i * 1.7 + 0.4)) + 0.008 * Math.sin(i * 0.53)) + (i % 2 ? 0.004 * e : 0);
+        prof.push([u, y]);
+      }
+      for (let i = 0; i < n; i++) tri(prof[i][0], -0.02, prof[i + 1][0], -0.02, ...prof[i + 1], 0), tri(prof[i][0], -0.02, ...prof[i + 1], ...prof[i], 0);
+      this.range = mesh(mat());
+      for (let i = 0; i < n; i++) {
+        const [u0, y0] = prof[i], [u1, y1] = prof[i + 1], s0 = 0.024 + 0.003 * Math.sin(i * 2.3), s1 = 0.024 + 0.003 * Math.sin((i + 1) * 2.3);
+        if (y0 > s0 && y1 > s1) tri(u0, s0, u1, s1, u1, y1, 0.002), tri(u0, s0, u1, y1, u0, y0, 0.002);
+        else if (y0 > s0 || y1 > s1) {
+          const t = (y0 > s0 ? y0 - s0 : y1 - s1) / (Math.abs(y0 - s0) + Math.abs(y1 - s1)), um = y0 > s0 ? u0 + (u1 - u0) * t : u1 - (u1 - u0) * t;
+          if (y0 > s0) tri(u0, s0, um, s0, u0, y0, 0.002);
+          else tri(um, s1, u1, s1, u1, y1, 0.002);
+        }
+      }
+      this.rangeTop = mesh(mat());
+    }
+    }
+    // the fog bank: a band round the horizon, solid low down, feathered to nothing along its lumpy top
+    {
+      const n = BANK_N, pos = new Float32Array((n + 1) * 3 * 3), col = new Float32Array((n + 1) * 3 * 4), idx = [];
+      this.bankTop = new Float32Array(n + 1);
+      for (let i = 0; i <= n; i++) {
+        const a = (i / n) * Math.PI * 2, x = Math.cos(a) * BANK_R, z = Math.sin(a) * BANK_R;
+        // (the top: lumps at unrelated frequencies, between about half and all of the bank's height)
+        this.bankTop[i] = 0.75 + 0.14 * Math.sin(a * 5 + 0.3) + 0.08 * Math.sin(a * 13 + 1.7) + 0.05 * Math.sin(a * 29 + 0.9);
+        for (let r = 0; r < 3; r++) {
+          pos.set([x, 0, z], (i * 3 + r) * 3);
+          col.set([1, 1, 1, r === 2 ? 0 : r === 1 ? 0.7 : 0.88], (i * 3 + r) * 4);
+        }
+        if (i < n) {
+          const k = i * 3;
+          for (let r = 0; r < 2; r++) idx.push(k + r, k + r + 1, k + 3 + r + 1, k + r, k + 3 + r + 1, k + 3 + r);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+      g.setIndex(idx);
+      this.bankMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, toneMapped: false });
+      this.bank = new THREE.Mesh(g, this.bankMat);
+      this.bank.frustumCulled = false;
+      this.bankH = -1;
+    }
+    for (const m of [this.gate, this.rock, this.rockTop, this.peak, this.peakTop, this.range, this.rangeTop]) if (m) this.hills.add(m);
+    this.hills.add(this.bank);
+    this.bank.visible = !!FOG; // (no fog, no bank of it)
+  }
+
+  // the fog bank's height (h, in the hills' units) and colour
+  shapeBank(h, color) {
+    this.bankMat.color.copy(color);
+    if (Math.abs(h - this.bankH) < 0.0002) return;
+    this.bankH = h;
+    const pos = this.bank.geometry.getAttribute('position');
+    for (let i = 0; i <= BANK_N; i++) {
+      const top = h * this.bankTop[i];
+      pos.setY(i * 3, -0.05);
+      pos.setY(i * 3 + 1, top * 0.55);
+      pos.setY(i * 3 + 2, top);
+    }
+    pos.needsUpdate = true;
+  }
+
   // p: this frame's palette; snow: how hard it's raining (more haze)
   tintHills(p, snow) {
     const col = this.hills.geometry.getAttribute('color');
@@ -377,6 +579,21 @@ export class Environment {
       col.setXYZ(i, c.r, c.g, c.b);
     });
     col.needsUpdate = true;
+    // the landmarks, hazed like the hills (more in fog), and the fog bank, deeper the thicker the fog
+    const f = this.fogLevel;
+    const tint = (L, m, base = L.color) => m.color.copy(base).multiplyScalar(dim).lerp(p.horizon, Math.min(0.94, L.haze + snow * 0.3 + f * 0.3));
+    if (this.gate) {
+      tint(GATE, this.gate.material);
+      tint(ROCK, this.rock.material);
+      tint(ROCK, this.rockTop.material, ROCK_TOP);
+    }
+    if (this.peak) {
+      tint(RAINIER, this.peak.material);
+      tint(RAINIER, this.peakTop.material, SNOW);
+      tint(OLYMPICS, this.range.material);
+      tint(OLYMPICS, this.rangeTop.material, SNOW);
+    }
+    this.shapeBank(0.007 + 0.03 * f + snow * 0.008, this.fogCol);
   }
 
   update(dt, camera, renderer) {
@@ -394,8 +611,20 @@ export class Environment {
     this.hemi.intensity = p.hemiI + snow * 0.15;
     this.sun.color.copy(p.sun);
     this.sun.intensity = p.sunI * (1 - snow * 0.4);
+    // fog: in it, the view closes in, the sky greys over toward the fog's colour and the sun's softer
+    const f = this.fogLevel;
+    this.fogCol.copy(FOG_DAY).lerp(FOG_NIGHT, p.night).lerp(p.horizon, 0.4);
+    if (f > 0) {
+      p.horizon.lerp(this.fogCol, 0.75 * f);
+      p.mid.lerp(p.horizon, 0.6 * f);
+      p.top.lerp(p.horizon, 0.5 * f);
+      p.fog.lerp(this.fogCol, 0.8 * f);
+      this.sun.intensity *= 1 - 0.3 * f;
+      this.hemi.intensity += 0.12 * f;
+    }
     this.scene.fog.color.copy(p.fog);
-    this.scene.fog.far = FOG_FAR + (FOG_FAR_SNOW - FOG_FAR) * snow;
+    this.scene.fog.far = Math.min(FOG_FAR + (FOG_FAR_SNOW - FOG_FAR) * snow, FOG_FAR + (FOG_FAR_THICK - FOG_FAR) * f);
+    this.scene.fog.near = FOG_NEAR + (FOG_NEAR_THICK - FOG_NEAR) * f;
     if (this.clouds) this.clouds.setTint(p.cloud);
 
     this.skyTimer -= dt;

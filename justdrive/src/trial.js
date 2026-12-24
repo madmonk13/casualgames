@@ -7,11 +7,10 @@
 // (where you were, SAMPLE times a second); when it's your best, the recording's kept as the ghost,
 // with the time at each checkpoint, which is what the gaps along the way are measured against.
 
+import { CITY } from './mapdata.js';
 import * as THREE from 'three';
-import { ROAD_W, TUNNEL_X, HIGHWAY_HW, HIGHWAY_Z } from './city.js';
-import { HARBOR_ROAD_Z, signMesh } from './harbor.js';
-import { along, HR_HW, HR_LEN } from './harborroad.js';
-import { spurAlong, SPUR_LEN } from './links.js';
+import { NODES, route, routeLine, nearestRoad, KIND } from './roads.js';
+import { signMesh } from './signs.js';
 import { makeMarker, placeMarker, drawLabel } from './deliveries.js';
 import { makeArrow, aimArrow } from './arrow.js';
 import { buildCar } from './car.js';
@@ -19,16 +18,21 @@ import { loadGhost, writeGhost } from './save.js';
 
 export const TRIAL_COLOR = 0xb98cff;
 const GHOST_COLOR = 0xeaf6ff; // (not the arrow's: it's often right behind it)
-const LINE_Z = -52; // the start and finish line, across the tunnel's street, heading north
 const SPACING = 150; // metres between checkpoints, about
-const RIGHT = HIGHWAY_HW / 2; // how far right of the highway's middle its line runs
 const Y_TOL = 4; // a checkpoint has to be taken at its own level
 const SAMPLE = 10; // the ghost's recorded this many times a second
 const Q = 20; // and kept to the nearest 1/Q of a metre
-export const CIRCUITS = {
-  harbor: { name: 'Harbor Loop', laps: 3 }, // up onto the highway, down the coast, and back up through the tunnel
-  tour: { name: 'Grand Tour', laps: 2 }, // the highway, the spur, Maple Grove, Harbor Road and the tunnel
-};
+// each circuit: the intersections it goes through in turn (named by two of their streets, so the
+// map can be rebuilt without renumbering it), back to the first; the line between them follows
+// the streets (by the shortest way, which way the one-ways go or not: the streets are empty)
+export const CIRCUITS = CITY.circuits;
+// the intersection of two named streets
+export function crossing(a, b) {
+  const n = NODES.find((n) => n.ends.some(({ e }) => e.name === a) && n.ends.some(({ e }) => e.name === b));
+  if (!n) console.warn('no crossing', a, b);
+  return n ? n.id : 0;
+}
+
 
 // m:ss.hh
 export const lapTime = (s) => {
@@ -38,44 +42,52 @@ export const lapTime = (s) => {
 export const gap = (s) => `${s < 0 ? '−' : '+'}${Math.abs(s).toFixed(2)}`;
 
 export class Trial {
-  constructor(scene, { city, highway, suburb, links }) {
+  constructor(scene, { city }) {
     this.scene = scene;
     this.city = city;
-    const street = (name) => suburb.streets.find((s) => s.name === name).pts;
-    const on = (w) => (p) => ({ x: p.x, z: p.z, y: p.h ?? p.y ?? city.groundAt(p.x, p.z), r: w });
-    const ground = on(ROAD_W / 2 + 2.5), local = on(9);
-    // (the highway's is down the middle of the right-hand lanes: there are lamps along the median. Either side counts)
-    const hw = highway.pts.map((p) => ({ x: p.x + p.rx * RIGHT, z: p.z + p.rz * RIGHT, y: p.h, r: HIGHWAY_HW - RIGHT, w: HIGHWAY_HW + RIGHT }));
-    // ---------- the pieces: north up the tunnel's street to the ramp, and back up from the quay ----------
-    const straight = (x0, z0, x1, z1) => {
-      const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 5);
-      return Array.from({ length: n + 1 }, (_, k) => ground({ x: x0 + ((x1 - x0) * k) / n, z: z0 + ((z1 - z0) * k) / n }));
-    };
-    const out = straight(TUNNEL_X, LINE_Z, TUNNEL_X, HIGHWAY_Z), home = straight(TUNNEL_X, HARBOR_ROAD_Z, TUNNEL_X, LINE_Z);
-    const quay = hw[hw.length - 1];
-    // off the highway down the slip road, along the spur, down Yard Rd, round Maple Loop's east side
-    // and on down Harbor Road to the quay
-    const s0 = spurAlong(0), spur = [], back = [];
-    for (let s = 0; s <= SPUR_LEN; s += 4) spur.push(local({ ...spurAlong(s), y: links.spurY(s) }));
-    for (let s = HR_LEN; s >= 0; s -= 4) back.push(on(HR_HW + 4)(along(s)));
-    const loop = street('Maple Loop'), yard = [...street('Yard Rd')].reverse(), hr = street('Harbor Rd');
-    const near = (p) => loop.reduce((b, q, k) => (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(loop[b].x - p.x, loop[b].z - p.z) ? k : b), 0);
-    const k0 = near(yard[yard.length - 1]), k1 = near(hr[0]), round = [];
-    for (let k = (k0 + loop.length - 2) % loop.length; k !== k1; k = (k + loop.length - 1) % loop.length) round.push(loop[k]); // (clockwise, down the east side, from just past the corner)
-    const lines = {
-      harbor: [...out, ...hw, ...straight(quay.x, quay.z, TUNNEL_X, HARBOR_ROAD_Z), ...home],
-      tour: [...out, ...hw.filter((p, k) => p.x < s0.x && highway.pts[k].town), ...spur, ...[...yard, ...round, ...hr].map(local), ...back, ...home],
-    };
+    // ---------- the circuits: their lines, by road from each intersection to the next ----------
+    const lines = {};
+    for (const [id, c] of Object.entries(CIRCUITS)) {
+      const steps = [];
+      const via = c.via.map(([a, b]) => crossing(a, b));
+      for (let k = 0; k < via.length; k++) {
+        const r = route(via[k], via[(k + 1) % via.length], { alleys: false });
+        if (r) steps.push(...r);
+      }
+      const pts = [];
+      for (const p of routeLine(steps)) {
+        const n = nearestRoad(p.x, p.z, (e) => e.kind === KIND.street);
+        pts.push({ x: p.x, z: p.z, y: city.groundAt(p.x, p.z), r: (n ? n.e.hw : 6) + 2.5 });
+      }
+      // (in 5 m steps, so the checkpoints land where they should)
+      const fine = [];
+      for (let k = 0; k < pts.length - 1; k++) {
+        const a = pts[k], b = pts[k + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 5));
+        for (let j = 0; j < n; j++) {
+          const x = a.x + ((b.x - a.x) * j) / n, z = a.z + ((b.z - a.z) * j) / n;
+          fine.push({ x, z, y: city.groundAt(x, z), r: a.r }); // (its own height: on a hill the next point can be a block on)
+        }
+      }
+      fine.push(pts[pts.length - 1]);
+      // start a little way along the first street, not in the intersection
+      const k0 = Math.min(6, fine.length - 1);
+      lines[id] = [...fine.slice(k0), ...fine.slice(1, k0 + 1)];
+    }
     this.circuits = Object.fromEntries(Object.entries(CIRCUITS).map(([id, c]) => [id, this.layOut(id, c, lines[id])]));
 
     // ---------- the line: a gantry over the street and a chequered strip across it ----------
-    const g = (this.line = new THREE.Group()), hw0 = ROAD_W / 2 + 1, y = city.groundAt(TUNNEL_X, LINE_Z);
+    const g = (this.line = new THREE.Group());
     const post = new THREE.MeshLambertMaterial({ color: 0x3b4048 });
-    for (const sx of [-1, 1]) g.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 8.4, 0.3).translate(sx * hw0, 3.4, 0), post));
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(hw0 * 2, 0.3, 0.3).translate(0, 7.2, 0), post));
+    this.posts = [-1, 1].map((sx) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 8.4, 0.3).translate(0, 3.4, 0), post);
+      g.add(m);
+      return m;
+    });
+    this.beam = new THREE.Mesh(new THREE.BoxGeometry(1, 0.3, 0.3).translate(0, 7.2, 0), post);
+    g.add(this.beam);
     const sign = signMesh('🏁  START');
     sign.scale.set(1.3, 1.3, 1);
-    sign.rotation.y = Math.PI; // (you come at it from the south)
+    sign.rotation.y = Math.PI; // (you come at it from behind: its face looks back down the line)
     sign.position.set(0, 6.4, -0.2);
     g.add(sign);
     const c = document.createElement('canvas');
@@ -88,11 +100,9 @@ export class Trial {
     const tex = new THREE.CanvasTexture(c);
     tex.magFilter = THREE.NearestFilter;
     tex.colorSpace = THREE.SRGBColorSpace;
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, 2).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-    strip.position.y = 0.04;
-    strip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), city.groundNormal(TUNNEL_X, LINE_Z, new THREE.Vector3()));
-    g.add(strip);
-    g.position.set(TUNNEL_X, y, LINE_Z);
+    this.strip = new THREE.Mesh(new THREE.PlaneGeometry(1, 2).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    this.strip.position.y = 0.04;
+    g.add(this.strip);
     g.visible = false;
     scene.add(g);
 
@@ -124,7 +134,8 @@ export class Trial {
 
   // a new run of circuit id, from the line (racing: in a Race, where there's no ghost)
   reset(id, racing = false) {
-    const c = (this.circuit = this.circuits[id] ?? this.circuits.harbor);
+    const c = (this.circuit = this.circuits[id] ?? Object.values(this.circuits)[0]);
+    this.placeLine(c);
     this.lap = 1;
     this.at = 0; // the next checkpoint
     this.t = 0; // this lap's time
@@ -139,6 +150,16 @@ export class Trial {
     this.showGhost();
     this.show();
     return c;
+  }
+
+  // the gantry and the chequered strip, across the start of circuit c
+  placeLine(c) {
+    const p = c.line[0], q = c.line[Math.min(2, c.line.length - 1)], w = p.r - 1.5;
+    this.line.position.set(p.x, p.y, p.z);
+    this.line.rotation.y = Math.atan2(q.x - p.x, q.z - p.z);
+    this.posts.forEach((m, k) => (m.position.x = (k ? 1 : -1) * w));
+    this.beam.scale.x = w * 2;
+    this.strip.scale.x = w * 2;
   }
 
   hide() {

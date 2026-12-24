@@ -1,42 +1,46 @@
-// A fruit stand on a downtown pavement, the one every car chase drives through: a table under a
+// A fruit stand on a pavement in town, the one every car chase drives through: a table under a
 // striped awning, crates of fruit tipped toward the street. Touch it and it goes everywhere (its
 // solid's smash: main.js throws the pieces from pieces() and scores a Fruit Salad). It's back for
-// each new run, and somewhere else downtown each time the game loads (pickSpot).
+// each new run, and somewhere else each time the game loads (pickSpot).
 
 import * as THREE from 'three';
-import { heightAt, CURB, ROAD_W, BLOCK, streetAt, HIGHWAY_Z } from './city.js';
+import { heightAt, CURB } from './city.js';
+import { EDGES, KIND, at } from './roads.js';
 
 const W = 3.4, D = 1.5; // the table: wide along the street, deep across the pavement
 const TABLE_H = 0.85, AWN_H = 2.3;
 const HW = W / 2 + 0.1, HD = D / 2 + 0.15;
-const KERB = 10.6; // the table's middle from the street's centre line (the pavement's 8.5 to 12.5)
+const OUT = 1.35; // the table's middle this far onto the pavement from the kerb
+const CORNER = 16; // and at least this far along the street from either end
 
-// somewhere downtown for it: the middle of a block, on the pavement of one of the streets round the
-// middle of town, facing the road, with nothing else there (a lamp post, a tree, a bench, a
-// building), clear of the elevated highway, and not over anything else (the railway, a park's paths)
-export function pickSpot(city, rand = Math.random) {
+// somewhere for it: on the pavement of a street within reach of (cx, cz) (where the runs start),
+// clear of the corners, in front of a building rather than inside one, on level enough ground, and
+// with nothing else in the way (a lamp post, a tree, a signal); anywhere in town if nowhere near
+export function pickSpot(city, cx, cz, reach = 650, rand = Math.random) {
+  const streets = EDGES.filter((e) => e.kind === KIND.street && e.len > CORNER * 2 + W);
   const near = [];
-  for (let tries = 0; tries < 200; tries++) {
-    const along = rand() < 0.5; // (along an east-west street, or a north-south one)
-    const j = 2 + Math.floor(rand() * 5); // (which street: the inner ones)
-    const i = 2 + Math.floor(rand() * 4); // (which block along it)
+  const c = { x: 0, z: 0, fx: 0, fz: 1 };
+  for (let tries = 0; tries < 600; tries++) {
+    const e = streets[Math.floor(rand() * streets.length)];
+    if (!e) break;
+    const s = CORNER + rand() * (e.len - CORNER * 2);
+    at(e, s, c);
+    if (tries < 400 && Math.hypot(c.x - cx, c.z - cz) > reach) continue;
     const sg = rand() < 0.5 ? -1 : 1;
-    const t = streetAt(i) + 14 + rand() * (BLOCK - 28); // (well clear of the corners)
-    const across = streetAt(j) + sg * KERB;
-    const x = along ? t : across, z = along ? across : t;
-    if (Math.abs(z - HIGHWAY_Z) < 25) continue;
-    // (the street's toward -sg across it: local -z, turned by rot)
-    const rot = along ? (sg > 0 ? 0 : Math.PI) : (sg * Math.PI) / 2;
-    if (city.areaAt(x, z)) continue;
-    // (it's square to the grid, so its footprint's a box: grown by a metre and a half along the
-    // street and half a metre across it, against each solid's box)
-    const cx = x - Math.sin(rot) * 0.15, cz = z - Math.cos(rot) * 0.15;
-    const hx = along ? HW + 1.5 : HD + 0.5, hz = along ? HD + 0.5 : HW + 1.5;
-    const clear = city.solidsNear(x, z, 4, near).every((s) => s.x1 < cx - hx || s.x0 > cx + hx || s.z1 < cz - hz || s.z0 > cz + hz);
+    const nx = -c.fz * sg, nz = c.fx * sg; // (out across the pavement, away from the street)
+    const off = e.hw + OUT, x = c.x + nx * off, z = c.z + nz * off;
+    if (!city.onBlock(x, z) || city.areaAt(x, z) || city.isPaved(x, z)) continue;
+    // (the pavement goes back to its posts, and there's no building in the way)
+    if (!city.onBlock(x + nx * HD, z + nz * HD) || city.insideBuilding(x, z, HD + 0.2) || city.insideBuilding(x + nx * HD, z + nz * HD, 0.3)) continue;
+    // (level: no more than a few centimetres' fall along the table)
+    if (Math.abs(heightAt(x + c.fx * HW, z + c.fz * HW) - heightAt(x - c.fx * HW, z - c.fz * HW)) > 0.3) continue;
+    const r = HW + 1.5;
+    const clear = city.solidsNear(x, z, 5, near).every((q) => q.kind === 'building' || q.x1 < x - r || q.x0 > x + r || q.z1 < z - r || q.z0 > z + r);
     if (!clear) continue;
-    return { x, z, rot };
+    // (turned so its local -z, the front, faces the street)
+    return { x, z, rot: Math.atan2(nx, nz) };
   }
-  return { x: 28, z: -69.3, rot: 0 }; // (where it first stood)
+  return null;
 }
 
 const lambert = (color) => new THREE.MeshLambertMaterial({ color });

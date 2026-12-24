@@ -1,19 +1,20 @@
-// Traffic lights. Every intersection runs the same cycle: north-south green, amber, all red,
-// then east-west green, amber, all red, offset per intersection so they don't all change at
-// once. Each street coming into an intersection has a signal on a pole at the kerb just before
-// it, facing the oncoming drivers. The lamps are three instanced meshes (red, amber, green), so
-// all of them cost three draw calls, and are recoloured only when a phase changes. Traffic
-// obeys them (see traffic.js); you and the police don't have to.
+// Traffic lights, at every intersection of three or more streets (roads.js marks them). The
+// streets coming in are split into two groups by the way they point (those near enough in line
+// share a phase), and the lights run the first group's green, amber, all red, then the second's,
+// offset per intersection so they don't all change at once. Each street coming in has a signal on
+// a pole at its right-hand kerb by the stop line, facing the drivers. The lamps are three
+// instanced meshes (red, amber, green), so all of them cost three draw calls, and are recoloured
+// only when a phase changes. Traffic obeys them (see traffic.js); you and the police don't have to.
 
 import * as THREE from 'three';
-import { BLOCKS, streetAt, ROAD_W, LANE_W, CURB, heightAt, highwayRampAt } from './city.js';
-import { hash2 } from './rng.js';
+import { CURB, heightAt } from './city.js';
+import { NODES, leaving, at } from './roads.js';
+import { hash1 } from './rng.js';
 
 const GREEN = 9; // seconds of green each way...
 const AMBER = 2.5; // ...then amber...
 const ALL_RED = 1.5; // ...then red both ways for a moment
 export const CYCLE = 2 * (GREEN + AMBER + ALL_RED);
-const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // +x, +z, -x, -z (as in traffic.js)
 const POLE_H = 4.2;
 
 const LIT = [new THREE.Color(0xff3020), new THREE.Color(0xffb020), new THREE.Color(0x30ff70)];
@@ -21,17 +22,20 @@ const DARK = [new THREE.Color(0x3a1210), new THREE.Color(0x3a2a10), new THREE.Co
 
 export class Signals {
   constructor(scene, city) {
-    this.heads = []; // { i, j, d } one per street coming into an intersection
-    this.phases = new Map(); // "i,j" -> last phase drawn, so lamps only change when it does
-    for (let i = 0; i <= BLOCKS; i++) {
-      for (let j = 0; j <= BLOCKS; j++) {
-        for (let d = 0; d < 4; d++) {
-          // traffic heading d into (i, j) comes from the neighbour behind it
-          const [fx, fz] = DIRS[d];
-          const bi = i - fx, bj = j - fz;
-          if (bi < 0 || bj < 0 || bi > BLOCKS || bj > BLOCKS) continue;
-          this.heads.push({ i, j, d });
-        }
+    this.heads = []; // { n (node id), e, end, g } one per street coming into a signalled intersection
+    this.groups = new Map(); // "node,edge,end" -> 0 or 1, the phase that approach belongs to
+    this.phases = [];
+    for (const n of NODES) {
+      if (!n.signal) continue;
+      // group the approaches: the first one's axis is group 0, anything near in line with it too
+      const legs = n.ends.map(({ e, end }) => ({ e, end, d: leaving(e, end) }));
+      const ref = legs[0].d;
+      for (const L of legs) {
+        const g = Math.abs(L.d.x * ref.x + L.d.z * ref.z) > 0.7 ? 0 : 1;
+        this.groups.set(`${n.id},${L.e.id},${L.end}`, g);
+        // (only a street with lanes coming in gets a signal)
+        const inLanes = L.end === 0 ? L.e.r : L.e.f;
+        if (inLanes) this.heads.push({ n: n.id, e: L.e, end: L.end, g, d: L.d });
       }
     }
 
@@ -45,12 +49,28 @@ export class Signals {
     this.lamps = [0, 1, 2].map(() => new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), n));
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
     const UP = new THREE.Vector3(0, 1, 0);
-    const corner = ROAD_W / 2 + 1.0; // on the pavement, just round the kerb
+    const pt = { x: 0, z: 0, fx: 0, fz: 1 };
     this.heads.forEach((h, k) => {
-      const [fx, fz] = DIRS[h.d];
-      const rx = -fz, rz = fx; // drivers' right
-      // before the intersection, on the right-hand corner, facing back at the drivers
-      const x = streetAt(h.i) - fx * corner + rx * corner, z = streetAt(h.j) - fz * corner + rz * corner;
+      // the stop line: where the street's lanes stop short of the node; traffic arrives heading -d
+      const s = h.end === 0 ? h.e.clear[0] : h.e.len - h.e.clear[1];
+      at(h.e, s, pt);
+      const fx = -h.d.x, fz = -h.d.z; // the way the drivers are heading
+      const rx = -fz, rz = fx; // their right
+      // on the pavement, just past the kerb; where the corner's kerb curves away there, further
+      // out and further back from the junction, to the first spot that is pavement
+      let x = pt.x + rx * (h.e.hw + 1.0) + fx * 0.5, z = pt.z + rz * (h.e.hw + 1.0) + fz * 0.5;
+      let found = false;
+      search: for (let back = 0.5; back > -12; back -= 1.5) {
+        for (let out = 1.0; out <= 4.0; out += 0.75) {
+          const cx = pt.x + rx * (h.e.hw + out) + fx * back, cz = pt.z + rz * (h.e.hw + out) + fz * back;
+          if (city.onBlock(cx, cz) && !city.isPaved(cx, cz) && !city.insideBuilding(cx, cz, 0.5)) {
+            x = cx;
+            z = cz;
+            found = true;
+            break search;
+          }
+        }
+      }
       const y = heightAt(x, z) + CURB;
       q.setFromAxisAngle(UP, Math.atan2(-fx, -fz));
       m.compose(p.set(x, y, z), q, one);
@@ -58,12 +78,13 @@ export class Signals {
       this.boxes.setMatrixAt(k, m);
       for (let c = 0; c < 3; c++) {
         // the lamp faces sit on the box's front face (its local +z, which points at the drivers)
-        m.compose(p.set(x - fx * 0.22, y + POLE_H + 1.15 - c * 0.55, z - fz * 0.22), q, one); // 4 cm proud of the box
+        m.compose(p.set(x - fx * 0.22, y + POLE_H + 1.15 - c * 0.55, z - fz * 0.22), q, one);
         this.lamps[c].setMatrixAt(k, m);
         this.lamps[c].setColorAt(k, DARK[c]);
       }
-      // (a pole that would stand on the highway's ramp isn't put up; its lights still run)
-      if (highwayRampAt(x, z)) {
+      // (a pole that would stand inside a building, or out in the road where there's no pavement
+      // near, isn't put up; its lights still run)
+      if (!found || city.insideBuilding(x, z, 0.3)) {
         m.makeScale(0, 0, 0);
         for (const im of [this.poles, this.boxes, ...this.lamps]) im.setMatrixAt(k, m);
         return;
@@ -80,12 +101,13 @@ export class Signals {
     this.update(0);
   }
 
-  // The light shown to traffic heading d into intersection (i, j): 'green', 'amber' or 'red'
-  state(i, j, d, clock) {
-    const t = (clock + hash2(i, j, 91) * CYCLE) % CYCLE;
-    // the first half of the cycle is the north-south street's turn (d 1 and 3), the second the east-west one's
-    const ns = d % 2 === 1;
-    const u = ns ? t : (t + CYCLE / 2) % CYCLE;
+  // The light shown to traffic coming into node n along edge e (arriving at its end `end`):
+  // 'green', 'amber' or 'red' ('green' where there are no lights)
+  state(n, e, end, clock) {
+    const g = this.groups.get(`${n},${e.id},${end}`);
+    if (g === undefined) return 'green';
+    const t = (clock + hash1(n, 91) * CYCLE) % CYCLE;
+    const u = g === 0 ? t : (t + CYCLE / 2) % CYCLE;
     if (u < GREEN) return 'green';
     if (u < GREEN + AMBER) return 'amber';
     return 'red';
@@ -97,10 +119,9 @@ export class Signals {
     this.drawn = clock;
     let changed = false;
     this.heads.forEach((h, k) => {
-      const s = this.state(h.i, h.j, h.d, clock);
-      const key = `${h.i},${h.j},${h.d}`;
-      if (this.phases.get(key) === s) return;
-      this.phases.set(key, s);
+      const s = this.state(h.n, h.e, h.end, clock);
+      if (this.phases[k] === s) return;
+      this.phases[k] = s;
       const on = s === 'red' ? 0 : s === 'amber' ? 1 : 2;
       for (let c = 0; c < 3; c++) this.lamps[c].setColorAt(k, c === on ? LIT[c] : DARK[c]);
       changed = true;

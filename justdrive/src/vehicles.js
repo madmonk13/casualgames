@@ -1,4 +1,5 @@
-// Low-poly traffic: sedans, hatchbacks, SUVs, pickups, vans, box trucks, buses and semis.
+// Low-poly traffic: sedans, hatchbacks, SUVs, pickups, vans, box trucks, buses and semis, and
+// the cable cars and streetcars (traffic.js runs those up and down their lines).
 // Each type's parts are merged into one geometry per material and built once, so a vehicle
 // is a handful of meshes that share geometry; only the paint material differs between them.
 // Vehicles face +z with their origin on the road under their centre.
@@ -18,18 +19,22 @@ const SPECS = {
   van: { L: 5.2, W: 2.0, H: 2.3, wheelR: 0.38, axles: [1.7, -1.8], tall: { y0: 0.38, y1: 2.3, band: [1.4, 1.9] } },
   boxtruck: { L: 7.6, W: 2.4, H: 3.5, wheelR: 0.5, axles: [2.6, -2.4], cab: { z0: 2.0, z1: 3.8, y0: 0.5, y1: 2.6, band: [1.65, 2.25] }, cargo: { z0: -3.8, z1: 1.9, y0: 0.75, y1: 3.5 } },
   bus: { L: 11.5, W: 2.5, H: 3.2, wheelR: 0.52, axles: [3.8, -3.4], tall: { y0: 0.45, y1: 3.2, band: [1.7, 2.6] } },
+  cablecar: { L: 8.6, W: 2.45, H: 3.25, wheelR: 0.36, axles: [2.6, -2.6], cable: true },
+  streetcar: { L: 13, W: 2.45, H: 3.35, wheelR: 0.36, axles: [4.2, -4.2], cable: true, tram: true },
   semi: { L: 17, W: 2.5, H: 4.0, wheelR: 0.52, axles: [7.2, 4.4, 3.3, -6.2, -7.3], cab: { z0: 5.0, z1: 8.5, y0: 0.6, y1: 3.3, band: [2.1, 2.8] }, cargo: { z0: -8.5, z1: 4.4, y0: 1.25, y1: 4.0 } },
 };
 export const VEHICLE_TYPES = Object.keys(SPECS);
 export const VEHICLE_NAMES = {
   motorbike: 'a motorbike',
   sedan: 'a sedan', hatch: 'a hatchback', suv: 'an SUV', pickup: 'a pickup', van: 'a van',
-  boxtruck: 'a box truck', bus: 'a bus', semi: 'a semi truck',
+  boxtruck: 'a box truck', bus: 'a bus', semi: 'a semi truck', cablecar: 'a cable car', streetcar: 'a streetcar',
 };
 
 const PAINTS = [0xd8dde2, 0xf4f4f0, 0x23262b, 0xc0392b, 0x2f6fbf, 0x5a6470, 0x2e8b57, 0xe0a33a, 0x7a3e9d, 0x1f4e79, 0xd8dde2, 0xf4f4f0, 0x5a6470];
 const BUS_PAINTS = [0xf2b417, 0xf2b417, 0xf4f4f0, 0x2f6fbf];
 export function randomPaint(r = Math.random, type = 'sedan') {
+  if (type === 'cablecar') return r() < 0.7 ? 0x7d2628 : 0x2c4a78; // maroon, a few in blue
+  if (type === 'streetcar') return [0xe0582a, 0xc8302a, 0x3f8a4a, 0x6a4a9a][Math.floor(r() * 4)]; // the streetcars' colours
   const list = type === 'bus' ? BUS_PAINTS : PAINTS;
   return list[Math.floor(r() * list.length)];
 }
@@ -183,6 +188,50 @@ function partsFor(type, variant = 0) {
     rearZ = shape.body[shape.body.length - 2][0] - 0.02;
     mirror = { y: cowl[1] + 0.1, z: cowl[0] - 0.15, x: GW / 2 };
     nose = { y: headY - 0.02, z: frontZ, w: W * 0.42, h: 0.16 };
+  } else if (s.tram) {
+    // a streetcar: low floor in its colour, a long band of glass, a white roof line, the
+    // pantograph up on top to the wire
+    const y0 = 0.42, belt = 1.0, win = [1.05, 2.45], eave = 3.0;
+    P.paint.push(box(W, belt - y0, L, 0, (y0 + belt) / 2, 0));
+    P.glass.push(box(W + 0.02, win[1] - win[0], L - 0.4, 0, (win[0] + win[1]) / 2, 0));
+    P.paint.push(box(W, 0.3, L, 0, win[1] + 0.15, 0)); // the colour band over the windows
+    P.cargo.push(box(W - 0.04, eave - win[1] - 0.3, L - 0.2, 0, (win[1] + 0.3 + eave) / 2, 0)); // the white roof line
+    for (const sz of [-1, 1]) {
+      P.glass.push(box(W - 0.3, win[1] - win[0] + 0.2, 0.05, 0, (win[0] + win[1]) / 2 + 0.1, sz * (L / 2 + 0.01))); // the windscreens
+      P.paint.push(box(W - 0.06, belt - y0, 0.1, 0, (y0 + belt) / 2, sz * (L / 2 + 0.03)));
+    }
+    for (const sx of [-1, 1]) for (const zd of [-L / 4, L / 4]) P.dark.push(box(0.04, win[1] - 0.6, 1.3, sx * (W / 2 + 0.02), (0.6 + win[1]) / 2, zd)); // the doors
+    P.dark.push(box(W - 0.6, 0.3, 3.0, 0, eave + 0.15, 0)); // the gear on the roof
+    P.chrome.push(box(0.06, 1.1, 0.06, 0, eave + 0.85, 0.6), box(1.4, 0.05, 0.1, 0, eave + 1.4, 0.9)); // the pantograph
+    P.dark.push(box(W - 0.4, 0.2, L - 0.6, 0, y0 - 0.1, 0)); // the running gear
+    tailY = headY = belt - 0.25;
+    frontZ = L / 2 + 0.06;
+    rearZ = -L / 2;
+  } else if (s.cable) {
+    // a cable car: maroon below, cream above, a closed cabin at each end with windows all round,
+    // the open middle with its posts and the bench down the centre, a clerestory roof on top
+    const END = 2.5, y0 = 0.42, belt = 1.3, win = [1.55, 2.45], eave = 2.85;
+    P.paint.push(box(W, belt - y0, L, 0, (y0 + belt) / 2, 0));
+    P.cargo.push(box(W - 0.06, 0.25, L, 0, belt + 0.125, 0)); // the cream band under the windows
+    for (const sz of [-1, 1]) {
+      const zc = sz * (L / 2 - END / 2);
+      P.cargo.push(box(W - 0.06, eave - belt - 0.25, END, 0, (belt + 0.25 + eave) / 2, zc)); // the closed ends
+      P.glass.push(box(W + 0.02, win[1] - win[0], END - 0.5, 0, (win[0] + win[1]) / 2, zc)); // their windows
+      P.glass.push(box(W - 0.5, win[1] - win[0], 0.04, 0, (win[0] + win[1]) / 2, sz * (L / 2 + 0.01)));
+      P.paint.push(box(W - 0.06, 0.16, 0.06, 0, belt + 0.06, sz * (L / 2 + 0.02))); // a maroon dash
+    }
+    const mid = L - 2 * END;
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i <= 4; i++) P.chrome.push(box(0.07, eave - belt, 0.07, sx * (W / 2 - 0.08), (belt + eave) / 2, -mid / 2 + (i * mid) / 4)); // the posts
+    }
+    P.dark.push(box(0.9, 0.5, mid - 0.2, 0, belt + 0.25, 0)); // the bench
+    P.cargo.push(box(W + 0.16, 0.12, L + 0.2, 0, eave + 0.06, 0)); // the roof
+    P.paint.push(box(W * 0.55, 0.26, L - 0.8, 0, eave + 0.25, 0)); // the clerestory
+    P.dark.push(box(W - 0.4, 0.2, L - 0.6, 0, y0 - 0.1, 0)); // the running gear
+    for (const sz of [-1, 1]) P.dark.push(box(W - 0.2, 0.12, 0.3, 0, y0 + 0.2, sz * (L / 2 + 0.12))); // the fenders
+    tailY = headY = belt - 0.25;
+    frontZ = L / 2 + 0.04;
+    rearZ = -L / 2;
   } else if (s.tall) {
     // a van or a bus: a box with a rounded, raked front and a big windscreen
     const t = s.tall, rake = type === 'bus' ? 0.25 : 0.85;
@@ -220,7 +269,7 @@ function partsFor(type, variant = 0) {
   }
   // the grille, the number plates and the wing mirrors
   if (nose) P.dark.push(tileUV(box(nose.w, nose.h, 0.04, 0, nose.y, nose.z), TILE.grille));
-  P.chrome.push(tileUV(box(0.5, 0.12, 0.03, 0, Math.max(0.35, headY - 0.3), frontZ + 0.05), TILE.plate), tileUV(box(0.5, 0.12, 0.03, 0, tailY - 0.25, rearZ - 0.09), TILE.plate));
+  if (!s.cable) P.chrome.push(tileUV(box(0.5, 0.12, 0.03, 0, Math.max(0.35, headY - 0.3), frontZ + 0.05), TILE.plate), tileUV(box(0.5, 0.12, 0.03, 0, tailY - 0.25, rearZ - 0.09), TILE.plate));
   if (mirror) {
     for (const sx of [-1, 1]) {
       P.dark.push(box(0.16, 0.04, 0.05, sx * (mirror.x + 0.06), mirror.y - 0.04, mirror.z));
@@ -240,7 +289,7 @@ function partsFor(type, variant = 0) {
   });
   // wheels: a treaded tyre with the wheel's face (sidewall, spoked rim, hub) on its outside, under
   // a dark arch on the body side
-  const tw = type === 'semi' || type === 'boxtruck' || type === 'bus' ? 0.4 : 0.26;
+  const tw = type === 'semi' || type === 'boxtruck' || type === 'bus' ? 0.4 : s.cable ? 0.2 : 0.26;
   for (const z of s.axles) {
     for (const sx of [-1, 1]) {
       // the tyres stand proud of the body sides: flush faces flicker through each other at a distance
