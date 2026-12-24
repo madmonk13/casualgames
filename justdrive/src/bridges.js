@@ -167,8 +167,10 @@ export class Bridges {
       // the railings' collisions, along the whole of the wet stretch
       for (const side of [-1, 1]) {
         for (let s = s0; s < s1; s += 6) {
-          const sm = Math.min(s + 3, s1 - 0.5), [x, , z] = P(sm, side * (W - 0.15), 0);
-          city.addSolidRotated(x, z, 0.3, 3.4, Math.atan2(ux, uz), 'wall', CURB + RAIL_H);
+          // (in lengths of 6 m overlapping a little, the last one cut short: none reaching on past
+          // the end of the rail into a street there)
+          const e = Math.min(s + 6, s1), [x, , z] = P((s + e) / 2, side * (W - 0.15), 0);
+          city.addSolidRotated(x, z, 0.3, (e - s) / 2 + 0.2, Math.atan2(ux, uz), 'wall', CURB + RAIL_H);
         }
       }
     }

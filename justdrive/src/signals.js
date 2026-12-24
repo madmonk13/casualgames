@@ -63,7 +63,7 @@ export class Signals {
       search: for (let back = 0.5; back > -12; back -= 1.5) {
         for (let out = 1.0; out <= 4.0; out += 0.75) {
           const cx = pt.x + rx * (h.e.hw + out) + fx * back, cz = pt.z + rz * (h.e.hw + out) + fz * back;
-          if (city.onBlock(cx, cz) && !city.isPaved(cx, cz) && !city.insideBuilding(cx, cz, 0.5)) {
+          if (city.onBlock(cx, cz) && !city.isPaved(cx, cz) && !city.insideBuilding(cx, cz, 0.5) && !city.crowded(cx, cz, 1.2)) {
             x = cx;
             z = cz;
             found = true;

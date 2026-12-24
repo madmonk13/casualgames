@@ -779,7 +779,96 @@ def flat(ring, nd=1):
     return [round(v, nd) for p in ring for v in p]
 
 
+def tidy_backdrop(scen, roads, lands):
+    """the view past the edge, made over separately in pieces (grids at angles, laid across each
+    other and over town): the roads only where they're off the town's land, and none of the
+    buildings standing in a road or in each other. (scen [{h, ring}], roads [(hw, kind, pts)])"""
+    boxes = []
+    for l in lands:
+        xs, zs = [p[0] for p in l], [p[1] for p in l]
+        boxes.append((min(xs), min(zs), max(xs), max(zs), l))
+
+    def on_land(x, z):
+        return any(x0 <= x <= x1 and z0 <= z <= z1 and inside((x, z), l) for x0, z0, x1, z1, l in boxes)
+
+    kept = []
+    for hw, kind, pts in roads:
+        # samples every 2 m or so, marked where they're a bend of the road's own
+        S, side = [(tuple(pts[0]), True)], []
+        for a, b in zip(pts, pts[1:]):
+            n = max(1, math.ceil(math.dist(a, b) / 2))
+            L = math.dist(a, b) or 1
+            nx, nz = -(b[1] - a[1]) / L * (hw + 1), (b[0] - a[0]) / L * (hw + 1)
+            if not side:
+                side.append((nx, nz))
+            S += [((a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n), k == n) for k in range(1, n + 1)]
+            side += [(nx, nz)] * n
+        # (off the town's land, the road's whole width: at a slant to the edge, a road stopped where
+        # its middle line meets it still has a corner reaching on over the sidewalk)
+        off = [not (on_land(*p) or on_land(p[0] + sx, p[1] + sz) or on_land(p[0] - sx, p[1] - sz)) for (p, _), (sx, sz) in zip(S, side)]
+        cur = []
+        for i, ((p, bend), out_) in enumerate(zip(S, off)):
+            if not out_:
+                if len(cur) > 1:
+                    kept.append((hw, kind, cur))
+                cur = []
+                continue
+            # (a run keeps its ends and the bends between)
+            if not cur or bend or i == len(S) - 1 or not off[i + 1]:
+                cur.append(p)
+        if len(cur) > 1:
+            kept.append((hw, kind, cur))
+    kept = [(hw, kind, r) for hw, kind, r in kept if length(r) >= 10]
+    roads[:] = kept
+
+    # the roads' pieces in a grid, for the buildings' checks
+    G = defaultdict(list)
+    C = 40
+    for hw, kind, r in kept:
+        for a, b in zip(r, r[1:]):
+            for gx in range(int(math.floor((min(a[0], b[0]) - hw) / C)), int(math.floor((max(a[0], b[0]) + hw) / C)) + 1):
+                for gz in range(int(math.floor((min(a[1], b[1]) - hw) / C)), int(math.floor((max(a[1], b[1]) + hw) / C)) + 1):
+                    G[(gx, gz)].append((hw, a, b))
+
+    def samples(ring, step=2.0):
+        xs, zs = [p[0] for p in ring], [p[1] for p in ring]
+        out = list(ring)
+        x = min(xs) + 0.5
+        while x < max(xs):
+            z = min(zs) + 0.5
+            while z < max(zs):
+                if inside((x, z), ring):
+                    out.append((x, z))
+                z += step
+            x += step
+        return out
+
+    def in_road(p):
+        for hw, a, b in G.get((int(math.floor(p[0] / C)), int(math.floor(p[1] / C))), ()):
+            if seg_dist(p, a, b)[0] < hw + 0.5:
+                return True
+        return False
+
+    out, taken = [], defaultdict(list)
+    for s in scen:
+        r = s['ring']
+        S = samples(r)
+        if any(in_road(p) or on_land(*p) for p in S):
+            continue
+        xs, zs = [p[0] for p in r], [p[1] for p in r]
+        bb = (min(xs), min(zs), max(xs), max(zs))
+        cells = [(gx, gz) for gx in range(int(bb[0] // C), int(bb[2] // C) + 1) for gz in range(int(bb[1] // C), int(bb[3] // C) + 1)]
+        others = {id(o): o for c in cells for o in taken[c]}.values()
+        if any(o[0][0] < bb[2] and bb[0] < o[0][2] and o[0][1] < bb[3] and bb[1] < o[0][3] and any(inside(p, o[1]) for p in S) for o in others):
+            continue
+        for c in cells:
+            taken[c].append((bb, r))
+        out.append(s)
+    scen[:] = out
+
+
 def write_js(path, nodes, edges, blocks, city, prks, water, scen, lands, bg=([], [], [], [], [], [], [])):
+    tidy_backdrop(scen, bg[0], lands)
     names = sorted({e['name'] for e in edges} | {b['name'] for b in city if b.get('name')})
     ni = {n: i for i, n in enumerate(names)}
     kinds = {'street': 0, 'alley': 1}

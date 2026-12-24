@@ -168,7 +168,7 @@ bm.STREETS = STREETS
 
 # ---------- the parks and the sand ----------
 PARKS = [
-    {'name': 'Bayfront Park', 'ring': [(322, -575), (322, -125), (BAY_W, -125), (168, -160), (160, -300), (182, -360), (BAY_W, -380), (BAY_W, -580)]},
+    {'name': 'Bayfront Park', 'ring': [(322, -575), (322, -125), (BAY_W, -130), (168, -160), (160, -300), (182, -360), (BAY_W, -380), (BAY_W, -580)]},
     {'name': 'Lummus Park', 'ring': rect(OCEAN - 9, -596, OCEAN - 44, 205)},
     {'name': 'South Pointe Park', 'ring': [(ALTON + 5, -610), (OCEAN - 10, -610), (OCEAN - 40, -620), (OCEAN - 40, -690), (ALTON + 5, -690)]},
     {'name': 'Flamingo Park', 'ring': rect(MERIDIAN - 10, 140, WASHINGTON + 11, 242)},
@@ -206,8 +206,11 @@ def raster(nodes, edges):
     g = ImageDraw.Draw(road)
     for e in edges:
         w = (bm.half_width(e) + bm.FILLET) * 2 / RES
-        g.line([px(p) for p in e['pts']], fill=255, width=int(round(w)), joint='curve')
-        for p in (e['pts'][0], e['pts'][-1]):
+        # (a piece at a time, with a disc at every bend: PIL's own curved joints left lumps of
+        # sidewalk in the loops' bends)
+        for a, b in zip(e['pts'], e['pts'][1:]):
+            g.line([px(a), px(b)], fill=255, width=int(round(w)))
+        for p in e['pts']:
             r = w / 2
             q = px(p)
             g.ellipse([q[0] - r, q[1] - r, q[0] + r, q[1] + r], fill=255)

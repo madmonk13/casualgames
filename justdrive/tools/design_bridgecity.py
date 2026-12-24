@@ -636,8 +636,9 @@ def outside(rnd):
             if rnd.random() < 0.7:
                 w, l = rnd.uniform(9, 14), rnd.uniform(9, 13)
                 scen.append((round(rnd.uniform(6, 11), 1), rect(x, z, x - w, z - l)))
-    # Oakland's Cathedral of Learning, far off over the Hill
-    scen.append((163.0, rect(-2050, -260, -2090, -300)))
+    # Oakland's Cathedral of Learning, far off over the Hill (in the middle of a block, and first,
+    # so it's the grid's buildings that make way)
+    scen.insert(0, (163.0, rect(-2095, -295, -2135, -335)))
     return scen, roads
 
 
@@ -668,6 +669,17 @@ def write(out, nodes, edges, blocks, city, water, scen, lands, bg, bridges):
 if __name__ == '__main__':
     rnd = random.Random(412)
     nodes, edges = bm.build_graph({k: list(v) for k, v in LINES.items()})
+    # (where a street starts a few metres along from a crossing, the graph has it doubling back
+    # along the other one to that node: a short second edge between the same two nodes, painted
+    # over the first. Forbes leaving Liberty by Wood Street. Drop it: the street starts at the node.)
+    pair = {}
+    for e in edges:
+        pair.setdefault(frozenset((e['a'], e['b'])), []).append(e)
+    for twins in pair.values():
+        if len(twins) > 1:
+            for e in sorted(twins, key=lambda e: (e['f'] + e['r'], bm.length(e['pts'])))[:-1]:
+                if bm.length(e['pts']) < 40:
+                    edges.remove(e)
     deg = {}
     for e in edges:
         deg[e['a']] = deg.get(e['a'], 0) + 1

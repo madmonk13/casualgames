@@ -135,6 +135,17 @@ export class Backdrop {
           : 0.5 + Math.max(0, cityHeight(x, z)) * smooth(0, 90, d) + n * smooth(60, 200, d);
       }
     }
+    // right next to town's dry land, no higher than its sidewalk: the cell between rises from under
+    // the street, and from any higher out here it came up through an open stretch of pavement in shards
+    for (let j = 1; j < nz - 1; j++) {
+      for (let i = 1; i < nx - 1; i++) {
+        const k = j * nx + i;
+        if (kind[k]) continue;
+        let by = false;
+        for (let dj = -1; dj <= 1 && !by; dj++) for (let di = -1; di <= 1; di++) if (kind[k + dj * nx + di] === 2 && h[k + dj * nx + di] > BED) by = true;
+        if (by) h[k] = Math.min(h[k], cityHeight(X0 + i * STEP, Z0 + j * STEP) + CURB - 0.08);
+      }
+    }
     this.h = h;
     this.nx = nx;
     this.nz = nz;

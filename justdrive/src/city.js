@@ -1186,6 +1186,21 @@ export class City {
   }
 
   // is (x, z) inside a building (or within pad of one)?
+  // a tree or a lamp already standing within d of (x, z)? (so no two grow out of each other)
+  crowded(x, z, d) {
+    const list = this.grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
+    if (list) for (const s of list) if ((s.kind === 'tree' || s.kind === 'lamp') && Math.abs(s.box.x - x) < d && Math.abs(s.box.z - z) < d) return true;
+    // (one just over a cell's edge)
+    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+    for (const [ox, oz] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]]) {
+      const fx = Math.floor((x + ox * d) / CELL), fz = Math.floor((z + oz * d) / CELL);
+      if (fx === cx && fz === cz) continue;
+      const near = this.grid.get(`${fx},${fz}`);
+      if (near) for (const s of near) if ((s.kind === 'tree' || s.kind === 'lamp') && Math.abs(s.box.x - x) < d && Math.abs(s.box.z - z) < d) return true;
+    }
+    return false;
+  }
+
   insideBuilding(x, z, pad = 0.5, y = null) {
     const list = this.grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
     if (!list) return false;
@@ -1404,11 +1419,16 @@ export class City {
           const x = x0 + ux * t - nx * 0.7, z = z0 + uz * t - nz * 0.7;
           const street = near(x + nx * 3, z + nz * 3);
           if (!street || atCorner(x, z) || atBridgeFoot(x, z) || this.insideBuilding(x, z, 1.2) || this.isPaved(x, z)) continue;
+          // (where the kerb runs a little into a street's width, not out in its lanes)
+          const own = nearestRoad(x, z), inRoad = own && own.d < own.e.hw - 0.2;
           if (Math.round(t / 13 + i) % 2 === 0 && street.e.kind === KIND.street) {
+            if (inRoad || this.crowded(x, z, 1.5)) continue; // (or another block's lamp, round a tight corner)
             const solid = this.addSolid(x - 0.2, z - 0.2, x + 0.2, z + 0.2, 'lamp', 6);
             lamps.push({ x, z, solid, yaw: Math.atan2(-nx, -nz) });
           } else if (r() < 0.55) {
-            trees.push({ x, z, y: heightAt(x, z) + CURB, s: 0.8 + r() * 0.3 });
+            const s = 0.8 + r() * 0.3; // (drawn first, so the dice fall the same either way)
+            if (inRoad || this.crowded(x, z, 2.2)) continue;
+            trees.push({ x, z, y: heightAt(x, z) + CURB, s });
             this.addSolid(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 'tree', 3);
           }
         }
@@ -1437,9 +1457,11 @@ export class City {
         if (!inPoly(x, z, rr) || !this.onBlock(x, z) || atBridgeFoot(x, z, 3) || this.insideBuilding(x, z, 3) || this.isPaved(x, z)) continue;
         const nr = nearestRoad(x, z);
         if (nr && nr.d < nr.e.hw + 3) continue;
-        trees.push({ x, z, y: heightAt(x, z) + CURB + 0.06, s: 0.9 + r() * 0.7 });
-        this.addSolid(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 'tree', 3);
+        const s = 0.9 + r() * 0.7;
         i++;
+        if (this.crowded(x, z, 2.2)) continue; // (one of the street's already there)
+        trees.push({ x, z, y: heightAt(x, z) + CURB + 0.06, s });
+        this.addSolid(x - 0.35, z - 0.35, x + 0.35, z + 0.35, 'tree', 3);
       }
     });
   }
@@ -1461,7 +1483,9 @@ export class City {
           // (well inside it: a few metres from every edge)
           if (![[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dz]) => inPoly(jx + dx, jz + dz, rr))) continue;
           if (this.insideBuilding(jx, jz, 3) || atBridgeFoot(jx, jz, 3) || this.isPaved(jx, jz)) continue;
-          trees.push({ x: jx, z: jz, y: heightAt(jx, jz) + CURB + 0.04, s: 0.8 + r() * 0.5 });
+          const s = 0.8 + r() * 0.5;
+          if (this.crowded(jx, jz, 2.2)) continue;
+          trees.push({ x: jx, z: jz, y: heightAt(jx, jz) + CURB + 0.04, s });
           this.addSolid(jx - 0.35, jz - 0.35, jx + 0.35, jz + 0.35, 'tree', 3);
         }
       }

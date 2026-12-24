@@ -267,8 +267,11 @@ bm.STREETS = STREETS
 
 # ---------- the play area ----------
 EDGE_W = X_VN + 28  # past Van Ness: the barrier
-AREA = [(EDGE_W, 1500), (EDGE_W, market_z(EDGE_W) - 5)]
-AREA += [soma(1660 + 28, 0), soma(1660 + 28, 390 + 26), soma(792 + 26, 390 + 26), soma(792 + 26, D_KING + 26)]
+# (past 7th the edge runs along Market's far side, the whole street and its sidewalk in town:
+# not down the middle of it)
+MARKET_SIDE = 15
+AREA = [(EDGE_W, 1500), soma((EDGE_W - F[0] - N[0] * MARKET_SIDE) / U[0], MARKET_SIDE)]
+AREA += [soma(1660 + 28, MARKET_SIDE), soma(1660 + 28, 390 + 26), soma(792 + 26, 390 + 26), soma(792 + 26, D_KING + 26)]
 AREA += [soma(900, 700), soma(-1300, 900), soma(-1300, -200), (-1100, 1500)]
 bm.AREA = AREA
 WATER_POLY = SHORE + [(3000, 1405), (3000, 6000), (-6000, 6000), (-6000, -4000), soma(900, 4000), soma(900, 700)]
@@ -451,8 +454,8 @@ STYLE = {
     'union': ((20, 34), (1, 4), (16, 40), STONE + BRICK[:3], 0.9),
     'chinatown': ((12, 20), (0.5, 2), (10, 20), CHINA, 0.9),
     'nob': ((24, 40), (3, 8), (18, 48), STONE + STUCCO[:2], 0.85),
-    'northbeach': ((10, 16), (0.5, 1.5), (9, 15), STUCCO + PASTEL[:5], 0.85),
-    'heights': ((8, 12), (0.6, 1.5), (9, 14), PASTEL, 0.8),
+    'northbeach': ((11, 17), (0.5, 1.5), (9, 15), STUCCO + PASTEL[:5], 0.85),
+    'heights': ((11, 15), (0.6, 1.5), (9, 14), PASTEL, 0.8),
     'wharf': ((30, 48), (8, 16), (7, 13), BRICK + SHEDS, 0.85),
     'island': ((34, 50), (10, 18), (8, 14), SHEDS, 0.8),
 }
@@ -499,6 +502,28 @@ def turned(cx, cz, ux, uz, a0, a1, c0, c1):
     vx, vz = -uz, ux
     P = lambda a, c: (cx + ux * a + vx * c, cz + uz * a + vz * c)
     return [P(a0, c0), P(a1, c0), P(a1, c1), P(a0, c1)]
+
+
+MIN_W = 10
+
+
+def min_width(r):
+    """the ring's narrowest extent: the least, over its edges' directions, of its depth across"""
+    best = math.inf
+    for i in range(len(r)):
+        (ax, az), (bx, bz) = r[i - 1], r[i]
+        L = math.hypot(bx - ax, bz - az)
+        if L < 1e-6:
+            continue
+        nx, nz = -(bz - az) / L, (bx - ax) / L
+        d = [(x - ax) * nx + (z - az) * nz for x, z in r]
+        best = min(best, max(d) - min(d))
+    return best
+
+
+def wide_enough(rings):
+    # (2 * area / perimeter: about the thickness of the thinnest arm, for an L or a T)
+    return all(min_width(r) >= MIN_W and 2 * abs(area(r)) / bm.perimeter(r) >= MIN_W / 2 for r in rings)
 
 
 def lay_out(blocks, lot, frame, rnd, taken):
@@ -549,7 +574,10 @@ def lay_out(blocks, lot, frame, rnd, taken):
                     h *= 0.4
                 thick = min(2 * abs(area(q)) / bm.perimeter(q) for q in fitted) * 2
                 h = min(h, max(9.0, 5 * thick))
-                city.append({'h': round(h, 1), 'rings': fitted, 't': rnd.choice(tints)})
+                t = rnd.choice(tints)
+                if not wide_enough(fitted):
+                    continue  # (a sliver: left open, as plaza)
+                city.append({'h': round(h, 1), 'rings': fitted, 't': t})
                 built += sum(abs(area(r)) for r in fitted)
         if os.environ.get('EMPTY') and built < 0.2 * abs(area(b)) and abs(area(b)) > 1500:
             print('  sparse block', d, (round(cx), round(cz)), 'area', round(abs(area(b))), 'built', round(built), 'span', round(span))
@@ -598,7 +626,7 @@ def fixed_buildings():
     fb = [soma(-28, -55), soma(-28, 80), soma(-68, 80), soma(-68, -55)]
     out.append({'h': 14.0, 'rings': [fb], 't': 0xe6dcc6, 'name': 'Ferry Building'})
     # City Hall: across the plaza, its dome over the middle
-    out.append({'h': 22.0, 'rings': [rect(1180, -345, 1125, -300)], 't': 0xe3ddd0, 'name': 'City Hall'})
+    out.append({'h': 22.0, 'rings': [rect(1182, -352, 1122, -321)], 't': 0xe3ddd0, 'name': 'City Hall'})
     # Coit Tower: a fluted column on Telegraph Hill's top
     out.append({'h': 54.0, 'rings': [ellipse(TELEGRAPH[0] + 18, TELEGRAPH[1] - 4, 5.5, 5.5, 12)], 't': 0xe9e1cf, 'name': 'Coit Tower'})
     # Ghirardelli Square: brick, on the slope above Aquatic Park
