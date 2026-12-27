@@ -1,0 +1,82 @@
+{
+ "5": [
+  "Sidestep",
+  "Blue pieces are yours. Drag an arrow into Sam's path, then tap it to turn it."
+ ],
+ "6": [
+  "Night Shift",
+  "Two arrows to place. Drag to move, tap to turn — Sam keeps walking."
+ ],
+ "7": [
+  "Loose Boards",
+  "Gray pieces are fixed. Sam can only cross a bridge along its planks."
+ ],
+ "8": [
+  "Rickety Route",
+  "Fix the pieces in the order Sam will reach them."
+ ],
+ "9": [
+  "Conveyor",
+  "Belts slide Sam one square their way without turning him."
+ ],
+ "10": [
+  "Plank by Plank",
+  "Two bridges and an arrow. Watch the gaps."
+ ],
+ "11": [
+  "Crusher",
+  "The press slams down every other step. Sam must pass while it's up."
+ ],
+ "12": [
+  "Night Lift",
+  "Get Sam into the elevator, then guide him out upstairs."
+ ],
+ "13": [
+  "Shove",
+  "Pushers fire every other step and shove Sam sideways."
+ ],
+ "14": [
+  "Drift",
+  "A belt and a bridge — where does Sam end up?"
+ ],
+ "15": [
+  "Pressure",
+  "Mind the press, and the gap."
+ ],
+ "16": [
+  "Penthouse",
+  "Two floors. The pieces reset when Sam changes floor."
+ ],
+ "17": [
+  "Nudge",
+  "Let the pusher do some of the work."
+ ],
+ "18": [
+  "Clockwork",
+  "Four pieces. Count the steps to the press."
+ ],
+ "19": [
+  "Factory Floor",
+  "Belts, presses and pushers across two floors."
+ ],
+ "20": [
+  "Assembly Line",
+  "Everything moves. Keep up."
+ ],
+ "21": [
+  "Rush Hour",
+  "Pushers, belts and bridges all at once."
+ ],
+ "22": [
+  "The Tower",
+  "Three floors to the top."
+ ],
+ "23": [
+  "Tightrope",
+  "Two bridges, a pusher, and no room for error."
+ ],
+ "24": [
+  "Wake Up!",
+  "Three floors, every trick. Get Sam home."
+ ]
+}
