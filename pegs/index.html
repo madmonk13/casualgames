@@ -2,611 +2,372 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d1620">
 <title>Peg Solitaire</title>
+<link rel="stylesheet" href="../shared/ui.css">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-
-body {
-  background: #0c0c18;
-  color: #fff;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-height: 100vh;
-  padding: 14px 12px 32px;
-  gap: 10px;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-h1 {
-  font-size: 1.25em;
-  font-weight: 800;
-  letter-spacing: 4px;
-  text-transform: uppercase;
-  color: #f0c060;
-  margin-top: 2px;
-}
-
-/* ── Board selector ── */
-.selector {
-  display: flex;
-  gap: 8px;
-}
-.sel-btn {
-  background: rgba(255,255,255,0.07);
-  border: 1.5px solid rgba(255,255,255,0.14);
-  color: rgba(255,255,255,0.55);
-  font-size: 0.82em;
-  font-weight: 700;
-  letter-spacing: 1px;
-  padding: 6px 18px;
-  border-radius: 20px;
-  cursor: pointer;
-  transition: all 0.14s;
-}
-.sel-btn.active {
-  background: rgba(240,192,64,0.16);
-  border-color: #f0c040;
-  color: #f0c040;
-}
-.sel-btn:not(.active):hover {
-  background: rgba(255,255,255,0.11);
-  color: rgba(255,255,255,0.8);
-}
-
-/* ── HUD ── */
-#hud {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-.hud-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-}
-.hud-val {
-  font-size: 1.5em;
-  font-weight: 800;
-  line-height: 1;
-}
-.hud-lbl {
-  font-size: 0.68em;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  color: rgba(255,255,255,0.45);
-}
-.hud-divider {
-  width: 1px;
-  height: 32px;
-  background: rgba(255,255,255,0.12);
-}
-
-/* ── Canvas ── */
-#canvas-wrap { cursor: pointer; }
-canvas { display: block; }
-
-/* ── Buttons ── */
-.btn-row {
-  display: flex;
-  gap: 8px;
-}
-.btn {
-  background: #1a1a30;
-  color: #bbb;
-  border: 1px solid #2e2e50;
-  border-radius: 8px;
-  padding: 9px 18px;
-  font-size: 0.88em;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-}
-.btn:hover:not(:disabled) { background: #26264a; color: #fff; }
-.btn:disabled { opacity: 0.32; cursor: not-allowed; }
-.btn-hint { color: #80d4ff; border-color: rgba(128,212,255,0.28); }
-.btn-hint:hover:not(:disabled) { background: rgba(128,212,255,0.1); color: #a8e4ff; }
-
-/* ── Status ── */
-#status {
-  font-size: 0.8em;
-  color: rgba(255,255,255,0.4);
-  min-height: 1em;
-  letter-spacing: 0.5px;
-}
-
-/* ── Overlay ── */
-#overlay {
-  display: none;
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.78);
-  align-items: center;
-  justify-content: center;
-  z-index: 50;
-}
-#overlay.show { display: flex; }
-#overlay-box {
-  background: #13132a;
-  border: 2px solid #3a2a6a;
-  border-radius: 18px;
-  padding: 32px 44px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-#ov-icon  { font-size: 3em; line-height: 1; }
-#ov-title { font-size: 1.5em; font-weight: 800; }
-#ov-msg   { font-size: 0.9em; color: rgba(255,255,255,0.55); }
-#overlay-box button {
-  margin-top: 8px;
-  background: #5a3a9a;
-  color: #fff;
-  border: none;
-  border-radius: 10px;
-  padding: 12px 28px;
-  font-size: 1em;
-  cursor: pointer;
-  transition: background 0.12s;
-}
-#overlay-box button:hover { background: #6a4aaa; }
+:root { --ui-max: 520px; }
+#wrap { width: 100%; max-width: var(--ui-max); display: flex; justify-content: center; }
+canvas { display: block; touch-action: none; cursor: pointer; }
+.btns { display: flex; gap: 8px; justify-content: center; margin-top: 12px; }
+#status { min-height: 1.3em; text-align: center; color: var(--ui-muted); font-size: 0.9em; margin-top: 8px; }
 </style>
 </head>
-<body>
+<body class="ui no-select">
 
-<h1>Peg Solitaire</h1>
-
-<div class="selector">
-  <button class="sel-btn active" id="btn-tri"  onclick="selectBoard('triangle')">▲ Triangle</button>
-  <button class="sel-btn"        id="btn-plus" onclick="selectBoard('plus')">✛ Plus</button>
-</div>
-
-<div id="hud">
-  <div class="hud-stat">
-    <span class="hud-val" id="hud-pegs">14</span>
-    <span class="hud-lbl">Pegs Left</span>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">📍</div>
+    <div>
+      <h1>Peg Solitaire</h1>
+      <p class="sub" id="sub">Jump pegs until only one is left</p>
+    </div>
   </div>
-  <div class="hud-divider"></div>
-  <div class="hud-stat">
-    <span class="hud-val" id="hud-moves">0</span>
-    <span class="hud-lbl">Moves</span>
+  <div class="stats">
+    <div class="stat accent"><span class="label">Pegs</span><span class="value" id="pegs-left">14</span></div>
+    <div class="stat"><span class="label">Best</span><span class="value" id="best">–</span></div>
   </div>
+</header>
+
+<div class="actions">
+  <div class="seg" id="board-seg"><button data-b="triangle">▲ Triangle</button><button data-b="english">✚ Cross</button><button data-b="big">▲ Big triangle</button></div>
+  <span class="grow"></span>
+  <button class="btn icon ghost" onclick="openModal('help')" title="How to play">?</button>
 </div>
 
-<div id="canvas-wrap">
-  <canvas id="canvas"></canvas>
-</div>
-
-<div class="btn-row">
-  <button class="btn btn-hint" id="btn-hint" onclick="doHint()">💡 Hint</button>
-  <button class="btn" id="btn-undo" onclick="doUndo()" disabled>↩ Undo</button>
-  <button class="btn" onclick="newGame()">↺ New</button>
-</div>
-
+<div id="wrap"><canvas id="canvas"></canvas></div>
 <div id="status"></div>
+<div class="btns">
+  <button class="btn" id="undo-btn" onclick="undo()" title="Undo (U)">↶ Undo</button>
+  <button class="btn" id="hint-btn" onclick="hint()" title="Hint (H)">💡 Hint</button>
+  <button class="btn primary" onclick="restart()" title="Start again (N)">↺ Restart</button>
+</div>
+<p class="hint-line">Tap or drag a peg over a neighbour into an empty hole · <kbd>U</kbd> undo · <kbd>H</kbd> hint · <kbd>N</kbd> restart</p>
 
-<div id="overlay">
-  <div id="overlay-box">
-    <div id="ov-icon"></div>
-    <div id="ov-title"></div>
-    <div id="ov-msg"></div>
-    <button onclick="newGame(); closeOverlay();">Play Again</button>
+<div class="modal-backdrop" id="help" onclick="if(event.target===this)closeModal('help')">
+  <div class="modal">
+    <h2>How to play</h2>
+    <p>Jump a peg over a neighbouring peg into an empty hole straight beyond it. The peg you jump over is removed.</p>
+    <p>Keep going until no jumps are left. The fewer pegs remain, the better: finishing with one is a perfect game. On the Cross, a last peg in the centre hole is the classic finish.</p>
+    <p>Triangle pegs can jump along all three directions of the triangle; the Cross jumps only across and up or down.</p>
+    <p><b>Hint</b> looks ahead and shows a jump that can still lead to a single peg, when there is one.</p>
+    <div class="row end"><button class="btn primary" onclick="closeModal('help')">Got it</button></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="end" onclick="if(event.target===this)closeModal('end')">
+  <div class="modal center">
+    <div class="emoji" id="end-emoji">🎉</div>
+    <h2 id="end-title"></h2>
+    <p id="end-msg"></p>
+    <div class="row"><button class="btn" onclick="closeModal('end');undo()">Undo last jump</button><button class="btn primary" onclick="restart()">Play again</button></div>
   </div>
 </div>
 
 <script>
-// ── SETUP ─────────────────────────────────────────────────────────────────────
-const DPR    = Math.min(window.devicePixelRatio || 1, 2);
-const canvas = document.getElementById('canvas');
-const ctx    = canvas.getContext('2d');
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
 
-// ── STATE ─────────────────────────────────────────────────────────────────────
-let boardType = 'triangle';
-let pegs   = [];     // [{r, c, hasPeg}]
-let pegMap = {};     // 'r,c' → index
-let selected  = null;
-let hintMove  = null;
-let history   = [];
-let moveCount = 0;
-let gameOver  = false;
-
-// ── BOARD GEOMETRY ────────────────────────────────────────────────────────────
-// Triangle: 5 rows, row r has cols 0..r
-// Plus: 7×7 cross (corners removed — valid if row 2-4 OR col 2-4)
-const TRI_DIRS  = [[0,1],[0,-1],[1,0],[1,1],[-1,-1],[-1,0]];
-const PLUS_DIRS = [[0,1],[0,-1],[1,0],[-1,0]];
-
-function makeBoard(type) {
-  const h = [];
-  if (type === 'triangle') {
-    for (let r = 0; r < 5; r++)
-      for (let c = 0; c <= r; c++)
-        h.push({ r, c, hasPeg: !(r === 0 && c === 0) });
-  } else {
-    for (let r = 0; r < 7; r++)
-      for (let c = 0; c < 7; c++)
-        if ((r >= 2 && r <= 4) || (c >= 2 && c <= 4))
-          h.push({ r, c, hasPeg: !(r === 3 && c === 3) });
-  }
-  return h;
+// ── Boards ────────────────────────────────────────────────────────────────
+/* each board is a list of holes {r,c}, an empty starting hole, the jump directions, and a centre */
+const BOARDS = {
+  triangle: { name: 'Triangle', tri: true, dirs: [[0, 1], [0, -1], [1, 0], [1, 1], [-1, -1], [-1, 0]], holes: [], start: '0,0' },
+  english: { name: 'Cross', dirs: [[0, 1], [0, -1], [1, 0], [-1, 0]], holes: [], start: '3,3', centre: '3,3' },
+  big: { name: 'Big triangle', tri: true, rows: 6, dirs: [[0, 1], [0, -1], [1, 0], [1, 1], [-1, -1], [-1, 0]], holes: [], start: '0,0' },
+};
+BOARDS.triangle.rows = 5;
+for (const b of [BOARDS.triangle, BOARDS.big]) for (let r = 0; r < b.rows; r++) for (let c = 0; c <= r; c++) b.holes.push({ r, c });
+for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) if ((r >= 2 && r <= 4) || (c >= 2 && c <= 4)) BOARDS.english.holes.push({ r, c });
+for (const b of Object.values(BOARDS)) {
+  b.index = {};
+  b.holes.forEach((h, i) => (b.index[h.r + ',' + h.c] = i));
+  /* every possible jump on the board, as [from, over, to] */
+  b.jumps = [];
+  b.holes.forEach((h, i) => b.dirs.forEach(([dr, dc]) => {
+    const o = b.index[(h.r + dr) + ',' + (h.c + dc)], t = b.index[(h.r + 2 * dr) + ',' + (h.c + 2 * dc)];
+    if (o !== undefined && t !== undefined) b.jumps.push([i, o, t]);
+  }));
 }
 
-// ── LAYOUT ────────────────────────────────────────────────────────────────────
-let S = 60;   // peg-to-peg spacing in CSS pixels
-let CW, CH;   // canvas CSS size
+let kind = BOARDS[store.get('pegs_board', 'triangle')] ? store.get('pegs_board', 'triangle') : 'triangle';
+let B = BOARDS[kind];
+let pegs = [], history = [], sel = -1, hintMv = null, over = false;
+let drag = null, anim = null;
 
-function layout() {
-  const maxW = Math.min(window.innerWidth - 24, 460);
-  if (boardType === 'triangle') {
-    S  = maxW / 5.2;
-    CW = 5 * S;
-    CH = S * 0.5 + 4 * S * Math.sqrt(3) / 2 + S * 0.55;
-  } else {
-    S  = maxW / 7.8;
-    CW = CH = 7 * S + S * 0.8;
-  }
-  canvas.style.width  = CW + 'px';
-  canvas.style.height = CH + 'px';
-  canvas.width  = Math.round(CW * DPR);
-  canvas.height = Math.round(CH * DPR);
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+const legal = (p = pegs) => B.jumps.filter(([f, o, t]) => p[f] && p[o] && !p[t]);
+const count = (p = pegs) => p.reduce((n, v) => n + v, 0);
+
+function restart() {
+  pegs = B.holes.map((h) => +(h.r + ',' + h.c !== B.start));
+  history = []; sel = -1; hintMv = null; over = false; anim = null; drag = null;
+  closeModal('end');
+  save(); draw(); hud();
 }
-
-function pegXY(p) {
-  if (boardType === 'triangle') {
-    return {
-      x: CW / 2 + (p.c - p.r / 2) * S,
-      y: S * 0.5 + p.r * S * Math.sqrt(3) / 2,
-    };
-  } else {
-    return {
-      x: S * 0.4 + p.c * S + S / 2,
-      y: S * 0.4 + p.r * S + S / 2,
-    };
-  }
+function choose(k) {
+  if (!BOARDS[k]) return;
+  save();
+  kind = k; B = BOARDS[k];
+  store.set('pegs_board', k);
+  const s = store.get('pegs_game_' + k, null);
+  if (s && Array.isArray(s.pegs) && s.pegs.length === B.holes.length) { pegs = s.pegs; history = s.history || []; sel = -1; hintMv = null; over = false; anim = null; drag = null; closeModal('end'); }
+  else { restart(); }
+  layout(); draw(); hud();
+  if (!legal().length) over = true;
 }
+function save() { if (pegs.length) { if (over) store.del('pegs_game_' + kind); else store.set('pegs_game_' + kind, { pegs, history }); } }
 
-// ── GAME LOGIC ────────────────────────────────────────────────────────────────
-function buildPegMap() {
-  pegMap = {};
-  for (let i = 0; i < pegs.length; i++)
-    pegMap[`${pegs[i].r},${pegs[i].c}`] = i;
-}
-
-function getPeg(r, c) {
-  const i = pegMap[`${r},${c}`];
-  return i !== undefined ? pegs[i] : null;
-}
-
-function jumpsFrom(idx) {
-  const p = pegs[idx];
-  if (!p.hasPeg) return [];
-  const dirs = boardType === 'triangle' ? TRI_DIRS : PLUS_DIRS;
-  return dirs.reduce((acc, [dr, dc]) => {
-    const mid  = getPeg(p.r + dr,     p.c + dc);
-    const dest = getPeg(p.r + dr * 2, p.c + dc * 2);
-    if (mid?.hasPeg && dest && !dest.hasPeg)
-      acc.push({ from: idx, over: pegMap[`${p.r+dr},${p.c+dc}`], to: pegMap[`${p.r+dr*2},${p.c+dc*2}`] });
-    return acc;
-  }, []);
-}
-
-function allJumps() {
-  return pegs.flatMap((_, i) => pegs[i].hasPeg ? jumpsFrom(i) : []);
-}
-
-function applyMove(mv) {
-  history.push(pegs.map(p => ({ ...p })));
-  pegs[mv.from].hasPeg = false;
-  pegs[mv.over].hasPeg = false;
-  pegs[mv.to].hasPeg   = true;
-  moveCount++;
-  selected = null;
-  hintMove = null;
-  updateHUD();
+function jump(mv) {
+  const [f, o, t] = mv;
+  history.push([...pegs]);
+  pegs[f] = 0; pegs[o] = 0; pegs[t] = 1;
+  sel = -1; hintMv = null;
+  anim = { f, t, o, start: performance.now() };
+  requestAnimationFrame(tick);
+  setTimeout(() => { if (anim) { anim = null; draw(); } }, 260);
+  /* keep the same peg selected if it can keep jumping, which makes chains quick */
+  if (legal().some(m => m[0] === t)) sel = t;
   checkEnd();
-  render();
+  save(); hud(); draw();
 }
-
-function doUndo() {
+function undo() {
   if (!history.length) return;
   pegs = history.pop();
-  buildPegMap();
-  moveCount = Math.max(0, moveCount - 1);
-  selected = hintMove = null;
-  gameOver = false;
-  closeOverlay();
-  updateHUD();
-  render();
+  sel = -1; hintMv = null; over = false; anim = null;
+  closeModal('end');
+  save(); hud(); draw();
 }
 
-function doHint() {
-  const moves = allJumps();
+// ── Solver for hints ──────────────────────────────────────────────────────
+/* depth-first search for a sequence ending in one peg, remembering dead positions; gives up after a budget */
+const dead = {};
+function solve(p, budget = 400000) {
+  const seen = dead[kind] || (dead[kind] = new Set());
+  let nodes = 0;
+  const go = () => {
+    if (count(p) === 1) return true;
+    const key = p.join('');
+    if (seen.has(key)) return false;
+    if (++nodes > budget) throw 0;
+    for (const [f, o, t] of B.jumps) {
+      if (!p[f] || !p[o] || p[t]) continue;
+      p[f] = 0; p[o] = 0; p[t] = 1;
+      const ok = go();
+      p[f] = 1; p[o] = 1; p[t] = 0;
+      if (ok) return true;
+    }
+    seen.add(key);
+    return false;
+  };
+  try {
+    for (const mv of legal(p)) {
+      const q = [...p]; q[mv[0]] = 0; q[mv[1]] = 0; q[mv[2]] = 1;
+      p = q;
+      const ok = go();
+      p = [...pegs];
+      if (ok) return mv;
+    }
+    return false;
+  } catch { return null; }
+}
+function hint() {
+  if (over) return;
+  const moves = legal();
   if (!moves.length) return;
-  hintMove = moves[Math.floor(Math.random() * moves.length)];
-  selected = null;
-  render();
+  const mv = solve([...pegs]);
+  const st = document.getElementById('status');
+  if (mv) { hintMv = mv; st.textContent = 'This jump can still finish with one peg.'; }
+  else if (mv === false) { hintMv = moves[0]; st.textContent = 'One peg is out of reach from here — undo a few jumps, or play on for fewest pegs.'; }
+  else { hintMv = moves[Math.floor(Math.random() * moves.length)]; st.textContent = 'Too many choices to look ahead yet — here is a legal jump.'; }
+  sel = -1;
+  draw();
 }
 
 function checkEnd() {
-  const left  = pegs.filter(p => p.hasPeg).length;
-  const moves = allJumps();
-  if (left === 1) {
-    gameOver = true;
-    setTimeout(() => showOverlay('🎉', 'Perfect!', 'Only one peg left!'), 350);
-  } else if (!moves.length) {
-    gameOver = true;
-    setTimeout(() => showOverlay('😞', 'Stuck!', `${left} pegs remaining — no moves left.`), 350);
-  }
+  if (legal().length) return;
+  over = true;
+  const n = count(), key = 'pegs_best_' + kind, best = store.get(key, 0);
+  const centre = n === 1 && B.centre && pegs[B.index[B.centre]];
+  if (!best || n < best) store.set(key, n);
+  const done = store.get('pegs_done', {}); if (n === 1) { done[kind] = (done[kind] || 0) + 1; store.set('pegs_done', done); }
+  document.getElementById('end-emoji').textContent = n === 1 ? (centre ? '👑' : '🎉') : n <= 3 ? '👍' : '🤔';
+  document.getElementById('end-title').textContent = n === 1 ? (centre ? 'Perfect — in the centre!' : 'One peg left!') : `${n} pegs left`;
+  document.getElementById('end-msg').textContent = n === 1
+    ? (B.centre && !centre ? 'Next time, try to finish in the centre hole.' : 'A perfect game.')
+    : `No more jumps. ${n === 2 ? 'So close!' : n <= 3 ? 'Nicely done.' : 'Try thinning out the edges first.'}${best && n < best ? ' A new best!' : best ? ` Your best is ${best}.` : ''}`;
+  setTimeout(() => { if (over) openModal('end'); }, 450);
 }
 
-function pegCount() { return pegs.filter(p => p.hasPeg).length; }
-
-function updateHUD() {
-  document.getElementById('hud-pegs').textContent  = pegCount();
-  document.getElementById('hud-moves').textContent = moveCount;
-  document.getElementById('btn-undo').disabled     = !history.length;
-  const moves = allJumps();
-  document.getElementById('status').textContent =
-    gameOver ? '' :
-    !selected ? (moves.length ? '' : 'No moves available') : 'Tap a destination';
+function hud() {
+  document.getElementById('pegs-left').textContent = count();
+  const best = store.get('pegs_best_' + kind, 0);
+  document.getElementById('best').textContent = best || '–';
+  document.getElementById('undo-btn').disabled = !history.length;
+  document.getElementById('hint-btn').disabled = over;
+  document.querySelectorAll('#board-seg button').forEach(b => b.classList.toggle('active', b.dataset.b === kind));
+  const done = store.get('pegs_done', {})[kind] || 0;
+  document.getElementById('sub').textContent = `${B.holes.length} holes · ${history.length} jump${history.length === 1 ? '' : 's'}${done ? ` · solved ${done}×` : ''}`;
+  if (!hintMv) document.getElementById('status').textContent = over ? 'No jumps left.' : sel >= 0 ? 'Now tap a glowing hole.' : '';
 }
 
-// ── INPUT ─────────────────────────────────────────────────────────────────────
-function hitTest(x, y) {
-  let best = -1, bestD = Infinity, thresh = S * 0.46;
-  for (let i = 0; i < pegs.length; i++) {
-    const { x: px, y: py } = pegXY(pegs[i]);
-    const d = Math.hypot(x - px, y - py);
-    if (d < thresh && d < bestD) { bestD = d; best = i; }
+// ── Layout and drawing ────────────────────────────────────────────────────
+const canvas = document.getElementById('canvas'), ctx = canvas.getContext('2d');
+let S = 60, W = 300, H = 300, dpr = 1;
+const SQ = Math.sqrt(3) / 2;
+function xy(i) {
+  const h = B.holes[i];
+  if (B.tri) return { x: W / 2 + (h.c - h.r / 2) * S, y: S * 0.75 + h.r * S * SQ };
+  return { x: (h.c + 0.9) * S, y: (h.r + 0.9) * S };
+}
+function layout() {
+  const span = B.tri ? B.rows : 7;
+  const maxW = Math.min(document.documentElement.clientWidth - 24, 520);
+  const top = canvas.getBoundingClientRect().top || 150;
+  const maxH = Math.max(240, window.innerHeight - top - 130);
+  if (B.tri) { S = Math.min(maxW / (span + 0.4), maxH / ((span - 1) * SQ + 1.5)); W = S * (span + 0.4); H = S * ((span - 1) * SQ + 1.5); }
+  else { S = Math.min(maxW, maxH) / (span + 0.8); W = H = S * (span + 0.8); }
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+}
+
+function boardPath() {
+  ctx.beginPath();
+  const pad = S * 0.55;
+  if (B.tri) {
+    const n = B.rows - 1, a = xy(B.index['0,0']), l = xy(B.index[n + ',0']), r = xy(B.index[n + ',' + n]);
+    ctx.moveTo(a.x, a.y - pad * 1.25); ctx.lineTo(r.x + pad * 1.1, r.y + pad * 0.65); ctx.lineTo(l.x - pad * 1.1, l.y + pad * 0.65); ctx.closePath();
+  } else {
+    /* outline every hole as a rounded square so the board takes the shape of its holes */
+    for (let i = 0; i < B.holes.length; i++) { const { x, y } = xy(i); ctx.rect(x - S / 2 - 1, y - S / 2 - 1, S + 2, S + 2); }
   }
+}
+function draw() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = 22; ctx.shadowOffsetY = 6;
+  const wood = ctx.createLinearGradient(0, 0, W, H);
+  wood.addColorStop(0, '#5a3a20'); wood.addColorStop(1, '#3b2414');
+  ctx.fillStyle = wood;
+  if (B.tri) { boardPath(); ctx.lineJoin = 'round'; ctx.lineWidth = S * 0.35; ctx.strokeStyle = wood; ctx.stroke(); ctx.fill(); }
+  else { ctx.lineJoin = 'round'; boardPath(); ctx.fill(); }
+  ctx.restore();
+
+  const holeR = S * 0.2, pegR = S * 0.31;
+  const targets = new Set(sel >= 0 ? legal().filter(m => m[0] === sel).map(m => m[2]) : []);
+  for (let i = 0; i < B.holes.length; i++) {
+    const { x, y } = xy(i);
+    const g = ctx.createRadialGradient(x, y - holeR * 0.3, holeR * 0.2, x, y, holeR);
+    g.addColorStop(0, '#120a05'); g.addColorStop(1, '#24150b');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, holeR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,170,0.12)'; ctx.lineWidth = 1; ctx.stroke();
+    if (B.centre && B.index[B.centre] === i) { ctx.strokeStyle = 'rgba(255,210,120,0.35)'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(x, y, holeR + 4, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+    if (targets.has(i) || (hintMv && hintMv[2] === i)) {
+      ctx.fillStyle = hintMv && hintMv[2] === i ? 'rgba(80,230,150,0.75)' : 'rgba(110,200,255,0.75)';
+      ctx.beginPath(); ctx.arc(x, y, holeR * 0.75, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (hintMv) {
+    const a = xy(hintMv[0]), b = xy(hintMv[2]);
+    ctx.strokeStyle = 'rgba(80,230,150,0.8)'; ctx.lineWidth = 3; ctx.setLineDash([S * 0.12, S * 0.1]);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.setLineDash([]);
+  }
+  const now = performance.now();
+  const k = anim ? Math.min(1, (now - anim.start) / 200) : 1;
+  for (let i = 0; i < B.holes.length; i++) {
+    if (!pegs[i]) continue;
+    if (anim && i === anim.t && k < 1) continue;
+    if (drag && drag.moved && i === drag.i) continue;
+    const { x, y } = xy(i);
+    peg(x, y, pegR, i === sel ? 'sel' : hintMv && hintMv[0] === i ? 'hint' : '');
+  }
+  if (anim && k < 1) {
+    const a = xy(anim.f), b = xy(anim.t), o = xy(anim.o);
+    const e = 1 - (1 - k) * (1 - k);
+    peg(a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e - Math.sin(Math.PI * e) * S * 0.45, pegR * (1 + Math.sin(Math.PI * e) * 0.15), sel === anim.t ? 'sel' : '');
+    ctx.globalAlpha = 1 - k;
+    peg(o.x, o.y - k * S * 0.3, pegR * (1 - k * 0.4), 'gone');
+    ctx.globalAlpha = 1;
+  }
+  if (drag && drag.moved) peg(drag.x, drag.y, pegR * 1.12, 'sel');
+}
+function peg(x, y, r, mode) {
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(x + r * 0.1, y + r * 0.55, r * 0.85, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+  const [lo, mid, hi] = mode === 'sel' ? ['#9a7a00', '#ffd23f', '#fff4b8'] : mode === 'hint' ? ['#1d7a4a', '#3ddc84', '#b8ffd6'] : mode === 'gone' ? ['#6b3010', '#c8642a', '#f8b880'] : ['#7a3a0e', '#d9792a', '#ffd0a0'];
+  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.08, x, y, r * 1.05);
+  g.addColorStop(0, hi); g.addColorStop(0.5, mid); g.addColorStop(1, lo);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  if (mode === 'sel') { ctx.strokeStyle = 'rgba(255,230,120,0.9)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, r + 3.5, 0, Math.PI * 2); ctx.stroke(); }
+}
+function tick() { draw(); if (anim && performance.now() - anim.start < 200) requestAnimationFrame(tick); else if (anim) { anim = null; draw(); } }
+
+// ── Input ─────────────────────────────────────────────────────────────────
+function hit(px, py) {
+  let best = -1, bd = S * 0.5;
+  for (let i = 0; i < B.holes.length; i++) { const { x, y } = xy(i); const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = i; } }
   return best;
 }
-
-function handleTap(x, y) {
-  if (gameOver) return;
-  hintMove = null;
-  const idx = hitTest(x, y);
-
-  if (selected !== null) {
-    // Try to execute a move to this hole
-    const mv = jumpsFrom(selected).find(m => m.to === idx);
-    if (mv) { applyMove(mv); return; }
-    // Re-select a different peg
-    if (idx >= 0 && pegs[idx].hasPeg) {
-      selected = idx;
-      updateHUD();
-      render();
-      return;
-    }
-    // Deselect
-    selected = null;
-    updateHUD();
-    render();
+function pos(e) { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * (W / r.width), (e.clientY - r.top) * (H / r.height)]; }
+canvas.addEventListener('pointerdown', e => {
+  if (over) return;
+  const [x, y] = pos(e), i = hit(x, y);
+  if (i < 0) { sel = -1; hintMv = null; hud(); draw(); return; }
+  if (!pegs[i]) {
+    const mv = sel >= 0 && legal().find(m => m[0] === sel && m[2] === i);
+    if (mv) jump(mv); else { sel = -1; hud(); draw(); }
     return;
   }
-
-  if (idx >= 0 && pegs[idx].hasPeg) {
-    selected = jumpsFrom(idx).length ? idx : null;
-    if (selected === null)
-      document.getElementById('status').textContent = 'That peg has no moves';
-    else
-      updateHUD();
-    render();
-  }
-}
-
-canvas.addEventListener('click', e => {
-  const r = canvas.getBoundingClientRect();
-  handleTap((e.clientX - r.left) * (CW / r.width), (e.clientY - r.top) * (CH / r.height));
+  hintMv = null;
+  if (!legal().some(m => m[0] === i)) { sel = -1; draw(); hud(); document.getElementById('status').textContent = 'That peg has no jump.'; return; }
+  sel = i;
+  drag = { i, x, y, x0: x, y0: y, moved: false };
+  canvas.setPointerCapture(e.pointerId);
+  hud(); draw();
 });
-canvas.addEventListener('touchstart', e => {
-  e.preventDefault();
-  const r = canvas.getBoundingClientRect();
-  const t = e.touches[0];
-  handleTap((t.clientX - r.left) * (CW / r.width), (t.clientY - r.top) * (CH / r.height));
-}, { passive: false });
-
-// ── RENDERING ─────────────────────────────────────────────────────────────────
-const C_BOARD   = '#1c1008';
-const C_BORDER  = '#3a2212';
-const C_HOLE    = '#0a0604';
-const C_PEG     = '#c87828';
-const C_SHINE   = '#f0b040';
-const C_SHADOW  = '#6a3a0c';
-const C_SEL     = '#ffe050';
-const C_SEL_SH  = '#fff8a0';
-const C_DEST    = 'rgba(120,210,255,0.72)';
-const C_HINT_F  = '#ff8c30';
-const C_HINT_T  = '#40e890';
-const SQRT3_2   = Math.sqrt(3) / 2;
-
-function drawBoard() {
-  if (boardType === 'triangle') {
-    const ax  = CW / 2,          ay  = S * 0.5;
-    const blx = CW / 2 - 2 * S, bly = S * 0.5 + 4 * S * SQRT3_2;
-    const brx = CW / 2 + 2 * S, bry = bly;
-    const pad = S * 0.44;
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(ax,              ay  - pad);
-    ctx.lineTo(blx - pad*0.86, bly + pad * 0.5);
-    ctx.lineTo(brx + pad*0.86, bry + pad * 0.5);
-    ctx.closePath();
-    ctx.fillStyle   = C_BOARD;
-    ctx.shadowColor = 'rgba(0,0,0,0.6)';
-    ctx.shadowBlur  = 18;
-    ctx.fill();
-    ctx.shadowBlur  = 0;
-    ctx.strokeStyle = C_BORDER;
-    ctx.lineWidth   = 2;
-    ctx.stroke();
-    ctx.restore();
-  } else {
-    const pad = S * 0.38;
-    const ox  = S * 0.4 + S / 2;  // center of col 0 peg
-    const oy  = S * 0.4 + S / 2;  // center of row 0 peg
-    ctx.save();
-    ctx.fillStyle   = C_BOARD;
-    ctx.strokeStyle = C_BORDER;
-    ctx.lineWidth   = 2;
-    ctx.shadowColor = 'rgba(0,0,0,0.6)';
-    ctx.shadowBlur  = 18;
-    // Vertical bar: cols 2-4
-    const vx = ox + 2 * S - S / 2 - pad;
-    const vy = oy        - S / 2 - pad;
-    const vw = 3 * S + pad * 2;
-    const vh = 7 * S + pad * 2;
-    ctx.fillRect(vx, vy, vw, vh);
-    ctx.shadowBlur = 0;
-    ctx.strokeRect(vx, vy, vw, vh);
-    // Horizontal bar: rows 2-4
-    const hx = ox        - S / 2 - pad;
-    const hy = oy + 2 * S - S / 2 - pad;
-    const hw = 7 * S + pad * 2;
-    const hh = 3 * S + pad * 2;
-    ctx.fillRect(hx, hy, hw, hh);
-    ctx.strokeRect(hx, hy, hw, hh);
-    ctx.restore();
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const [x, y] = pos(e);
+  drag.x = x; drag.y = y;
+  if (Math.hypot(x - drag.x0, y - drag.y0) > S * 0.25) drag.moved = true;
+  if (drag.moved) draw();
+});
+const endDrag = e => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  if (d.moved) {
+    const [x, y] = pos(e), t = hit(x, y);
+    const mv = legal().find(m => m[0] === d.i && m[2] === t);
+    if (mv) { jump(mv); return; }
   }
-}
+  draw();
+};
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', () => { drag = null; draw(); });
 
-function drawHole(x, y, r) {
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = C_HOLE;
-  ctx.fill();
-  // Rim shadow
-  const rim = ctx.createRadialGradient(x, y - r * 0.2, r * 0.3, x, y, r);
-  rim.addColorStop(0, 'rgba(255,255,255,0.05)');
-  rim.addColorStop(1, 'rgba(0,0,0,0.55)');
-  ctx.fillStyle = rim;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-}
+document.querySelectorAll('#board-seg button').forEach(b => b.addEventListener('click', () => { if (b.dataset.b !== kind) choose(b.dataset.b); }));
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.querySelector('.modal-backdrop.show')) { if (e.key === 'Escape') { closeModal('help'); closeModal('end'); } return; }
+  const k = e.key.toLowerCase();
+  if (k === 'u' || k === 'z' || k === 'backspace') { e.preventDefault(); undo(); }
+  else if (k === 'h') hint();
+  else if (k === 'n') restart();
+  else if (k === 'escape') { sel = -1; hintMv = null; hud(); draw(); }
+});
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+let rt;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layout(); draw(); }, 100); });
 
-function drawPeg(x, y, r, col, shine) {
-  // Drop shadow
-  ctx.beginPath();
-  ctx.ellipse(x, y + r * 0.75, r * 0.72, r * 0.22, 0, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(0,0,0,0.38)';
-  ctx.fill();
-  // Sphere gradient
-  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.38, r * 0.04, x, y, r * 1.05);
-  g.addColorStop(0,    shine);
-  g.addColorStop(0.45, col);
-  g.addColorStop(1,    C_SHADOW);
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fillStyle = g;
-  ctx.fill();
-  // Specular highlight
-  ctx.beginPath();
-  ctx.arc(x - r * 0.28, y - r * 0.32, r * 0.21, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.38)';
-  ctx.fill();
-}
-
-function render() {
-  ctx.clearRect(0, 0, CW, CH);
-  drawBoard();
-
-  const holeR = S * 0.21;
-  const pegR  = S * 0.295;
-
-  // Collect destination highlights
-  const destSet = new Set();
-  if (selected !== null && !hintMove)
-    jumpsFrom(selected).forEach(m => destSet.add(m.to));
-
-  // Draw all holes, then pegs on top
-  for (let i = 0; i < pegs.length; i++) {
-    const p = pegs[i];
-    const { x, y } = pegXY(p);
-    drawHole(x, y, holeR);
-    if (destSet.has(i)) {
-      // Glowing destination ring
-      ctx.beginPath();
-      ctx.arc(x, y, holeR * 0.7, 0, Math.PI * 2);
-      ctx.fillStyle = C_DEST;
-      ctx.fill();
-    }
-  }
-
-  // Hint dashed arrow
-  if (hintMove) {
-    const fp = pegs[hintMove.from], tp = pegs[hintMove.to];
-    const { x: fx, y: fy } = pegXY(fp);
-    const { x: tx, y: ty } = pegXY(tp);
-    ctx.save();
-    ctx.setLineDash([S * 0.12, S * 0.09]);
-    ctx.strokeStyle = 'rgba(255,255,255,0.38)';
-    ctx.lineWidth   = 2;
-    ctx.beginPath();
-    ctx.moveTo(fx, fy);
-    ctx.lineTo(tx, ty);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-    // Destination glow
-    ctx.beginPath();
-    ctx.arc(tx, ty, holeR * 0.7, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(64,232,144,0.55)';
-    ctx.fill();
-  }
-
-  // Draw pegs
-  for (let i = 0; i < pegs.length; i++) {
-    if (!pegs[i].hasPeg) continue;
-    const { x, y } = pegXY(pegs[i]);
-    let col = C_PEG, shine = C_SHINE;
-    if      (hintMove && i === hintMove.from) { col = C_HINT_F; shine = '#ffb060'; }
-    else if (hintMove && i === hintMove.to)   { col = C_HINT_T; shine = '#80ffb0'; }
-    else if (i === selected)                  { col = C_SEL;    shine = C_SEL_SH; }
-    drawPeg(x, y, pegR, col, shine);
-  }
-}
-
-// ── OVERLAY / HUD HELPERS ────────────────────────────────────────────────────
-function showOverlay(icon, title, msg) {
-  document.getElementById('ov-icon').textContent  = icon;
-  document.getElementById('ov-title').textContent = title;
-  document.getElementById('ov-msg').textContent   = msg;
-  document.getElementById('overlay').classList.add('show');
-}
-function closeOverlay() {
-  document.getElementById('overlay').classList.remove('show');
-}
-
-function selectBoard(type) {
-  document.getElementById('btn-tri').classList.toggle('active',  type === 'triangle');
-  document.getElementById('btn-plus').classList.toggle('active', type === 'plus');
-  boardType = type;
-  newGame();
-}
-
-function newGame() {
-  pegs      = makeBoard(boardType);
-  buildPegMap();
-  selected  = null;
-  hintMove  = null;
-  history   = [];
-  moveCount = 0;
-  gameOver  = false;
-  layout();
-  updateHUD();
-  render();
-}
-
-window.addEventListener('resize', () => { layout(); render(); });
-
-newGame();
+pegs = [];
+choose(kind);
 </script>
 </body>
 </html>
