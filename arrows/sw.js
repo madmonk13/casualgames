@@ -1,6 +1,6 @@
 // Snake Escape service worker: precaches the whole game so it plays offline once installed.
 // Bump VERSION when shipping changes to force a fresh precache.
-const VERSION='snakeescape-v3';
+const VERSION='snakeescape-v4';
 const SHELL=[
   './', 'index.html', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
