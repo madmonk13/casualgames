@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>🀄 Mahjong Solitaire</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -393,7 +393,6 @@ body.bg-forest   { background: #0a1f05; background-image: radial-gradient(ellips
 <body>
 <div id="header">
   <div id="topbar">
-    <a href="../index.html" id="back-link">⬅ Games</a>
   </div>
   <h1>🀄 Mahjong Solitaire</h1>
   <div id="controls">
@@ -1058,11 +1057,47 @@ function shuffle(arr) {
   return arr;
 }
 
+// ─── Solvable deals ───────────────────────────────────────────────────────────
+/* Deal so the board can always be cleared: take two free positions out at a time
+   until none are left, then give each such pair a matching pair of tiles. Played in
+   reverse, that removal order is a solution. Returns tile data in the order of
+   `positions`, or null if every attempt got stuck. */
+function solvableDeal(positions, deck) {
+  const groups = {};
+  for (const t of deck) { const k = t.group === 'flower' || t.group === 'season' ? t.group : t.id; (groups[k] = groups[k] || []).push(t); }
+  const pairs = [];
+  for (const g of Object.values(groups)) for (let i = 0; i + 1 < g.length; i += 2) pairs.push([g[i], g[i + 1]]);
+  if (pairs.length * 2 !== positions.length) return null;
+  const saved = tiles;
+  try {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      tiles = positions.map(([x, y, z], i) => ({ x, y, z, i, removed: false }));
+      const order = [];
+      while (order.length < tiles.length) {
+        const free = tiles.filter(t => isFree(t));
+        if (free.length < 2) break;
+        const a = free.splice(Math.floor(Math.random() * free.length), 1)[0];
+        const b = free[Math.floor(Math.random() * free.length)];
+        a.removed = b.removed = true;
+        order.push(a.i, b.i);
+      }
+      if (order.length < tiles.length) continue;
+      shuffle(pairs);
+      const out = new Array(positions.length);
+      order.forEach((pi, k) => { const d = pairs[k >> 1][k & 1]; out[pi] = { id: d.id, emoji: d.emoji, group: d.group }; });
+      solvableDeal.order = order;
+      return out;
+    }
+    return null;
+  } finally { tiles = saved; }
+}
+
 // ─── Shuffle remaining tiles ─────────────────────────────────────────────────
 function shuffleTiles() {
   const remaining = tiles.filter(t => !t.removed);
-  // Extract tile data (emoji/id/group), shuffle it, reassign to same positions
-  const data = shuffle(remaining.map(t => ({id: t.id, emoji: t.emoji, group: t.group})));
+  // Re-deal the remaining tiles onto the same positions so the rest can still be cleared
+  const raw = remaining.map(t => ({id: t.id, emoji: t.emoji, group: t.group}));
+  const data = solvableDeal(remaining.map(t => [t.x, t.y, t.z]), raw) || shuffle(raw);
   remaining.forEach((t, i) => {
     t.id    = data[i].id;
     t.emoji = data[i].emoji;
@@ -1080,7 +1115,7 @@ function shuffleTiles() {
 function newGame() {
   closeOverlay();
   const positions = getLayout();      // 144 positions for chosen layout
-  const deck = shuffle(createDeck()); // 144 shuffled tiles
+  const deck = solvableDeal(positions, createDeck()) || shuffle(createDeck());
 
   tiles = positions.map(([x, y, z], i) => ({
     ...deck[i],
