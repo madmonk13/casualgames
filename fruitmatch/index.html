@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Fruit Match</title>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -283,7 +283,6 @@ h1 { font-size: 1.5rem; color: var(--accent); margin-bottom: 10px; letter-spacin
 <div id="controls">
   <button class="btn btn-accent" id="btn-restart">↺ Restart</button>
   <a class="btn btn-sm" href="editor.html">🔧 Editor</a>
-  <a class="btn btn-sm" href="../index.html">🏠 Home</a>
 </div>
 
 <div id="overlay">
@@ -349,13 +348,35 @@ const overlayEl = document.getElementById('overlay');
 
 // ── LAYOUT ───────────────────────────────────────────────────────
 function initLayout() {
-  const maxW = Math.min(window.innerWidth - 16, 600);
-  CS = Math.max(30, Math.floor((maxW - PAD * 2 - GAP * (COLS - 1)) / COLS));
+  /* 16px of page margin plus the board's 2px border on each side; no minimum that could push it off a phone */
+  const maxW = Math.min(document.documentElement.clientWidth - 16 - 4, 600);
+  CS = Math.max(18, Math.floor((maxW - PAD * 2 - GAP * (COLS - 1)) / COLS));
   const w = PAD * 2 + COLS * CS + (COLS - 1) * GAP;
   const h = PAD * 2 + ROWS * CS + (ROWS - 1) * GAP;
   boardEl.style.width  = w + 'px';
   boardEl.style.height = h + 'px';
 }
+
+/* re-fit the board after a resize or rotation, moving the existing pieces */
+function relayout() {
+  if (!grid.length) return;
+  initLayout();
+  renderBackground();
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const el = elMap[r] && elMap[r][c];
+    if (!el) continue;
+    const { top, left } = cellPos(r, c);
+    const tr = el.style.transition;
+    el.style.transition = 'none';
+    el.style.top = top + 'px'; el.style.left = left + 'px';
+    el.style.width = el.style.height = CS + 'px';
+    el.style.fontSize = Math.floor(CS * 0.78) + 'px';
+    void el.offsetWidth;
+    el.style.transition = tr;
+  }
+}
+let _rsz;
+window.addEventListener('resize', () => { clearTimeout(_rsz); _rsz = setTimeout(() => { if (phase === 'idle') relayout(); }, 150); });
 
 function cellPos(r, c) {
   return { top: PAD + r * (CS + GAP), left: PAD + c * (CS + GAP) };
