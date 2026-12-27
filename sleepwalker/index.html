@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Sleepwalker</title>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -390,7 +390,6 @@ body {
   <button class="bar-btn" id="btn-prev">◀ Prev</button>
   <button class="bar-btn" id="btn-next">Next ▶</button>
   <a class="bar-btn" href="editor.html">🔧 Editor</a>
-  <a class="bar-btn" href="../index.html">🏠 Home</a>
 </div>
 
 <script src="levels.js"></script>
@@ -712,6 +711,26 @@ function doElevator(elev) {
   }, 40);
 }
 
+// ── FIT TO SCREEN ──────────────────────────────────────────────────
+/* Floors are drawn at 52px a square; on narrow screens the whole board is scaled down
+   (negative margins give back the space the scale frees, so the page never overflows). */
+let VIEW_K = 1;
+function fitBoard() {
+  const wrap = document.getElementById('game-wrap');
+  const w = floor.cols * CELL_SIZE, h = floor.rows * CELL_SIZE;
+  const vw = document.documentElement.clientWidth;
+  const top = document.getElementById('hud').getBoundingClientRect().bottom + 8;
+  const availH = window.innerHeight - top - 84;
+  VIEW_K = Math.min(1, (vw - 16) / w, Math.max(0.5, availH / h));
+  wrap.style.width = w + 'px';
+  wrap.style.height = h + 'px';
+  wrap.style.transformOrigin = '0 0';
+  wrap.style.transform = VIEW_K < 1 ? `scale(${VIEW_K})` : '';
+  wrap.style.margin = `8px ${w * VIEW_K - w}px ${80 + h * VIEW_K - h}px 0`;
+}
+let _rsz;
+window.addEventListener('resize', () => { clearTimeout(_rsz); _rsz = setTimeout(() => { if (floor) fitBoard(); }, 120); });
+
 // ── RENDER ─────────────────────────────────────────────────────────
 function render() {
   gridEl.innerHTML = '';
@@ -719,6 +738,7 @@ function render() {
   gridEl.style.gridTemplateRows    = `repeat(${floor.rows}, ${CELL_SIZE}px)`;
   gridEl.style.width  = (floor.cols * CELL_SIZE) + 'px';
   gridEl.style.height = (floor.rows * CELL_SIZE) + 'px';
+  fitBoard();
 
   for (let y = 0; y < floor.rows; y++) {
     for (let x = 0; x < floor.cols; x++) {
@@ -923,6 +943,7 @@ function makeGhost(sourceEl) {
   g.style.position   = 'fixed';
   g.style.width      = CELL_SIZE + 'px';
   g.style.height     = CELL_SIZE + 'px';
+  if (VIEW_K < 1) { g.style.transform = `scale(${VIEW_K})`; }
   g.style.zIndex     = '300';
   g.style.pointerEvents = 'none';
   g.innerHTML        = sourceEl.innerHTML;
@@ -932,8 +953,9 @@ function makeGhost(sourceEl) {
 
 function screenToCell(cx, cy) {
   const rect = gridEl.getBoundingClientRect();
-  const tx   = Math.floor((cx - rect.left)  / CELL_SIZE);
-  const ty   = Math.floor((cy - rect.top)   / CELL_SIZE);
+  const k    = rect.width / (floor.cols * CELL_SIZE);
+  const tx   = Math.floor((cx - rect.left)  / (CELL_SIZE * k));
+  const ty   = Math.floor((cy - rect.top)   / (CELL_SIZE * k));
   return { tx, ty };
 }
 
