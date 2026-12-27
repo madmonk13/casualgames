@@ -2,964 +2,615 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#145233">
   <title>Blackjack</title>
+  <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="../shared/cards.css">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --ui-max: 760px;
+      --ui-panel: rgba(0,0,0,0.24);
+      --ui-panel-2: rgba(0,0,0,0.28);
+      --ui-panel-hover: rgba(0,0,0,0.4);
+      --ui-line: rgba(255,255,255,0.12);
+    }
+    body { padding-bottom: 120px; }
 
-    html, body {
-      min-height: 100%;
-      font-family: system-ui, -apple-system, sans-serif;
-      color: #fff;
-      user-select: none;
-    }
-    body {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 10px 10px 32px;
-    }
-
-    /* ── Nav ─────────────────────────────────────────────── */
-    .nav {
-      width: 100%; max-width: 720px;
-      display: flex; align-items: center; gap: 8px;
-      margin-bottom: 8px;
-    }
-    .nav a { color: rgba(255,255,255,0.45); text-decoration: none; font-size: 0.9em; transition: color .15s; }
-    .nav a:hover { color: #f0c040; }
-    .nav .sep { color: rgba(255,255,255,0.2); }
-
-    /* ── Header ──────────────────────────────────────────── */
-    .header {
-      width: 100%; max-width: 720px;
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 10px; flex-wrap: wrap; gap: 8px;
-    }
-    h1 {
-      font-size: clamp(1.4em, 5vw, 2em);
-      font-weight: 900; color: #f0c040;
-      text-shadow: 0 2px 8px rgba(240,192,64,0.3);
-    }
-    .header-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .score-box {
-      background: rgba(255,255,255,0.08);
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 8px; padding: 4px 12px;
-      text-align: center; min-width: 64px;
-    }
-    .score-label { font-size: 0.6em; color: rgba(255,255,255,0.4); text-transform: uppercase; letter-spacing: 1px; }
-    .score-val   { font-size: 1.1em; font-weight: 700; color: #f0e0a0; }
-    .hdr-btn {
-      padding: 7px 14px; font-size: 0.85em;
-      border: 2px solid #c8960a; border-radius: 8px; cursor: pointer;
-      background: linear-gradient(145deg, #f0c040, #d4a010);
-      color: #2a1800; font-weight: 700; transition: all .15s; white-space: nowrap;
-    }
-    .hdr-btn:hover { background: linear-gradient(145deg, #ffe060, #e8b820); }
-
-    /* ── Game wrap ───────────────────────────────────────── */
-    #game-wrap {
-      width: min(720px, 100vw - 12px);
-      display: flex; flex-direction: column; align-items: center; gap: 6px;
-    }
-
-    /* ── Dealer zone ─────────────────────────────────────── */
-    #dealer-zone {
-      display: flex; flex-direction: column; align-items: center; gap: 4px;
-      min-height: calc(var(--ch) + 28px);
-    }
-    .zone-label {
-      font-size: 0.65em; letter-spacing: 2px; text-transform: uppercase;
-      color: rgba(255,255,255,0.4);
-    }
-    .hand-row {
-      display: flex; gap: 0; align-items: flex-start;
-      min-height: var(--ch); min-width: var(--cw);
-    }
-    /* Cards overlap — each after the first slides under the next */
-    .hand-row .card          { position: relative; margin-left: calc(var(--cw) * -0.26); }
+    #table { width: 100%; max-width: var(--ui-max); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+    .seat { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
+    .seat-label { font-size: 0.66em; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: rgba(255,255,255,0.5); }
+    .hand-row { display: flex; align-items: flex-start; min-height: var(--ch); min-width: var(--cw); padding-inline: calc(var(--cw) * 0.14); }
+    .hand-row .card { position: relative; margin-left: calc(var(--cw) * -0.28); }
     .hand-row .card:first-child { margin-left: 0; }
-    /* Compensate: pad the flex container so centering accounts for the lost width */
-    #dealer-hand,
-    #player-hand   { padding-inline: calc(var(--cw) * 0.13); }
-    #cpu1-hand,
-    #cpu2-hand     { padding-inline: calc(var(--cw) * 0.13); }
-    .score-badge {
-      font-size: 0.85em; font-weight: 700; color: #ffe066;
-      min-height: 1.2em;
-    }
+    .hand-row .card.deal-in { animation: deal-in 0.28s ease-out; }
+    @keyframes deal-in { from { opacity: 0; transform: translateY(-14px) scale(0.96); } to { opacity: 1; transform: none; } }
 
-    /* ── Middle row: CPU + oval + CPU ────────────────────── */
-    #mid-row {
-      display: flex; align-items: flex-start; gap: 16px;
-      width: 100%; padding: 0 4px;
+    .total {
+      min-width: 34px; padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.82em; font-weight: 800; text-align: center;
+      background: rgba(0,0,0,0.42); color: #fff;
+      font-variant-numeric: tabular-nums;
     }
-    .cpu-col {
-      display: flex; flex-direction: column; align-items: center; gap: 4px;
-      flex: 1; min-width: 0;
-    }
-    .cpu-col .hand-row { flex-wrap: wrap; justify-content: center; }
-    .cpu-chips {
-      font-size: 0.72em; color: rgba(255,255,255,0.55);
-      display: flex; flex-direction: column; align-items: center; gap: 1px;
-    }
-    .cpu-result {
-      font-size: 0.8em; font-weight: 700; min-height: 1.2em;
-      text-align: center;
-    }
+    .total:empty { visibility: hidden; }
+    .total.bust { background: #b3261e; }
+    .total.bj { background: var(--ui-accent); color: var(--ui-accent-ink); }
 
-    /* Hidden shoe — animation anchor only */
-    #shoe { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+    #mid-row { display: flex; justify-content: space-between; gap: 12px; width: 100%; }
+    .cpu { flex: 1; }
+    .cpu .hand-row { --cw: var(--cw-s); --ch: var(--ch-s); --fs: var(--fs-s); --fs-lg: var(--fs-lg-s); }
+    .cpu-meta { font-size: 0.72em; color: rgba(255,255,255,0.6); text-align: center; line-height: 1.4; min-height: 2.8em; }
+    .cpu-meta b { color: #fff; }
 
-    /* ── Player zone ─────────────────────────────────────── */
-    #player-zone {
-      display: flex; flex-direction: column; align-items: center; gap: 6px;
-      min-height: calc(var(--ch) + 80px);
-    }
-    #player-zone .hand-row { justify-content: center; }
-    #player-info {
-      font-size: 0.78em; color: rgba(255,255,255,0.5);
-      display: flex; gap: 16px;
-    }
-    #player-info span { color: #f0e0a0; font-weight: 700; }
+    #player-hands { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+    .p-hand { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 8px 8px; border-radius: 14px; border: 2px solid transparent; transition: border-color 0.2s, background 0.2s; }
+    .p-hand.active { border-color: rgba(240,192,64,0.7); background: rgba(240,192,64,0.06); }
+    .p-hand .bet-tag { font-size: 0.72em; font-weight: 700; color: rgba(255,255,255,0.7); }
 
-    /* ── Action area ─────────────────────────────────────── */
-    #action-area {
-      position: fixed;
-      bottom: 0; left: 0; right: 0;
-      display: flex; flex-wrap: wrap; gap: 8px;
-      justify-content: center; align-items: center;
-      padding: 10px 16px 14px;
-      background: linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.0) 100%);
-      z-index: 50;
-    }
-    /* Keep content above the fixed action bar */
-    #game-wrap { padding-bottom: 80px; }
-    .action-btn {
-      padding: 9px 20px; font-size: 0.9em; font-weight: 700;
-      border: none; border-radius: 10px; cursor: pointer;
-      transition: all 0.12s; letter-spacing: 0.5px;
-    }
-    .action-btn:disabled { opacity: 0.3; cursor: default; }
-    .btn-deal  { background: #c8121e; color: #fff; }
-    .btn-deal:hover:not(:disabled)  { background: #e01520; }
-    .btn-hit   { background: #2a9a4a; color: #fff; }
-    .btn-hit:hover:not(:disabled)   { background: #35b85a; }
-    .btn-stand { background: #1a4a8a; color: #fff; }
-    .btn-stand:hover:not(:disabled) { background: #2460b0; }
-    .btn-double { background: #8a601a; color: #fff; }
-    .btn-double:hover:not(:disabled) { background: #b07822; }
-    .btn-next  { background: #c8121e; color: #fff; }
-    .btn-next:hover:not(:disabled)  { background: #e01520; }
+    .result { min-height: 1.3em; font-size: 0.86em; font-weight: 800; text-align: center; }
+    .res-win { color: #6ee7a0; }
+    .res-lose { color: #ff9a9a; }
+    .res-push { color: #fcd34d; }
+    .res-bj { color: var(--ui-accent); text-shadow: 0 0 12px rgba(240,192,64,0.5); }
 
-    /* Bet controls */
-    #bet-controls {
-      display: flex; align-items: center; gap: 6px;
-    }
-    .bet-adj {
-      width: 32px; height: 32px;
-      background: rgba(255,255,255,0.1);
-      border: 1px solid rgba(255,255,255,0.25);
-      color: #fff; border-radius: 8px; font-size: 1em;
-      cursor: pointer; display: flex; align-items: center; justify-content: center;
-      transition: background 0.1s;
-    }
-    .bet-adj:hover { background: rgba(255,255,255,0.2); }
-    .bet-adj:disabled { opacity: 0.25; cursor: default; }
-    #bet-display {
-      font-size: 1em; font-weight: 700; color: #ffe066;
-      min-width: 56px; text-align: center;
-    }
+    #status { min-height: 1.4em; font-size: 0.9em; font-weight: 700; text-align: center; color: #fff3c4; text-shadow: 0 1px 6px rgba(0,0,0,0.5); }
 
-    /* ── Status ──────────────────────────────────────────── */
-    #status-bar {
-      font-size: 0.82em; font-weight: 600; min-height: 1.4em;
-      color: #ffe066; text-align: center;
-      text-shadow: 0 0 10px rgba(255,224,102,0.4);
+    /* ── Bottom action bar ── */
+    #bar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+      display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center;
+      padding: 14px 14px max(14px, env(safe-area-inset-bottom));
+      background: linear-gradient(to top, rgba(4,20,12,0.92) 30%, rgba(4,20,12,0));
     }
-    #player-result {
-      font-size: 0.88em; font-weight: 700; min-height: 1.3em;
-      text-align: center;
+    .bet-box { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 12px; background: rgba(0,0,0,0.35); border: 1px solid var(--ui-line); }
+    .bet-amt { min-width: 64px; text-align: center; font-weight: 800; font-size: 1.05em; color: var(--ui-accent); font-variant-numeric: tabular-nums; }
+    .chip {
+      width: 40px; height: 40px; border-radius: 50%;
+      border: 3px dashed rgba(255,255,255,0.75);
+      font: inherit; font-size: 0.72em; font-weight: 900; color: #fff;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4), inset 0 0 0 3px rgba(0,0,0,0.15);
+      transition: transform 0.1s;
     }
+    .chip:hover { transform: translateY(-2px); }
+    .chip:disabled { opacity: 0.35; transform: none; cursor: default; }
+    .chip.c10 { background: #2f6fd6; } .chip.c25 { background: #1f9d55; } .chip.c100 { background: #1b1b1f; } .chip.c500 { background: #8b3fd1; }
+    .act { min-width: 82px; padding: 11px 16px; font-size: 0.95em; border-radius: 12px; }
+    .act.hit { background: #1f9d55; border-color: transparent; color: #fff; }
+    .act.hit:hover { background: #24b462; }
+    .act.stand { background: #2d5fb8; border-color: transparent; color: #fff; }
+    .act.stand:hover { background: #366fd2; }
+    .act kbd { margin-left: 2px; font-size: 0.75em; padding: 0 4px; color: rgba(255,255,255,0.75); background: rgba(0,0,0,0.2); border-color: rgba(255,255,255,0.15); }
 
-    /* ── Win/lose colours ────────────────────────────────── */
-    .res-win  { color: #4ade80; }
-    .res-lose { color: #f87171; }
-    .res-push { color: #fbbf24; }
-    .res-bj   { color: #fde68a; text-shadow: 0 0 10px rgba(255,224,102,0.7); }
+    #shoe-anchor { position: fixed; right: 18px; top: 90px; width: 1px; height: 1px; }
+    .flying { position: fixed; z-index: 500; pointer-events: none; transition: left 0.32s cubic-bezier(.22,.8,.4,1), top 0.32s cubic-bezier(.22,.8,.4,1); }
 
-    /* ── Fly layer (deal animation) ──────────────────────── */
-    #fly-layer {
-      position: fixed; inset: 0;
-      pointer-events: none; z-index: 500;
-    }
-    .flying-card {
-      position: absolute;
-      transition: left 0.38s cubic-bezier(0.22,0.8,0.4,1),
-                  top  0.38s cubic-bezier(0.22,0.8,0.4,1),
-                  opacity 0.38s;
-    }
-
-    /* ── Modals shared ───────────────────────────────────── */
-    .modal-back {
-      display: none; position: fixed; inset: 0;
-      background: rgba(0,0,0,0.75);
-      align-items: center; justify-content: center; z-index: 600;
-    }
-    .modal-back.show { display: flex; }
-    .modal-box {
-      background: linear-gradient(145deg,#1e2d3d,#162030);
-      border: 1px solid rgba(255,255,255,0.12);
-      border-radius: 16px; padding: 28px 32px;
-      max-width: min(400px,90vw); width: 100%;
-      box-shadow: 0 16px 48px rgba(0,0,0,0.6);
-    }
-    .modal-box h2 { font-size: 1.1em; font-weight: 900; color: #f0c040; margin-bottom: 18px; }
-    .modal-close {
-      display: block; width: 100%; margin-top: 20px; padding: 9px;
-      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);
-      color: #fff; border-radius: 8px; font-size: 0.85em; font-weight: 700;
-      letter-spacing: 1.5px; text-transform: uppercase; cursor: pointer;
-      transition: background 0.12s;
-    }
-    .modal-close:hover { background: rgba(255,255,255,0.18); }
-
-    /* Settings modal */
-    .setting-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.07);
-      font-size: 0.88em;
-    }
-    .setting-row:last-of-type { border-bottom: none; }
-    .setting-label { color: rgba(255,255,255,0.65); }
-    .deck-btns { display: flex; gap: 5px; }
-    .deck-btn {
-      width: 34px; height: 34px;
-      background: rgba(255,255,255,0.08);
-      border: 1px solid rgba(255,255,255,0.2);
-      color: rgba(255,255,255,0.6); border-radius: 7px;
-      font-size: 0.85em; font-weight: 700; cursor: pointer;
-      transition: all 0.12s;
-    }
-    .deck-btn.active {
-      background: #f0c040; border-color: #f0c040;
-      color: #2a1800;
-    }
-
-    /* Count display */
-    #count-display {
-      display: flex; flex-direction: column; align-items: center;
-      padding: 14px 0 4px;
-    }
-    #count-number {
-      font-size: 3em; font-weight: 900; line-height: 1;
-      transition: color 0.3s;
-    }
-    #count-label { font-size: 0.7em; color: rgba(255,255,255,0.4); margin-top: 4px; }
-    #true-count  { font-size: 0.78em; color: rgba(255,255,255,0.5); margin-top: 6px; }
-    #count-advice {
-      margin-top: 10px; font-size: 0.8em; font-weight: 600;
-      min-height: 1.4em; text-align: center;
-    }
+    .count-big { font-size: 3em; font-weight: 900; line-height: 1; text-align: center; margin: 8px 0 2px; }
+    .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--ui-line); font-size: 0.9em; }
+    .setting-row:last-of-type { border-bottom: 0; }
+    .muted { color: var(--ui-muted); }
+    .center { text-align: center; }
   </style>
 </head>
-<body class="felt-bg">
+<body class="ui no-select felt-bg">
 
-<div id="fly-layer"></div>
-
-<div class="nav">
-  <a href="../index.html">🎮 Game Center</a>
-  <span class="sep">›</span>
-  <span style="color:rgba(255,255,255,0.7)">Blackjack</span>
-</div>
-
-<div class="header">
-  <h1>♠ Blackjack</h1>
-  <div class="header-right">
-    <div class="score-box">
-      <div class="score-label">Chips</div>
-      <div class="score-val" id="hdr-chips">$1000</div>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">♠</div>
+    <div>
+      <h1>Blackjack</h1>
+      <p class="sub">Dealer stands on soft 17 · blackjack pays 3:2</p>
     </div>
-    <div class="score-box">
-      <div class="score-label">Shoe</div>
-      <div class="score-val" id="shoe-count">—</div>
-    </div>
-    <button class="hdr-btn" onclick="openSettings()">⚙ Settings</button>
-    <button class="hdr-btn" onclick="newShoe()">↺ New Shoe</button>
   </div>
-</div>
+  <div class="stats">
+    <div class="stat accent"><span class="label">Chips</span><span class="value" id="hdr-chips">$1,000</span></div>
+    <div class="stat"><span class="label">Shoe</span><span class="value" id="hdr-shoe">—</span></div>
+    <button class="btn icon" onclick="openSettings()" title="Shoe, card count and rules">⚙</button>
+  </div>
+</header>
 
-<div id="game-wrap">
-
-  <!-- Hidden shoe anchor for deal animation -->
-  <div id="shoe"></div>
-
-  <!-- Dealer -->
-  <div id="dealer-zone">
-    <div class="zone-label">Dealer</div>
+<div id="table">
+  <div class="seat">
+    <div class="seat-label">Dealer</div>
     <div class="hand-row" id="dealer-hand"></div>
-    <div class="score-badge" id="dealer-score"></div>
+    <div class="total" id="dealer-total"></div>
   </div>
 
-  <!-- Mid row -->
   <div id="mid-row">
-    <!-- CPU 1 -->
-    <div class="cpu-col" id="cpu1-col">
-      <div class="zone-label">Player 1</div>
-      <div class="hand-row" id="cpu1-hand"></div>
-      <div class="score-badge" id="cpu1-score"></div>
-      <div class="cpu-chips">
-        <span id="cpu1-chips">$500</span>
-        <span id="cpu1-bet-lbl"></span>
-      </div>
-      <div class="cpu-result" id="cpu1-result"></div>
+    <div class="seat cpu" id="cpu0">
+      <div class="seat-label">Ana</div>
+      <div class="hand-row"></div>
+      <div class="total"></div>
+      <div class="cpu-meta"></div>
     </div>
-
-    <!-- CPU 2 -->
-    <div class="cpu-col" id="cpu2-col">
-      <div class="zone-label">Player 2</div>
-      <div class="hand-row" id="cpu2-hand"></div>
-      <div class="score-badge" id="cpu2-score"></div>
-      <div class="cpu-chips">
-        <span id="cpu2-chips">$500</span>
-        <span id="cpu2-bet-lbl"></span>
-      </div>
-      <div class="cpu-result" id="cpu2-result"></div>
+    <div class="seat cpu" id="cpu1">
+      <div class="seat-label">Ben</div>
+      <div class="hand-row"></div>
+      <div class="total"></div>
+      <div class="cpu-meta"></div>
     </div>
   </div>
 
-  <!-- Player -->
-  <div id="player-zone">
-    <div class="zone-label">You</div>
-    <div class="hand-row" id="player-hand"></div>
-    <div class="score-badge" id="player-score"></div>
-    <div id="player-result"></div>
-    <div id="player-info">
-      Chips: <span id="info-chips">$1000</span> &nbsp;|&nbsp; Bet: <span id="info-bet">$25</span>
-    </div>
-    <div id="action-area">
-      <div id="bet-controls">
-        <button class="bet-adj" id="bet-dn" onclick="adjustBet(-25)">−</button>
-        <div id="bet-display">$25</div>
-        <button class="bet-adj" id="bet-up" onclick="adjustBet(+25)">+</button>
-      </div>
-      <button class="action-btn btn-deal" id="deal-btn" onclick="startDeal()">Deal ▶</button>
-    </div>
-  </div>
+  <div id="status"></div>
 
-  <div id="status-bar"></div>
-
-</div><!-- /game-wrap -->
-
-<!-- ── Settings / Count modal ────────────────────────────── -->
-<div class="modal-back" id="settings-modal" onclick="if(event.target===this)closeSettings()">
-  <div class="modal-box">
-    <h2>⚙ Settings &amp; Card Count</h2>
-
-    <div class="setting-row">
-      <span class="setting-label">Decks in shoe</span>
-      <div class="deck-btns">
-        <button class="deck-btn" data-decks="1">1</button>
-        <button class="deck-btn" data-decks="2">2</button>
-        <button class="deck-btn active" data-decks="4">4</button>
-        <button class="deck-btn" data-decks="6">6</button>
-        <button class="deck-btn" data-decks="8">8</button>
-      </div>
-    </div>
-
-    <div id="count-display">
-      <div id="count-number">0</div>
-      <div id="count-label">Running Count (Hi-Lo)</div>
-      <div id="true-count">True count: 0.0</div>
-      <div id="count-advice"></div>
-    </div>
-
-    <div class="setting-row" style="border-top:1px solid rgba(255,255,255,0.07); margin-top:8px;">
-      <span class="setting-label">Cards remaining</span>
-      <span id="modal-cards-left" style="color:#f0e0a0;font-weight:700;">—</span>
-    </div>
-
-    <button class="modal-close" onclick="closeSettings()">Close</button>
+  <div class="seat">
+    <div id="player-hands"></div>
+    <div class="seat-label">You</div>
   </div>
 </div>
+
+<div id="bar"></div>
+<div id="shoe-anchor"></div>
+
+<div class="modal-backdrop" id="settings" onclick="if(event.target===this)closeModal('settings')">
+  <div class="modal">
+    <h2>Shoe &amp; card count</h2>
+    <div class="setting-row">
+      <span>Decks in the shoe</span>
+      <div class="seg" id="deck-seg">
+        <button data-decks="1">1</button><button data-decks="2">2</button><button data-decks="4">4</button><button data-decks="6">6</button><button data-decks="8">8</button>
+      </div>
+    </div>
+    <div class="setting-row"><span>Show the running count on the table</span><div class="seg" id="count-seg"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
+    <div class="count-big" id="count-number">0</div>
+    <p class="center muted" style="margin:0">Running count (Hi-Lo) · true count <b id="true-count">0.0</b></p>
+    <p class="center" id="count-advice" style="margin-top:8px"></p>
+    <div class="setting-row"><span>Cards left in the shoe</span><b id="modal-left">—</b></div>
+    <p class="muted" style="font-size:0.8em;margin-top:8px">Hi-Lo: 2–6 count +1, 7–9 count 0, tens and aces count −1. The true count divides by the decks still in the shoe; above +2 the odds lean your way.</p>
+    <div class="row end">
+      <button class="btn" onclick="resetChips()">Reset chips</button>
+      <button class="btn primary" onclick="closeModal('settings')">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
 
 <script>
 'use strict';
 
-// ── Constants ──────────────────────────────────────────────────────────────
 const RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
 const SUITS = ['♠','♥','♦','♣'];
-const RED   = new Set([1,2]); // hearts, diamonds
+const MIN_BET = 10;
 
-// ── State ──────────────────────────────────────────────────────────────────
-let numDecks     = 4;
-let shoe         = [];
-let runningCount = 0;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
 
-let playerChips  = +(localStorage.getItem('bj_chips') || 1000);
-let playerBet    = 25;
+let numDecks = [1, 2, 4, 6, 8].includes(store.get('bj_decks', 4)) ? store.get('bj_decks', 4) : 4;
+let showCount = !!store.get('bj_show_count', 0);
+let shoe = [], runningCount = 0;
+let chips = +store.get('bj_chips', 1000) || 1000;
+let bet = Math.max(MIN_BET, +store.get('bj_bet', 25) || 25);
+let phase = 'betting';          /* betting · dealing · player · others · done */
+let dealer = [];
+let hands = [];                 /* the player's hands: {cards, bet, done, doubled, fromSplitAces, result} */
+let active = 0;
+let busy = false;
 
 const cpus = [
-  { id: 'cpu1', name: 'Player 1', chips: 500, bet: 0, hand: [] },
-  { id: 'cpu2', name: 'Player 2', chips: 500, bet: 0, hand: [] },
+  { name: 'Ana', chips: 500, bet: 0, cards: [], result: '', style: 'basic' },
+  { name: 'Ben', chips: 500, bet: 0, cards: [], result: '', style: 'bold' },
 ];
-let dealerHand   = [];
-let playerHand   = [];
 
-// 'betting' | 'dealing' | 'player' | 'cpu' | 'dealer' | 'resolve'
-let phase = 'betting';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const money = n => (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString();
 
-// ── Cards ──────────────────────────────────────────────────────────────────
-function makeCard(ri, si) {
-  return { ri, si, rank: RANKS[ri], suit: SUITS[si], red: RED.has(si),
-           value: ri + 2, faceUp: true };
+// ── Shoe ───────────────────────────────────────────────────────────────────
+function newShoe(quiet) {
+  shoe = [];
+  for (let d = 0; d < numDecks; d++) for (let s = 0; s < 4; s++) for (let r = 0; r < 13; r++) shoe.push({ r, s, up: true });
+  for (let i = shoe.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [shoe[i], shoe[j]] = [shoe[j], shoe[i]]; }
+  runningCount = 0;
+  if (!quiet) toast(`Fresh ${numDecks}-deck shoe`);
+  updateHUD();
+}
+const hiLo = c => c.r <= 4 ? 1 : c.r <= 7 ? 0 : -1;
+function draw(up = true) {
+  if (!shoe.length) newShoe();
+  const c = shoe.pop();
+  c.up = up;
+  if (up) runningCount += hiLo(c);
+  return c;
 }
 
-function buildShoe(n) {
-  const d = [];
-  for (let deck = 0; deck < n; deck++)
-    for (let s = 0; s < 4; s++)
-      for (let r = 0; r < 13; r++)
-        d.push(makeCard(r, s));
-  // shuffle
-  for (let i = d.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i+1));
-    [d[i], d[j]] = [d[j], d[i]];
-  }
-  return d;
+// ── Hand values ────────────────────────────────────────────────────────────
+const cardVal = c => c.r === 12 ? 11 : Math.min(c.r + 2, 10);
+function value(cards) {
+  let t = 0, aces = 0;
+  for (const c of cards) { if (!c.up) continue; t += cardVal(c); if (c.r === 12) aces++; }
+  while (t > 21 && aces) { t -= 10; aces--; }
+  return { total: t, soft: aces > 0 };
 }
-
-function dealCard(faceUp = true) {
-  if (shoe.length === 0) newShoe();
-  const card = shoe.pop();
-  card.faceUp = faceUp;
-  if (faceUp) updateCount(card);
-  return card;
-}
-
-// ── Card counting (Hi-Lo) ──────────────────────────────────────────────────
-function hiLoValue(card) {
-  if (card.ri <= 4) return +1;  // 2-6
-  if (card.ri <= 7) return  0;  // 7-9
-  return -1;                     // 10, J, Q, K, A
-}
-
-function updateCount(card) {
-  runningCount += hiLoValue(card);
-}
-
-// ── Score ──────────────────────────────────────────────────────────────────
-function handScore(hand) {
-  let total = 0, aces = 0;
-  for (const c of hand) {
-    if (!c.faceUp) continue;
-    if (c.ri === 12) { aces++; total += 11; }
-    else total += Math.min(c.value, 10);
-  }
-  while (total > 21 && aces > 0) { total -= 10; aces--; }
-  return total;
-}
-
-function isBust(hand)       { return handScore(hand) > 21; }
-function isBlackjack(hand)  { return hand.length === 2 && handScore(hand) === 21; }
-function isSoft17(hand) {
-  if (handScore(hand) !== 17) return false;
-  return hand.some(c => c.ri === 12 && c.faceUp);
-}
-
-// ── CPU basic strategy ─────────────────────────────────────────────────────
-function cpuDecide(hand, dealerUp) {
-  const score = handScore(hand);
-  const dv    = Math.min(dealerUp ? Math.min(dealerUp.value, 10) : 10, 10);
-  if (score >= 17) return 'stand';
-  if (score <= 8)  return 'hit';
-  if (score >= 13 && score <= 16) return (dv >= 2 && dv <= 6) ? 'stand' : 'hit';
-  if (score === 12) return (dv >= 4 && dv <= 6) ? 'stand' : 'hit';
-  return 'hit'; // 9-11
-}
+const total = cards => value(cards).total;
+const isBJ = (cards, split) => !split && cards.length === 2 && cards.every(c => c.up) && total(cards) === 21;
 
 // ── Layout ─────────────────────────────────────────────────────────────────
 function calcLayout() {
-  const vw  = Math.min(window.innerWidth - 12, 720);
-  const cw  = Math.min(81, Math.floor(vw / 5.7));
-  const ch  = Math.floor(cw * 1.4);
-  const cr  = Math.max(4, Math.round(cw * 0.1));
-  const fs  = Math.max(8, Math.round(cw * 0.17));
-  const fsl = Math.max(12, Math.round(cw * 0.33));
-  const r   = document.documentElement;
-  r.style.setProperty('--cw',    cw  + 'px');
-  r.style.setProperty('--ch',    ch  + 'px');
-  r.style.setProperty('--cr',    cr  + 'px');
-  r.style.setProperty('--fs',    fs  + 'px');
-  r.style.setProperty('--fs-lg', fsl + 'px');
+  const vw = Math.min(document.documentElement.clientWidth - 24, 760);
+  const cw = Math.min(86, Math.floor(vw / 6));
+  const cs = Math.round(cw * 0.78);
+  const r = document.documentElement.style;
+  r.setProperty('--cw', cw + 'px'); r.setProperty('--ch', Math.round(cw * 1.4) + 'px');
+  r.setProperty('--cr', Math.max(4, Math.round(cw * 0.1)) + 'px');
+  r.setProperty('--fs', Math.max(10, Math.round(cw * 0.2)) + 'px'); r.setProperty('--fs-lg', Math.max(14, Math.round(cw * 0.36)) + 'px');
+  r.setProperty('--cw-s', cs + 'px'); r.setProperty('--ch-s', Math.round(cs * 1.4) + 'px');
+  r.setProperty('--fs-s', Math.max(9, Math.round(cs * 0.21)) + 'px'); r.setProperty('--fs-lg-s', Math.max(12, Math.round(cs * 0.36)) + 'px');
 }
 
-// ── Card element ───────────────────────────────────────────────────────────
-function makeCardEl(card) {
+// ── Rendering ──────────────────────────────────────────────────────────────
+function cardEl(c) {
   const el = document.createElement('div');
-  if (!card.faceUp) {
-    el.className = 'card face-down';
-  } else {
-    const c = card.red ? 'red' : 'black';
-    el.className = 'card face-up';
-    el.innerHTML =
-      `<div class="card-corner tl ${c}"><span class="card-rank">${card.rank}</span><span class="card-suit">${card.suit}</span></div>` +
-      `<div class="card-center ${c}">${card.suit}</div>` +
-      `<div class="card-corner br ${c}"><span class="card-rank">${card.rank}</span><span class="card-suit">${card.suit}</span></div>`;
-  }
+  if (!c.up) { el.className = 'card face-down'; return el; }
+  const k = c.s === 1 || c.s === 2 ? 'red' : 'black';
+  el.className = 'card face-up';
+  el.innerHTML =
+    `<div class="card-corner tl ${k}"><span class="card-rank">${RANKS[c.r]}</span><span class="card-suit">${SUITS[c.s]}</span></div>` +
+    `<div class="card-center ${k}">${SUITS[c.s]}</div>` +
+    `<div class="card-corner br ${k}"><span class="card-rank">${RANKS[c.r]}</span><span class="card-suit">${SUITS[c.s]}</span></div>`;
   return el;
 }
 
-// ── Deal animation ─────────────────────────────────────────────────────────
-function flyCard(card, targetEl, callback) {
-  const shoeEl  = document.getElementById('shoe');
-  const shoeR   = shoeEl.getBoundingClientRect();
-  const targetR = targetEl.getBoundingClientRect();
-
-  const fly = makeCardEl({ faceUp: false }); // always show back during flight
-  fly.classList.add('flying-card');
-  fly.style.width  = getComputedStyle(document.documentElement).getPropertyValue('--cw');
-  fly.style.height = getComputedStyle(document.documentElement).getPropertyValue('--ch');
-  fly.style.left   = shoeR.left + 'px';
-  fly.style.top    = shoeR.top  + 'px';
-  fly.style.opacity = '1';
-
-  document.getElementById('fly-layer').appendChild(fly);
-
-  // Force reflow then animate
-  fly.getBoundingClientRect();
-  fly.style.left = targetR.left + 'px';
-  fly.style.top  = targetR.top  + 'px';
-
-  fly.addEventListener('transitionend', () => {
-    fly.remove();
-    callback();
-  }, { once: true });
+function fillRow(row, cards, fresh) {
+  row.innerHTML = '';
+  cards.forEach(c => { const el = cardEl(c); if (c === fresh) el.classList.add('deal-in'); row.appendChild(el); });
+}
+function setTotal(el, cards, split) {
+  if (!cards.length) { el.textContent = ''; el.className = 'total'; return; }
+  const v = value(cards), hidden = cards.some(c => !c.up);
+  el.textContent = isBJ(cards, split) ? 'BJ' : v.total > 21 ? `${v.total} bust` : (v.soft && v.total < 21 && !hidden ? `${v.total - 10}/${v.total}` : v.total);
+  el.className = 'total' + (v.total > 21 ? ' bust' : isBJ(cards, split) ? ' bj' : '');
 }
 
-// Deal one card to a hand container, with animation
-function dealToHand(card, handEl, callback) {
-  flyCard(card, handEl, () => {
-    handEl.appendChild(makeCardEl(card));
-    callback();
+let fresh = null;
+function render() {
+  fillRow(document.getElementById('dealer-hand'), dealer, fresh);
+  setTotal(document.getElementById('dealer-total'), dealer);
+
+  cpus.forEach((p, i) => {
+    const seat = document.getElementById('cpu' + i);
+    fillRow(seat.querySelector('.hand-row'), p.cards, fresh);
+    setTotal(seat.querySelector('.total'), p.cards);
+    seat.querySelector('.cpu-meta').innerHTML = `<b>${money(p.chips)}</b>${p.bet ? ` · bet ${money(p.bet)}` : ''}<br>${p.result}`;
   });
-}
 
-// ── Render helpers ─────────────────────────────────────────────────────────
-function renderHand(hand, elId) {
-  const el = document.getElementById(elId);
-  el.innerHTML = '';
-  hand.forEach(c => el.appendChild(makeCardEl(c)));
-}
-
-function renderScore(hand, elId, hideHole = false) {
-  const el = document.getElementById(elId);
-  if (hand.length === 0) { el.textContent = ''; return; }
-  const score = handScore(hand);
-  el.textContent = hideHole ? '?' : (score > 21 ? `${score} BUST` : score);
-}
-
-function renderAll() {
-  renderHand(dealerHand,  'dealer-hand');
-  renderHand(playerHand,  'player-hand');
-  renderHand(cpus[0].hand,'cpu1-hand');
-  renderHand(cpus[1].hand,'cpu2-hand');
-  const hideHole = phase === 'player' || phase === 'cpu' || phase === 'dealing';
-  renderScore(dealerHand,  'dealer-score', hideHole);
-  renderScore(playerHand,  'player-score');
-  renderScore(cpus[0].hand,'cpu1-score');
-  renderScore(cpus[1].hand,'cpu2-score');
+  const ph = document.getElementById('player-hands');
+  ph.innerHTML = '';
+  (hands.length ? hands : [{ cards: [], bet: 0 }]).forEach((h, i) => {
+    const box = document.createElement('div');
+    box.className = 'p-hand' + (phase === 'player' && i === active && hands.length > 1 ? ' active' : '');
+    const row = document.createElement('div');
+    row.className = 'hand-row';
+    fillRow(row, h.cards, fresh);
+    const t = document.createElement('div');
+    t.className = 'total';
+    setTotal(t, h.cards, hands.length > 1);
+    box.append(row, t);
+    if (h.bet) box.appendChild(Object.assign(document.createElement('div'), { className: 'bet-tag', textContent: `Bet ${money(h.bet)}${h.doubled ? ' · doubled' : ''}` }));
+    const res = document.createElement('div');
+    res.className = 'result ' + (h.resultClass || '');
+    res.textContent = h.result || '';
+    box.appendChild(res);
+    ph.appendChild(box);
+  });
+  fresh = null;
   updateHUD();
-  updateShoeCount();
+  renderBar();
 }
 
 function updateHUD() {
-  document.getElementById('hdr-chips').textContent  = '$' + playerChips;
-  document.getElementById('info-chips').textContent = '$' + playerChips;
-  document.getElementById('info-bet').textContent   = '$' + playerBet;
-  const betDisp = document.getElementById('bet-display');
-  if (betDisp) betDisp.textContent = '$' + playerBet;
-  document.getElementById('cpu1-chips').textContent = '$' + cpus[0].chips;
-  document.getElementById('cpu2-chips').textContent = '$' + cpus[1].chips;
-  // Persist chips across sessions
-  try { localStorage.setItem('bj_chips', playerChips); } catch(e) {}
+  document.getElementById('hdr-chips').textContent = money(chips);
+  document.getElementById('hdr-shoe').textContent = shoe.length + (showCount ? ` · ${runningCount > 0 ? '+' : ''}${runningCount}` : '');
+  store.set('bj_chips', chips);
 }
 
-function updateShoeCount() {
-  const txt = shoe.length + ' cards';
-  document.getElementById('shoe-count').textContent = txt;
-  const modalEl = document.getElementById('modal-cards-left');
-  if (modalEl) modalEl.textContent = txt;
+function setStatus(msg) { document.getElementById('status').textContent = msg; }
+
+function renderBar() {
+  const bar = document.getElementById('bar');
+  if (phase === 'betting' || phase === 'done') {
+    const can = v => chips >= v;
+    bar.innerHTML = `
+      <div class="bet-box">
+        <button class="btn icon ghost" onclick="adjustBet(-1)" title="Smaller bet">−</button>
+        <span class="bet-amt">${money(bet)}</span>
+        <button class="btn icon ghost" onclick="adjustBet(1)" title="Bigger bet">+</button>
+      </div>
+      <button class="chip c10" onclick="setBet(10)" ${can(10) ? '' : 'disabled'}>10</button>
+      <button class="chip c25" onclick="setBet(25)" ${can(25) ? '' : 'disabled'}>25</button>
+      <button class="chip c100" onclick="setBet(100)" ${can(100) ? '' : 'disabled'}>100</button>
+      <button class="chip c500" onclick="setBet(500)" ${can(500) ? '' : 'disabled'}>500</button>
+      <button class="btn primary act" onclick="deal()" ${chips >= bet ? '' : 'disabled'}>${phase === 'done' ? 'Next hand' : 'Deal'} <kbd>Space</kbd></button>`;
+  } else if (phase === 'player') {
+    const h = hands[active];
+    bar.innerHTML = `
+      <button class="btn act hit" onclick="hit()">Hit <kbd>H</kbd></button>
+      <button class="btn act stand" onclick="stand()">Stand <kbd>S</kbd></button>
+      <button class="btn act" onclick="double()" ${canDouble(h) ? '' : 'disabled'}>Double <kbd>D</kbd></button>
+      <button class="btn act" onclick="split()" ${canSplit(h) ? '' : 'disabled'}>Split <kbd>P</kbd></button>`;
+  } else bar.innerHTML = '';
 }
 
-function setStatus(msg) {
-  document.getElementById('status-bar').textContent = msg;
-}
-
-function showButtons(...ids) {
-  ['bet-controls','deal-btn','hit-btn','stand-btn','double-btn','next-btn']
-    .forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.style.display = ids.includes(id) ? '' : 'none';
-    });
-}
-
-// ── New shoe ───────────────────────────────────────────────────────────────
-function newShoe() {
-  shoe         = buildShoe(numDecks);
-  runningCount = 0;
-  setStatus(`New ${numDecks}-deck shoe shuffled.`);
-  updateShoeCount();
-}
-
-// ── Bet adjustment ─────────────────────────────────────────────────────────
-function adjustBet(delta) {
-  if (phase !== 'betting') return;
-  playerBet = Math.max(10, Math.min(playerChips, playerBet + delta));
-  updateHUD();
-}
-
-// ── Deal sequence ──────────────────────────────────────────────────────────
-function startDeal() {
-  if (phase !== 'betting') return;
-  if (playerChips < playerBet) { setStatus('Not enough chips!'); return; }
-
-  // Auto-bet for CPUs (random 10-50)
-  cpus.forEach(cpu => {
-    cpu.bet = Math.min(cpu.chips, [10,25,50][Math.floor(Math.random()*3)]);
+/* a card flies from the shoe to its seat before it's drawn there */
+function flyTo(rowEl) {
+  if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return sleep(60);
+  return new Promise(res => {
+    const from = document.getElementById('shoe-anchor').getBoundingClientRect();
+    const to = rowEl.getBoundingClientRect();
+    const f = cardEl({ up: false });
+    f.classList.add('flying');
+    const cs = getComputedStyle(rowEl);
+    Object.assign(f.style, { width: cs.getPropertyValue('--cw'), height: cs.getPropertyValue('--ch'), left: from.left + 'px', top: from.top + 'px' });
+    document.body.appendChild(f);
+    void f.offsetWidth;
+    f.style.left = (to.right - parseFloat(cs.getPropertyValue('--cw')) * 0.6) + 'px';
+    f.style.top = to.top + 'px';
+    setTimeout(() => { f.remove(); res(); }, 330);
   });
+}
 
-  // Deduct bets
-  playerChips      -= playerBet;
-  cpus[0].chips    -= cpus[0].bet;
-  cpus[1].chips    -= cpus[1].bet;
+async function give(cards, rowEl, up = true) {
+  await flyTo(rowEl());
+  const c = draw(up);
+  cards.push(c);
+  fresh = c;
+  render();
+  await sleep(110);
+  return c;
+}
+const dealerRow = () => document.getElementById('dealer-hand');
+const cpuRow = i => () => document.querySelector(`#cpu${i} .hand-row`);
+const handRow = i => () => document.querySelectorAll('#player-hands .hand-row')[i] || document.getElementById('player-hands');
 
-  // Reset hands & results
-  dealerHand    = [];
-  playerHand    = [];
-  cpus[0].hand  = [];
-  cpus[1].hand  = [];
-  ['dealer','player','cpu1','cpu2'].forEach(id => {
-    const r = document.getElementById(id + '-result') || document.getElementById(id === 'player' ? 'player-result' : id + '-result');
-    if (r) r.textContent = '';
-    if (r) r.className = id === 'player' ? '' : 'cpu-result';
+// ── Betting ────────────────────────────────────────────────────────────────
+const STEPS = [10, 15, 20, 25, 50, 75, 100, 150, 200, 250, 500, 750, 1000, 2500, 5000];
+function adjustBet(dir) {
+  if (busy || (phase !== 'betting' && phase !== 'done')) return;
+  let i = STEPS.findIndex(s => s >= bet);
+  if (i < 0) i = STEPS.length - 1;
+  if (dir > 0) i = STEPS[i] > bet ? i : i + 1; else i = STEPS[i] < bet ? i : i - 1;
+  setBet(STEPS[Math.max(0, Math.min(STEPS.length - 1, i))]);
+}
+function setBet(v) {
+  if (busy || (phase !== 'betting' && phase !== 'done')) return;
+  bet = Math.max(MIN_BET, Math.min(v, Math.max(MIN_BET, chips)));
+  store.set('bj_bet', bet);
+  render();
+}
+
+// ── Round ──────────────────────────────────────────────────────────────────
+async function deal() {
+  if (busy || (phase !== 'betting' && phase !== 'done')) return;
+  if (chips < bet) { toast('Not enough chips for that bet'); return; }
+  busy = true;
+  if (shoe.length < numDecks * 52 * 0.25) newShoe();
+  chips -= bet;
+  hands = [{ cards: [], bet, done: false }];
+  active = 0;
+  dealer = [];
+  cpus.forEach(p => {
+    if (p.chips < MIN_BET) { p.chips = 500; p.result = 'buys back in'; } else p.result = '';
+    p.bet = Math.min(p.chips, p.style === 'bold' ? [25, 50, 100][Math.floor(Math.random() * 3)] : [10, 25, 25, 50][Math.floor(Math.random() * 4)]);
+    p.chips -= p.bet; p.cards = [];
   });
-  document.getElementById('player-result').textContent = '';
-
-  cpus.forEach(cpu => {
-    document.getElementById(cpu.id + '-bet-lbl').textContent = 'Bet: $' + cpu.bet;
-  });
-
   phase = 'dealing';
-  setStatus('Dealing…');
-  showButtons(); // hide all
-  renderAll();
+  setStatus('');
+  render();
 
-  // Deal sequence: cpu1, dealer, cpu2, player, cpu1, dealer(hole), cpu2, player
-  const seq = [
-    { hand: cpus[0].hand, el: 'cpu1-hand',    faceUp: true  },
-    { hand: dealerHand,   el: 'dealer-hand',  faceUp: true  },
-    { hand: cpus[1].hand, el: 'cpu2-hand',    faceUp: true  },
-    { hand: playerHand,   el: 'player-hand',  faceUp: true  },
-    { hand: cpus[0].hand, el: 'cpu1-hand',    faceUp: true  },
-    { hand: dealerHand,   el: 'dealer-hand',  faceUp: false }, // hole card
-    { hand: cpus[1].hand, el: 'cpu2-hand',    faceUp: true  },
-    { hand: playerHand,   el: 'player-hand',  faceUp: true  },
-  ];
-
-  let i = 0;
-  function dealNext() {
-    if (i >= seq.length) { afterDeal(); return; }
-    const s    = seq[i++];
-    const card = dealCard(s.faceUp);
-    s.hand.push(card);
-    const handEl = document.getElementById(s.el);
-    renderScore(s.hand, s.el.replace('hand','score'), true);
-    flyCard(card, handEl, () => {
-      handEl.appendChild(makeCardEl(card));
-      renderScore(s.hand, s.el.replace('-hand','-score'), phase !== 'resolve');
-      setTimeout(dealNext, 80);
-    });
-  }
-  dealNext();
-}
-
-function afterDeal() {
-  renderAll();
-  // Check natural blackjack
-  const pBJ = isBlackjack(playerHand);
-  const dBJ = isBlackjack(dealerHand); // note: hole card not revealed yet; peek rule
-
-  if (pBJ || dBJ) {
-    revealHole();
-    if (pBJ && dBJ) { endRound({ player: 'push', cpu1: 'resolve', cpu2: 'resolve' }); return; }
-    if (pBJ) { endRound({ player: 'blackjack', cpu1: 'resolve', cpu2: 'resolve' }); return; }
-    if (dBJ) { endRound({ player: 'lose', cpu1: 'resolve', cpu2: 'resolve' }); return; }
+  for (let round = 0; round < 2; round++) {
+    await give(cpus[0].cards, cpuRow(0));
+    await give(hands[0].cards, handRow(0));
+    await give(cpus[1].cards, cpuRow(1));
+    await give(dealer, dealerRow, round === 0);
   }
 
-  startPlayerTurn();
-}
-
-// ── Player turn ────────────────────────────────────────────────────────────
-function startPlayerTurn() {
+  /* the dealer peeks under an ace or a ten for blackjack */
+  const up = dealer[0];
+  if (cardVal(up) >= 10) {
+    setStatus('Dealer checks for blackjack…');
+    await sleep(650);
+    const hole = dealer[1];
+    if (cardVal(up) + cardVal(hole) === 21) {
+      revealHole();
+      setStatus('Dealer has blackjack');
+      await sleep(500);
+      return settle();
+    }
+    setStatus('');
+  }
+  if (isBJ(hands[0].cards)) { hands[0].done = true; setStatus('Blackjack!'); await sleep(500); busy = false; return othersPlay(); }
   phase = 'player';
-  setStatus('Your turn — Hit, Stand, or Double?');
-  renderAll();
-  const area = document.getElementById('action-area');
-  area.innerHTML = `
-    <button class="action-btn btn-hit"    onclick="playerHit()">Hit</button>
-    <button class="action-btn btn-stand"  onclick="playerStand()">Stand</button>
-    <button class="action-btn btn-double" onclick="playerDouble()" id="dbl-btn"
-      ${playerChips >= playerBet ? '' : 'disabled'}>Double</button>
-  `;
+  busy = false;
+  setStatus('Your move');
+  render();
 }
 
-function playerHit() {
-  if (phase !== 'player') return;
-  const card = dealCard(true);
-  playerHand.push(card);
-  const handEl = document.getElementById('player-hand');
-  flyCard(card, handEl, () => {
-    handEl.appendChild(makeCardEl(card));
-    renderScore(playerHand, 'player-score');
-    if (isBust(playerHand)) { setStatus('Bust!'); setTimeout(startCpuTurn, 600); }
-    else if (handScore(playerHand) === 21) { setStatus('21!'); setTimeout(startCpuTurn, 600); }
-  });
+function canDouble(h) { return h && h.cards.length === 2 && !h.fromSplitAces && chips >= h.bet; }
+function canSplit(h) { return h && h.cards.length === 2 && hands.length < 4 && cardVal(h.cards[0]) === cardVal(h.cards[1]) && chips >= h.bet && !h.fromSplitAces; }
+
+async function hit() {
+  if (busy || phase !== 'player') return;
+  busy = true;
+  const h = hands[active];
+  await give(h.cards, handRow(active));
+  busy = false;
+  if (total(h.cards) >= 21) return nextHand();
+  render();
 }
-
-function playerStand() {
-  if (phase !== 'player') return;
-  startCpuTurn();
+function stand() { if (busy || phase !== 'player') return; nextHand(); }
+async function double() {
+  if (busy || phase !== 'player' || !canDouble(hands[active])) return;
+  busy = true;
+  const h = hands[active];
+  chips -= h.bet; h.bet *= 2; h.doubled = true;
+  await give(h.cards, handRow(active));
+  busy = false;
+  nextHand();
 }
-
-function playerDouble() {
-  if (phase !== 'player') return;
-  playerChips -= playerBet;
-  playerBet   *= 2;
-  updateHUD();
-  const card = dealCard(true);
-  playerHand.push(card);
-  const handEl = document.getElementById('player-hand');
-  flyCard(card, handEl, () => {
-    handEl.appendChild(makeCardEl(card));
-    renderScore(playerHand, 'player-score');
-    setTimeout(startCpuTurn, 500);
-  });
-}
-
-// ── CPU turn ───────────────────────────────────────────────────────────────
-function startCpuTurn() {
-  phase = 'cpu';
-  const area = document.getElementById('action-area');
-  area.innerHTML = '';
-  setStatus('CPU players acting…');
-  playCpu(0);
-}
-
-function playCpu(idx) {
-  if (idx >= cpus.length) { startDealerTurn(); return; }
-  const cpu    = cpus[idx];
-  const dealUp = dealerHand.find(c => c.faceUp);
-
-  function cpuStep() {
-    const action = cpuDecide(cpu.hand, dealUp);
-    if (action === 'stand' || isBust(cpu.hand)) { playCpu(idx+1); return; }
-    const card   = dealCard(true);
-    cpu.hand.push(card);
-    const handEl = document.getElementById(cpu.id + '-hand');
-    flyCard(card, handEl, () => {
-      handEl.appendChild(makeCardEl(card));
-      renderScore(cpu.hand, cpu.id + '-score');
-      setTimeout(cpuStep, 400);
-    });
-  }
-  setTimeout(cpuStep, 300);
-}
-
-// ── Dealer turn ────────────────────────────────────────────────────────────
-function startDealerTurn() {
-  phase = 'dealer';
-  setStatus('Dealer reveals…');
-  revealHole();
-  setTimeout(dealerDraw, 700);
-}
-
-function revealHole() {
-  const hole = dealerHand.find(c => !c.faceUp);
-  if (hole) {
-    hole.faceUp = true;
-    updateCount(hole);
-    renderHand(dealerHand, 'dealer-hand');
-    renderScore(dealerHand, 'dealer-score');
-  }
-}
-
-function dealerDraw() {
-  const score = handScore(dealerHand);
-  if (score < 17 || isSoft17(dealerHand)) {
-    const card   = dealCard(true);
-    dealerHand.push(card);
-    const handEl = document.getElementById('dealer-hand');
-    flyCard(card, handEl, () => {
-      handEl.appendChild(makeCardEl(card));
-      renderScore(dealerHand, 'dealer-score');
-      setTimeout(dealerDraw, 500);
-    });
-  } else {
-    setTimeout(resolveRound, 400);
-  }
-}
-
-// ── Resolve ────────────────────────────────────────────────────────────────
-function resolveRound() {
-  phase = 'resolve';
-  const ds = handScore(dealerHand);
-  const dBust = ds > 21;
-
-  function outcome(hand) {
-    if (hand.length === 0) return 'none';
-    const hs = handScore(hand);
-    if (hs > 21) return 'bust';
-    if (isBlackjack(hand) && !isBlackjack(dealerHand)) return 'blackjack';
-    if (dBust) return 'win';
-    if (hs > ds) return 'win';
-    if (hs === ds) return 'push';
-    return 'lose';
-  }
-
-  // Player
-  const po = outcome(playerHand);
-  let winMsg = '';
-  if      (po === 'blackjack') { const p = Math.floor(playerBet * 1.5); playerChips += playerBet + p; winMsg = `Blackjack! +$${p}`; }
-  else if (po === 'win')       { playerChips += playerBet * 2; winMsg = `You win! +$${playerBet}`; }
-  else if (po === 'push')      { playerChips += playerBet; winMsg = 'Push — bet returned'; }
-  else if (po === 'bust')      { winMsg = `Bust — lose $${playerBet}`; }
-  else                         { winMsg = `Dealer wins — lose $${playerBet}`; }
-
-  const resultEl = document.getElementById('player-result');
-  resultEl.textContent = winMsg;
-  resultEl.className = po === 'blackjack' || po === 'win' ? 'res-bj' :
-                       po === 'push' ? 'res-push' : 'res-lose';
-
-  // CPUs
-  cpus.forEach(cpu => {
-    const co = outcome(cpu.hand);
-    let msg = '';
-    if      (co === 'blackjack') { const p = Math.floor(cpu.bet * 1.5); cpu.chips += cpu.bet + p; msg = `BJ +$${p}`; }
-    else if (co === 'win')       { cpu.chips += cpu.bet * 2; msg = `+$${cpu.bet}`; }
-    else if (co === 'push')      { cpu.chips += cpu.bet; msg = 'Push'; }
-    else if (co === 'bust')      { msg = 'Bust'; }
-    else                         { msg = `-$${cpu.bet}`; }
-    const resEl = document.getElementById(cpu.id + '-result');
-    resEl.textContent = msg;
-    resEl.className = 'cpu-result ' + (co === 'win' || co === 'blackjack' ? 'res-win' : co === 'push' ? 'res-push' : 'res-lose');
-    document.getElementById(cpu.id + '-bet-lbl').textContent = '';
-  });
-
-  const dStr = dBust ? 'Dealer busts!' : `Dealer: ${ds}`;
-  setStatus(dStr);
-  updateHUD();
-  updateCountModal();
-
-  // Check shoe - reshuffle when < 25% remains
-  if (shoe.length < numDecks * 52 * 0.25) {
-    setTimeout(() => setStatus(dStr + ' — Reshuffling shoe…'), 1200);
-    setTimeout(newShoe, 2000);
-  }
-
-  // Next hand button
-  const area = document.getElementById('action-area');
-  area.innerHTML = `
-    <div id="bet-controls">
-      <button class="bet-adj" onclick="adjustBet(-25)">−</button>
-      <div id="bet-display">$${playerBet}</div>
-      <button class="bet-adj" onclick="adjustBet(+25)">+</button>
-    </div>
-    <button class="action-btn btn-next" onclick="nextHand()">Next Hand ▶</button>
-  `;
-  document.getElementById('bet-display').textContent = '$' + playerBet;
-
-  if (playerChips <= 0) {
-    setTimeout(() => {
-      setStatus('Out of chips! Starting fresh…');
-      playerChips = 1000;
-      updateHUD();
-    }, 2000);
-  }
+async function split() {
+  if (busy || phase !== 'player' || !canSplit(hands[active])) return;
+  busy = true;
+  const h = hands[active];
+  chips -= h.bet;
+  const aces = h.cards[0].r === 12;
+  const second = { cards: [h.cards.pop()], bet: h.bet, done: false, fromSplitAces: aces };
+  h.fromSplitAces = aces;
+  hands.splice(active + 1, 0, second);
+  render();
+  await give(h.cards, handRow(active));
+  await give(second.cards, handRow(active + 1));
+  busy = false;
+  if (aces) { h.done = second.done = true; setStatus('Split aces get one card each'); return finishPlayer(); }
+  if (total(h.cards) === 21) return nextHand();
+  render();
 }
 
 function nextHand() {
-  phase = 'betting';
-  dealerHand = []; playerHand = [];
-  cpus.forEach(cpu => cpu.hand = []);
-  ['dealer','player','cpu1','cpu2'].forEach(id => {
-    const hId = id + '-hand', sId = id + '-score';
-    const h = document.getElementById(hId), s = document.getElementById(sId);
-    if (h) h.innerHTML = ''; if (s) s.textContent = '';
-  });
-  document.getElementById('player-result').textContent = '';
-  cpus.forEach(cpu => {
-    document.getElementById(cpu.id + '-result').textContent = '';
-    document.getElementById(cpu.id + '-bet-lbl').textContent = '';
-  });
-  setStatus('');
-  const area = document.getElementById('action-area');
-  area.innerHTML = `
-    <div id="bet-controls">
-      <button class="bet-adj" onclick="adjustBet(-25)">−</button>
-      <div id="bet-display">$${playerBet}</div>
-      <button class="bet-adj" onclick="adjustBet(+25)">+</button>
-    </div>
-    <button class="action-btn btn-deal" onclick="startDeal()">Deal ▶</button>
-  `;
-  document.getElementById('bet-display').textContent = '$' + playerBet;
-  updateHUD();
-  updateShoeCount();
+  hands[active].done = true;
+  while (active < hands.length && hands[active].done) active++;
+  if (active >= hands.length) return finishPlayer();
+  setStatus(`Hand ${active + 1} of ${hands.length}`);
+  if (total(hands[active].cards) === 21) return nextHand();
+  render();
+}
+function finishPlayer() { active = hands.length - 1; othersPlay(); }
+
+/* the other players use basic strategy; Ben takes a few more chances */
+function cpuWants(p) {
+  const { total: t, soft } = value(p.cards);
+  const d = cardVal(dealer[0]);
+  if (soft) return t <= 17 || (t === 18 && d >= 9);
+  if (t >= 17) return false;
+  if (t <= 11) return true;
+  if (t === 12) return !(d >= 4 && d <= 6) || (p.style === 'bold' && d === 4);
+  return d >= 7 || (p.style === 'bold' && t === 13 && d === 2);
 }
 
-// ── Settings modal ─────────────────────────────────────────────────────────
-function openSettings() {
-  updateCountModal();
-  document.getElementById('settings-modal').classList.add('show');
-}
-function closeSettings() {
-  document.getElementById('settings-modal').classList.remove('show');
+async function othersPlay() {
+  phase = 'others';
+  busy = true;
+  render();
+  for (let i = 0; i < cpus.length; i++) {
+    const p = cpus[i];
+    if (isBJ(p.cards)) continue;
+    setStatus(`${p.name} is playing`);
+    await sleep(350);
+    while (total(p.cards) < 21 && cpuWants(p)) await give(p.cards, cpuRow(i));
+  }
+  const anyLive = hands.some(h => total(h.cards) <= 21 && !isBJ(h.cards, hands.length > 1)) || cpus.some(p => total(p.cards) <= 21 && !isBJ(p.cards));
+  setStatus('Dealer plays');
+  revealHole();
+  await sleep(600);
+  /* stands on all 17s, soft ones included */
+  while (anyLive && total(dealer) < 17) await give(dealer, dealerRow);
+  settle();
 }
 
+function revealHole() {
+  const hole = dealer.find(c => !c.up);
+  if (hole) { hole.up = true; runningCount += hiLo(hole); fresh = null; render(); }
+}
+
+function settle() {
+  revealHole();
+  const d = total(dealer), dBJ = isBJ(dealer);
+  const outcome = (cards, split) => {
+    const t = total(cards);
+    const bj = isBJ(cards, split);
+    if (t > 21) return 'bust';
+    if (bj && !dBJ) return 'bj';
+    if (dBJ) return bj ? 'push' : 'lose';
+    if (d > 21 || t > d) return 'win';
+    return t === d ? 'push' : 'lose';
+  };
+  let net = 0;
+  const split = hands.length > 1;
+  hands.forEach(h => {
+    const o = outcome(h.cards, split);
+    let pay = 0;
+    if (o === 'bj') pay = h.bet + Math.floor(h.bet * 1.5);
+    else if (o === 'win') pay = h.bet * 2;
+    else if (o === 'push') pay = h.bet;
+    chips += pay;
+    net += pay - h.bet;
+    h.result = { bj: `Blackjack! +${money(pay - h.bet)}`, win: `Win +${money(h.bet)}`, push: 'Push', bust: `Bust −${money(h.bet)}`, lose: `Lose −${money(h.bet)}` }[o];
+    h.resultClass = { bj: 'res-bj', win: 'res-win', push: 'res-push', bust: 'res-lose', lose: 'res-lose' }[o];
+  });
+  cpus.forEach(p => {
+    const o = outcome(p.cards, false);
+    if (o === 'bj') { p.chips += p.bet + Math.floor(p.bet * 1.5); p.result = '<span class="res-bj">Blackjack!</span>'; }
+    else if (o === 'win') { p.chips += p.bet * 2; p.result = `<span class="res-win">+${money(p.bet)}</span>`; }
+    else if (o === 'push') { p.chips += p.bet; p.result = '<span class="res-push">Push</span>'; }
+    else p.result = `<span class="res-lose">${o === 'bust' ? 'Bust' : '−' + money(p.bet)}</span>`;
+    p.bet = 0;
+  });
+  setStatus(dBJ ? 'Dealer blackjack' : d > 21 ? `Dealer busts with ${d}` : `Dealer has ${d}` + (split ? ` · you ${net >= 0 ? 'win' : 'lose'} ${money(Math.abs(net))} overall` : ''));
+  const st = store.get('bj_stats', { hands: 0, won: 0 });
+  st.hands += hands.length; st.won += hands.filter(h => h.resultClass === 'res-win' || h.resultClass === 'res-bj').length;
+  store.set('bj_stats', st);
+  if (chips < MIN_BET) { setTimeout(() => { chips = 1000; toast('Out of chips: the house spots you $1,000'); render(); }, 1200); }
+  bet = Math.max(MIN_BET, Math.min(bet, Math.max(MIN_BET, chips)));
+  phase = 'done';
+  busy = false;
+  render();
+}
+
+// ── Settings ───────────────────────────────────────────────────────────────
+function openSettings() { updateCountModal(); syncSegs(); document.getElementById('settings').classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+function syncSegs() {
+  document.querySelectorAll('#deck-seg button').forEach(b => b.classList.toggle('active', +b.dataset.decks === numDecks));
+  document.querySelectorAll('#count-seg button').forEach(b => b.classList.toggle('active', +b.dataset.v === +showCount));
+}
 function updateCountModal() {
-  const rc  = runningCount;
   const decksLeft = Math.max(0.5, shoe.length / 52);
-  const tc  = (rc / decksLeft).toFixed(1);
-  const el  = document.getElementById('count-number');
-  el.textContent = (rc > 0 ? '+' : '') + rc;
-  el.style.color = rc > 2 ? '#4ade80' : rc < -2 ? '#f87171' : '#f0e0a0';
-  document.getElementById('true-count').textContent = `True count: ${tc > 0 ? '+' : ''}${tc}`;
-  const advice = document.getElementById('count-advice');
-  if      (rc >= 4)  { advice.textContent = '🟢 Strong player advantage — bet more'; advice.style.color = '#4ade80'; }
-  else if (rc >= 2)  { advice.textContent = '🟡 Slight player advantage'; advice.style.color = '#fbbf24'; }
-  else if (rc <= -4) { advice.textContent = '🔴 Strong house advantage — bet less'; advice.style.color = '#f87171'; }
-  else if (rc <= -2) { advice.textContent = '🔴 Slight house advantage'; advice.style.color = '#f87171'; }
-  else               { advice.textContent = '⚪ Neutral — no meaningful edge'; advice.style.color = 'rgba(255,255,255,0.45)'; }
-  document.getElementById('modal-cards-left').textContent = shoe.length + ' cards';
+  const tc = runningCount / decksLeft;
+  const el = document.getElementById('count-number');
+  el.textContent = (runningCount > 0 ? '+' : '') + runningCount;
+  el.style.color = tc >= 2 ? '#6ee7a0' : tc <= -2 ? '#ff9a9a' : '#fff3c4';
+  document.getElementById('true-count').textContent = (tc > 0 ? '+' : '') + tc.toFixed(1);
+  const a = document.getElementById('count-advice');
+  a.textContent = tc >= 4 ? 'Strongly in your favour: bet bigger' : tc >= 2 ? 'Leaning your way' : tc <= -3 ? 'House is well ahead: bet small' : tc <= -1 ? 'Slightly the house’s way' : 'Neutral';
+  document.getElementById('modal-left').textContent = shoe.length + ' cards';
+}
+document.querySelectorAll('#deck-seg button').forEach(b => b.addEventListener('click', () => {
+  if (phase !== 'betting' && phase !== 'done') { toast('Change decks between hands'); return; }
+  numDecks = +b.dataset.decks; store.set('bj_decks', numDecks); newShoe(); syncSegs(); updateCountModal();
+}));
+document.querySelectorAll('#count-seg button').forEach(b => b.addEventListener('click', () => {
+  showCount = b.dataset.v === '1'; store.set('bj_show_count', +showCount); syncSegs(); updateHUD();
+}));
+function resetChips() {
+  if (phase !== 'betting' && phase !== 'done') { toast('Finish the hand first'); return; }
+  chips = 1000; bet = Math.min(bet, chips); render(); toast('Chips reset to $1,000');
 }
 
-// Deck selector
-document.querySelectorAll('.deck-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    numDecks = +btn.dataset.decks;
-    document.querySelectorAll('.deck-btn').forEach(b => b.classList.toggle('active', b === btn));
-    newShoe();
-    closeSettings();
-  });
-});
+let toastT;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800);
+}
 
-// ── Init ───────────────────────────────────────────────────────────────────
-window.addEventListener('resize', calcLayout);
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.querySelector('.modal-backdrop.show')) { if (e.key === 'Escape') closeModal('settings'); return; }
+  const k = e.key.toLowerCase();
+  if (phase === 'player') {
+    if (k === 'h') hit(); else if (k === 's') stand(); else if (k === 'd') double(); else if (k === 'p') split();
+  } else if ((k === ' ' || k === 'enter') && (phase === 'betting' || phase === 'done')) { e.preventDefault(); deal(); }
+  else if (k === 'arrowup' || k === '+' || k === '=') adjustBet(1);
+  else if (k === 'arrowdown' || k === '-') adjustBet(-1);
+});
+let rt;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(calcLayout, 60); });
+
 calcLayout();
-newShoe();
-updateHUD();
+newShoe(true);
+render();
+setStatus('Place your bet');
 </script>
 </body>
 </html>
