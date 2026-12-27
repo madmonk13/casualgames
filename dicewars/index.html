@@ -2,145 +2,166 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🎲 Dice Wars</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d1620">
+<title>Dice Wars</title>
+<link rel="stylesheet" href="../shared/ui.css">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  background: #0d1117;
-  font-family: system-ui, -apple-system, sans-serif;
-  color: #fff;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-header {
-  width: 100%;
-  max-width: 600px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px 8px;
-  gap: 10px;
-}
-header a { color: rgba(255,255,255,0.4); text-decoration: none; font-size: 0.85em; white-space: nowrap; }
-header a:hover { color: #f0c040; }
-header h1 {
-  font-size: 1.3em; font-weight: 800; letter-spacing: 1px;
-  background: linear-gradient(135deg,#f0c040,#ffe880);
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-}
-.btn { padding: 6px 14px; border-radius: 7px; border: none; cursor: pointer; font-size: 0.82em; font-weight: 700; transition: background 0.15s; }
-.btn-primary { background: linear-gradient(135deg,#f0c040,#d4a010); color: #2a1800; }
-.btn-primary:hover { background: linear-gradient(135deg,#ffe060,#e8b820); }
-.btn-ghost { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.75); border: 1px solid rgba(255,255,255,0.15); }
-.btn-ghost:hover { background: rgba(255,255,255,0.14); }
-.btn:disabled { opacity: 0.35; cursor: default; }
+:root { --ui-max: 600px; }
 
-#canvas-wrap { width: min(560px, 100vw - 8px); position: relative; }
-#canvas { width: 100%; height: auto; display: block; touch-action: none; cursor: pointer; }
+#board {
+  width: 100%; max-width: var(--ui-max);
+  position: relative;
+  padding: 8px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: radial-gradient(120% 100% at 50% 0%, #17324a, #0c1c2b 70%);
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 16px 36px rgba(0,0,0,0.35);
+}
+#canvas { width: 100%; height: auto; display: block; touch-action: manipulation; cursor: pointer; }
 
 #battle-display {
   position: absolute;
   top: 50%; left: 50%;
-  transform: translate(-50%, -50%) scale(0.84);
-  background: rgba(8,12,20,0.94);
-  border: 1px solid rgba(255,255,255,0.2);
-  border-radius: 14px;
-  padding: 14px 22px 16px;
+  transform: translate(-50%, -50%) scale(0.9);
+  background: rgba(10,16,26,0.92);
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 16px;
+  padding: 12px 18px 14px;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.15s, transform 0.15s;
   min-width: 220px;
+  max-width: 92%;
   text-align: center;
   backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 18px 40px rgba(0,0,0,0.5);
   z-index: 10;
 }
 #battle-display.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .b-row { display: flex; align-items: center; gap: 8px; justify-content: center; margin: 4px 0; }
-.b-name { font-size: 0.75em; font-weight: 700; min-width: 54px; text-align: right; }
-.b-dice { font-size: 3em; letter-spacing: 2px; line-height: 1; min-width: 40px; }
-.b-total { font-size: 0.9em; font-weight: 800; min-width: 22px; text-align: left; padding-left: 2px; }
-.b-result { font-size: 0.82em; font-weight: 700; margin: 6px 0 4px; min-height: 1.2em; }
-.dice-row { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; align-items: center; min-height: 38px; padding: 2px 0; perspective: 300px; }
+.b-name { font-size: 0.75em; font-weight: 800; min-width: 54px; text-align: right; }
+.b-dice { line-height: 1; min-width: 40px; }
+.b-total { font-size: 1.05em; font-weight: 900; min-width: 24px; text-align: left; padding-left: 2px; font-variant-numeric: tabular-nums; }
+.b-result { font-size: 0.86em; font-weight: 800; margin: 6px 0 4px; min-height: 1.2em; }
+.dice-row { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; align-items: center; min-height: 34px; padding: 2px 0; perspective: 300px; max-width: 180px; }
 
-/* ── 3D Dice ── */
-.die-3d {
-  width: 32px; height: 32px; position: relative;
-  transform-style: preserve-3d;
-  transform: rotateX(0deg) rotateY(0deg);
-  flex-shrink: 0;
-}
+.die-3d { width: 28px; height: 28px; position: relative; transform-style: preserve-3d; flex-shrink: 0; }
 .face {
-  position: absolute; width: 32px; height: 32px;
-  background: #ddd8f0;
-  border: 1.5px solid rgba(255,255,255,0.55);
+  position: absolute; width: 28px; height: 28px;
+  background: linear-gradient(150deg, #ffffff, #e6e8ef);
   border-radius: 5px;
-  box-shadow: inset 0 0 5px rgba(0,0,0,0.12), 0 2px 4px rgba(0,0,0,0.45);
+  box-shadow: inset 0 0 4px rgba(0,0,0,0.15);
 }
-.face.f-front  { transform: translateZ(16px); }
-.face.f-back   { transform: rotateY(180deg) translateZ(16px); }
-.face.f-right  { transform: rotateY(90deg)  translateZ(16px); }
-.face.f-left   { transform: rotateY(-90deg) translateZ(16px); }
-.face.f-top    { transform: rotateX(-90deg) translateZ(16px); }
-.face.f-bottom { transform: rotateX(90deg)  translateZ(16px); }
-.pip {
-  position: absolute; width: 6px; height: 6px;
-  background: #1a0a30; border-radius: 50%;
-  box-shadow: inset 0 1px 1px rgba(0,0,0,0.35);
-}
+.face.f-front  { transform: translateZ(14px); }
+.face.f-back   { transform: rotateY(180deg) translateZ(14px); }
+.face.f-right  { transform: rotateY(90deg)  translateZ(14px); }
+.face.f-left   { transform: rotateY(-90deg) translateZ(14px); }
+.face.f-top    { transform: rotateX(-90deg) translateZ(14px); }
+.face.f-bottom { transform: rotateX(90deg)  translateZ(14px); }
+.pip { position: absolute; width: 5px; height: 5px; background: #1b1d26; border-radius: 50%; }
 
 #status-bar {
-  width: min(560px, 100vw - 8px);
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 8px 4px; gap: 8px;
+  width: 100%; max-width: var(--ui-max);
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 10px;
 }
-#turn-label { font-size: 0.92em; font-weight: 700; padding: 5px 12px; border-radius: 6px; min-width: 90px; text-align: center; }
-#bonus-label { font-size: 0.78em; color: rgba(255,255,255,0.4); flex: 1; text-align: center; }
+#turn-label { font-size: 0.9em; font-weight: 800; padding: 8px 14px; border-radius: 10px; white-space: nowrap; transition: background 0.2s, color 0.2s; }
+#bonus-label { font-size: 0.8em; color: var(--ui-muted); flex: 1; text-align: center; }
+#end-btn { min-width: 120px; }
 
-#scoreboard { width: min(560px,100vw - 8px); display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 4px 16px; justify-content: center; }
-.score-card { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 4px 10px; font-size: 0.78em; transition: opacity 0.3s; }
-.score-card.eliminated { opacity: 0.25; text-decoration: line-through; }
-.score-card.active-turn { border-color: rgba(255,255,255,0.4); background: rgba(255,255,255,0.1); }
-.score-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
-.score-name { font-weight: 700; }
-.score-stats { color: rgba(255,255,255,0.5); }
-.score-strat { font-size: 0.8em; color: rgba(255,255,255,0.25); font-style: italic; }
-
-.overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 100; align-items: center; justify-content: center; }
-.overlay.show { display: flex; }
-.overlay-box { background: linear-gradient(145deg,#1a2230,#111820); border: 1px solid rgba(240,192,64,0.35); border-radius: 16px; padding: 36px 44px; text-align: center; min-width: 260px; }
-.overlay-box h2 { font-size: 2em; margin-bottom: 8px; color: #f0c040; }
-.overlay-box p { color: rgba(255,255,255,0.6); margin-bottom: 24px; font-size: 0.95em; }
+#scoreboard { width: 100%; max-width: var(--ui-max); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+@media (max-width: 540px) { #scoreboard { grid-template-columns: repeat(2, 1fr); } }
+.score-card {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--ui-panel); border: 1px solid var(--ui-line); border-radius: 10px;
+  padding: 6px 10px; font-size: 0.78em;
+  transition: opacity 0.3s, border-color 0.2s, background 0.2s;
+  min-width: 0;
+}
+.score-card.eliminated { opacity: 0.3; }
+.score-card.active-turn { border-color: var(--pc); background: color-mix(in srgb, var(--pc) 14%, var(--ui-panel)); }
+.score-dot { width: 12px; height: 12px; border-radius: 4px; flex-shrink: 0; background: var(--pc); }
+.score-name { font-weight: 800; }
+.score-strat { display: block; font-size: 0.82em; color: var(--ui-faint); }
+.score-stats { margin-left: auto; color: var(--ui-muted); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.score-bar { height: 3px; border-radius: 2px; background: var(--pc); margin-top: 3px; transition: width 0.3s; }
+.who { flex: 1; min-width: 0; }
 </style>
 </head>
-<body>
+<body class="ui no-select">
 
-<header>
-  <a href="../index.html">← Games</a>
-  <h1>🎲 Dice Wars</h1>
-  <button class="btn btn-ghost" onclick="newGame()">↺ New</button>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">🎲</div>
+    <div>
+      <h1>Dice Wars</h1>
+      <p class="sub">Conquer the map, one roll at a time</p>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><span class="label">Wins</span><span class="value" id="wins">0</span></div>
+    <div class="stat"><span class="label">Played</span><span class="value" id="played">0</span></div>
+  </div>
 </header>
 
-<div id="canvas-wrap">
-  <canvas id="canvas" width="560" height="380"></canvas>
+<div class="actions">
+  <button class="btn" onclick="confirmNew()">New Map</button>
+  <div class="seg" id="speed-seg" title="How fast the computer players move">
+    <button data-v="0">Normal</button><button data-v="1">Fast</button>
+  </div>
+  <span class="grow"></span>
+  <button class="btn icon ghost" onclick="openModal('help')" title="How to play">?</button>
+</div>
+
+<div id="board">
+  <canvas id="canvas"></canvas>
   <div id="battle-display"></div>
 </div>
 
 <div id="status-bar">
   <div id="turn-label">…</div>
   <div id="bonus-label"></div>
-  <button id="end-btn" class="btn btn-primary" onclick="humanEndTurn()" disabled>End Turn ▶</button>
+  <button id="end-btn" class="btn primary" onclick="humanEndTurn()" disabled>End turn</button>
 </div>
 
 <div id="scoreboard"></div>
 
-<div class="overlay" id="win-overlay">
-  <div class="overlay-box">
+<p class="hint-line">Tap one of your regions with 2+ dice, then a neighbour to attack · <kbd>E</kbd> end turn · <kbd>Esc</kbd> cancel</p>
+
+<div class="modal-backdrop" id="help" onclick="if(event.target===this)closeModal('help')">
+  <div class="modal">
+    <h2>How to play</h2>
+    <p>You are <b style="color:#4f8ef7">blue</b>. Pick one of your regions holding two or more dice, then an enemy region next to it.</p>
+    <p>Both sides roll all their dice. If your total is <b>higher</b>, you take the region and move all but one die into it. Otherwise you are left with one die. Ties go to the defender.</p>
+    <p>When you end your turn you get bonus dice equal to your <b>largest group of connected regions</b>, spread at random (eight dice per region at most). Keep your territory joined up.</p>
+    <p>Each computer player has its own style, from reckless to cautious. Take every region to win.</p>
+    <div class="row end"><button class="btn primary" onclick="closeModal('help')">Got it</button></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="confirm" onclick="if(event.target===this)closeModal('confirm')">
+  <div class="modal center">
+    <h2>New map?</h2>
+    <p>This game will count as a loss.</p>
+    <div class="row">
+      <button class="btn" onclick="closeModal('confirm')">Keep playing</button>
+      <button class="btn primary" onclick="closeModal('confirm'); recordLoss(); newGame()">New map</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="win-overlay">
+  <div class="modal center">
+    <div class="emoji" id="win-emoji">🏆</div>
     <h2 id="win-title"></h2>
     <p id="win-msg"></p>
-    <button class="btn btn-primary" onclick="newGame()">Play Again</button>
+    <div class="row">
+      <button class="btn" id="watch-btn" onclick="watchOn()">Watch the rest</button>
+      <button class="btn primary" onclick="newGame()">New map</button>
+    </div>
   </div>
 </div>
 
@@ -166,7 +187,13 @@ const NUM_WATER = 5;
 const NUM_PL    = 6;
 const HUMAN     = 0;
 const MAX_DICE  = 8;
-const AI_MS     = 320;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let fast = !!store.get('dicewars_fast', 0);
+const aiMs = () => fast ? 110 : 320;
+let watching = false, humanOutShown = false, recorded = false;
 
 const COLORS     = ['#4f8ef7','#ef4444','#22c55e','#f59e0b','#a855f7','#f97316'];
 const NAMES      = ['You','Red','Green','Amber','Purple','Orange'];
@@ -224,6 +251,13 @@ const WATER_BORDER = '#0d2030';
 // ── HEX MATH ──────────────────────────────────────────────────────────────────
 const canvas = document.getElementById('canvas');
 const ctx    = canvas.getContext('2d');
+let dpr = 1;
+function sizeCanvas() {
+  dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+  canvas.width = Math.round(CANVAS_W * dpr);
+  canvas.height = Math.round(CANVAS_H * dpr);
+}
+sizeCanvas();
 
 function hexCenter(col, row) {
   return {
@@ -268,16 +302,15 @@ function generateMap(rng) {
     const j=Math.floor(rng()*(i+1)); [all[i],all[j]]=[all[j],all[i]];
   }
   const queues = all.slice(0,NUM_TERR).map((idx,t)=>{ hexOwner[idx]=t; return [idx]; });
-  let active=true;
-  while(active) {
-    active=false;
+  /* grow every region a step at a time until no queue has anything left (stopping at the first quiet pass left hexes unowned) */
+  while(queues.some(q=>q.length)) {
     for (let t=0;t<NUM_TERR;t++) {
       if(!queues[t].length) continue;
       const idx=queues[t].shift();
       const c=idx%COLS, r=Math.floor(idx/COLS);
       for (const [nc,nr] of hexNeighbors(c,r)) {
         const ni=nr*COLS+nc;
-        if(hexOwner[ni]===-1){hexOwner[ni]=t;queues[t].push(ni);active=true;}
+        if(hexOwner[ni]===-1){hexOwner[ni]=t;queues[t].push(ni);}
       }
     }
   }
@@ -295,7 +328,10 @@ function generateMap(rng) {
   for (const t of territories) {
     let sx=0,sy=0;
     for (const [c,r] of t.hexes){const p=hexCenter(c,r);sx+=p.x;sy+=p.y;}
-    t.cx=sx/t.hexes.length; t.cy=sy/t.hexes.length;
+    sx/=t.hexes.length; sy/=t.hexes.length;
+    /* label on the region's most central hex, so odd shapes don't put it outside */
+    let bd=Infinity;
+    for (const [c,r] of t.hexes){const p=hexCenter(c,r),d=Math.hypot(p.x-sx,p.y-sy);if(d<bd){bd=d;t.cx=p.x;t.cy=p.y;}}
   }
 
   // Pick water territories, ensuring all land stays connected
@@ -361,7 +397,8 @@ function newGame() {
   clearBattleAnim();
   battleAnimating = false;
   consecutivePasses = 0;
-  document.getElementById('win-overlay').classList.remove('show');
+  closeModal('win-overlay');
+  watching=false; humanOutShown=false; recorded=false;
   document.getElementById('battle-display').classList.remove('show');
   setupGame(Date.now() & 0x7fffffff);
 }
@@ -382,8 +419,8 @@ function setupGame(seed) {
 
 // ── RENDERING ─────────────────────────────────────────────────────────────────
 function render() {
+  ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.clearRect(0,0,CANVAS_W,CANVAS_H);
-  ctx.fillStyle='#0d1117'; ctx.fillRect(0,0,CANVAS_W,CANVAS_H);
 
   for(const t of territories){
     if(waterSet.has(t.id)){
@@ -392,7 +429,9 @@ function render() {
         drawHex(c,r,hi%3===0?WATER_DEEP:WATER_FILL,null);
       }
     } else {
-      for(const [c,r] of t.hexes) drawHex(c,r,COLORS[t.player],null);
+      const dim = phase==='playing' && currentPlayer!==t.player;
+      for(const [c,r] of t.hexes) drawHex(c,r,COLORS[t.player],dim?null:'rgba(255,255,255,0.10)',1);
+      if(dim) for(const [c,r] of t.hexes) drawHex(c,r,'rgba(0,0,0,0.12)',null);
     }
   }
 
@@ -421,16 +460,32 @@ function render() {
   }
 
   ctx.textAlign='center'; ctx.textBaseline='middle';
-  ctx.font=`bold ${Math.round(HEX_R*0.72)}px system-ui`;
-  ctx.shadowColor='rgba(0,0,0,0.9)'; ctx.shadowBlur=4;
-  for(const t of territories){
-    if(waterSet.has(t.id)) continue;
-    ctx.fillStyle='#fff'; ctx.fillText(t.dice,t.cx,t.cy);
-  }
-  ctx.shadowBlur=0;
+  for(const t of territories) if(!waterSet.has(t.id)) drawStack(t);
   ctx.font=`${Math.round(HEX_R*0.58)}px system-ui`;
   ctx.fillStyle='rgba(100,170,220,0.3)';
   for(const t of territories) if(waterSet.has(t.id)) ctx.fillText('〰',t.cx,t.cy);
+}
+
+/* the region's dice as a little stack (two columns past four), with the count beside it */
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function drawStack(t){
+  const n=t.dice, S=13, STEP=7, cols=n>4?2:1;
+  const baseY=t.cy+2;
+  for(let col=0;col<cols;col++){
+    const k=col===0?Math.min(n,4):n-4;
+    const x=t.cx-6+(col-(cols-1)/2)*(S+2)-S/2;
+    for(let l=0;l<k;l++){
+      const y=baseY-l*STEP-S/2;
+      roundRect(x,y,S,S,2);
+      ctx.fillStyle='#fbfaf6'; ctx.fill();
+      ctx.lineWidth=1; ctx.strokeStyle='rgba(0,0,0,0.6)'; ctx.stroke();
+      ctx.fillStyle='rgba(0,0,0,0.75)'; ctx.beginPath(); ctx.arc(x+S/2,y+S/2,1.8,0,Math.PI*2); ctx.fill();
+    }
+  }
+  const lx=t.cx-6+((cols-1)/2)*(S+2)+S/2+9, ly=baseY+1;
+  ctx.font='800 15px system-ui';
+  ctx.lineWidth=3; ctx.strokeStyle='rgba(0,0,0,0.7)'; ctx.strokeText(n,lx,ly);
+  ctx.fillStyle='#fff'; ctx.fillText(n,lx,ly);
 }
 
 // ── INPUT ─────────────────────────────────────────────────────────────────────
@@ -466,10 +521,13 @@ function handleClick(px,py){
   }
 }
 canvas.addEventListener('click',e=>{const{x,y}=canvasXY(e);handleClick(x,y);});
-canvas.addEventListener('touchend',e=>{
-  e.preventDefault();
-  const{x,y}=canvasXY(e.changedTouches[0]);handleClick(x,y);
-},{passive:false});
+document.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey) return;
+  if(document.querySelector('.modal-backdrop.show')){ if(e.key==='Escape'){closeModal('help');closeModal('confirm');} return; }
+  const k=e.key.toLowerCase();
+  if(k==='e'||k==='enter'){e.preventDefault();humanEndTurn();}
+  else if(k==='escape'&&selected!==null){selected=null;render();}
+});
 
 // ── COMBAT ────────────────────────────────────────────────────────────────────
 function rollDice(n){return Array.from({length:n},()=>Math.floor(rng()*6)+1);}
@@ -489,11 +547,12 @@ function doAttack(fromId, toId) {
     if(won){to.player=from.player;to.dice=from.dice-1;from.dice=1;}
     else{from.dice=1;}
     if(checkWin()) return;
+    if(!humanOutShown&&!territories.some(t=>t.player===HUMAN&&!waterSet.has(t.id))) humanOut(from.player);
     updateUI();render();
   }
   function scheduleNextAI() {
     if(attackingPlayer!==HUMAN&&phase==='playing')
-      aiTimer=setTimeout(aiStep,AI_MS);
+      aiTimer=setTimeout(aiStep,aiMs());
   }
 
   if(isHuman){
@@ -595,11 +654,11 @@ function showBattleSequential(ap,dp,ar,dr,as_,ds,won,onComplete){
 
         battleT1 = setTimeout(()=>{
           el.classList.remove('show');
-          setTimeout(onComplete, 160);
-        }, 2000);
-      }, 500);
-    }, 500);
-  }, 500);
+          setTimeout(onComplete, 120);
+        }, fast ? 650 : 1000);
+      }, 380);
+    }, 330);
+  }, 380);
 }
 
 // Quick display for AI vs AI battles
@@ -622,7 +681,7 @@ function showBattleQuick(ap,dp,ar,dr,as_,ds,won){
     el.innerHTML = _buildBattleHTML(ap, dp, ar.length, dr.length, as_, ds, resHTML);
     _landAll('bd-a', ar, 0);
     _landAll('bd-d', dr, 0);
-    battleT2 = setTimeout(()=>el.classList.remove('show'), 1800);
+    battleT2 = setTimeout(()=>el.classList.remove('show'), fast ? 500 : 1100);
   }, 250);
 }
 
@@ -661,7 +720,7 @@ function endTurn(){
   }
   currentPlayer=next;selected=null;
   updateUI();render();
-  if(currentPlayer!==HUMAN) aiTimer=setTimeout(aiStep,AI_MS);
+  if(currentPlayer!==HUMAN) aiTimer=setTimeout(aiStep,aiMs());
 }
 
 function humanEndTurn(){
@@ -714,10 +773,36 @@ function aiStep(){
       // All remaining players passed — stalemate: winner by territory count
       resolveStalemate();
     } else {
-      aiTimer=setTimeout(endTurn,AI_MS/2);
+      aiTimer=setTimeout(endTurn,aiMs()/2);
     }
   }
 }
+
+function humanOut(by){
+  humanOutShown=true;
+  recordLoss();
+  showEnd('💥','You’ve been knocked out',`${NAMES[by]} took your last region.`, true);
+}
+function recordResult(win){
+  if(recorded) return;
+  recorded=true;
+  store.set('dicewars_played',store.get('dicewars_played',0)+1);
+  if(win) store.set('dicewars_wins',store.get('dicewars_wins',0)+1);
+  updateRecord();
+}
+function recordLoss(){ if(phase==='playing'&&territories.length) recordResult(false); }
+function updateRecord(){
+  document.getElementById('wins').textContent=store.get('dicewars_wins',0);
+  document.getElementById('played').textContent=store.get('dicewars_played',0);
+}
+function showEnd(emoji,title,msg,canWatch){
+  document.getElementById('win-emoji').textContent=emoji;
+  document.getElementById('win-title').textContent=title;
+  document.getElementById('win-msg').textContent=msg;
+  document.getElementById('watch-btn').style.display=canWatch?'':'none';
+  if(!watching||!canWatch) document.getElementById('win-overlay').classList.add('show');
+}
+function watchOn(){ watching=true; closeModal('win-overlay'); }
 
 function resolveStalemate(){
   phase='gameover';
@@ -728,14 +813,9 @@ function resolveStalemate(){
   }
   const winner=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0][0]|0;
   const tied=Object.entries(counts).filter(([,v])=>v===counts[winner]).length>1;
-  if(tied){
-    document.getElementById('win-title').textContent='⏱️ Stalemate!';
-    document.getElementById('win-msg').textContent='No player can make progress. The game ends in a draw.';
-  } else {
-    document.getElementById('win-title').textContent= winner==HUMAN ? '🎉 You Win!' : `${NAMES[winner]} Wins!`;
-    document.getElementById('win-msg').textContent  = winner==HUMAN ? 'You controlled the most territory!' : `${NAMES[winner]} controlled the most territory.`;
-  }
-  document.getElementById('win-overlay').classList.add('show');
+  recordResult(!tied&&winner==HUMAN);
+  if(tied) showEnd('⏱️','Stalemate','No one can make progress, so the game is a draw.',false);
+  else showEnd(winner==HUMAN?'🏆':'🎲', winner==HUMAN?'You win!':`${NAMES[winner]} wins`, winner==HUMAN?'You held the most territory.':`${NAMES[winner]} held the most territory.`,false);
   render();
 }
 
@@ -746,21 +826,21 @@ function checkWin(){
   if(alive.length>1) return false;
   phase='gameover';
   const winner=alive[0];
-  document.getElementById('win-title').textContent = (winner===0) ? '🎉 You Win!' : `${NAMES[winner]} Wins!`;
-  document.getElementById('win-msg').textContent   = (winner===0) ? 'You conquered the map!' : `${NAMES[winner]} dominated the map.`;
-  document.getElementById('win-overlay').classList.add('show');
+  recordResult(winner===HUMAN);
+  watching=false;
+  showEnd(winner===HUMAN?'🏆':'🎲', winner===HUMAN?'You conquered the map!':`${NAMES[winner]} wins`, winner===HUMAN?'Every region is yours.':`${NAMES[winner]} took the whole map.`,false);
   render();return true;
 }
 
 // ── UI ────────────────────────────────────────────────────────────────────────
 function updateUI(){
   const lbl=document.getElementById('turn-label');
-  lbl.textContent=currentPlayer===HUMAN?'🫵 Your Turn':`${NAMES[currentPlayer]}'s Turn`;
-  lbl.style.background=COLORS[currentPlayer]+'30';
+  lbl.textContent=phase!=='playing'?'Game over':currentPlayer===HUMAN?'Your turn':`${NAMES[currentPlayer]} is playing`;
+  lbl.style.background=COLORS[currentPlayer]+'2a';
   lbl.style.color=COLORS[currentPlayer];
-  lbl.style.border=`1px solid ${COLORS[currentPlayer]}60`;
-  const bonus=largestGroup(currentPlayer);
-  document.getElementById('bonus-label').textContent=`+${bonus} bonus ${bonus===1?'die':'dice'} on end turn`;
+  lbl.style.border=`1px solid ${COLORS[currentPlayer]}66`;
+  const bonus=largestGroup(HUMAN);
+  document.getElementById('bonus-label').textContent=bonus?`You'll get +${bonus} ${bonus===1?'die':'dice'} when your turn ends`:'';
   document.getElementById('end-btn').disabled=phase!=='playing'||currentPlayer!==HUMAN||battleAnimating;
   const counts={};
   for(const t of territories){
@@ -768,19 +848,30 @@ function updateUI(){
     if(!counts[t.player]) counts[t.player]={terrs:0,dice:0};
     counts[t.player].terrs++;counts[t.player].dice+=t.dice;
   }
+  const land=territories.filter(t=>!waterSet.has(t.id)).length||1;
   const sb=document.getElementById('scoreboard');sb.innerHTML='';
   for(let p=0;p<NUM_PL;p++){
     const card=document.createElement('div');
     const stats=counts[p];
-    const strat=STRATEGIES[p]?`<span class="score-strat">${STRATEGIES[p]}</span>`:'';
-    card.className='score-card'+((!stats)?' eliminated':'')+(p===currentPlayer?' active-turn':'');
-    card.innerHTML=`<div class="score-dot" style="background:${COLORS[p]}"></div>
-      <span class="score-name">${NAMES[p]}</span>${strat}
-      <span class="score-stats">${stats?`${stats.terrs}T · ${stats.dice}🎲`:'out'}</span>`;
+    card.className='score-card'+((!stats)?' eliminated':'')+(p===currentPlayer&&phase==='playing'?' active-turn':'');
+    card.style.setProperty('--pc',COLORS[p]);
+    card.innerHTML=`<div class="score-dot"></div>
+      <div class="who"><span class="score-name">${NAMES[p]}</span><span class="score-strat">${STRATEGIES[p]||'Human'}</span>
+      <div class="score-bar" style="width:${stats?Math.max(4,stats.terrs/land*100):0}%"></div></div>
+      <span class="score-stats">${stats?`${stats.terrs} regions<br>${stats.dice} dice`:'out'}</span>`;
     sb.appendChild(card);
   }
 }
 
+function confirmNew(){ if(phase==='playing'&&!humanOutShown&&territories.length) openModal('confirm'); else newGame(); }
+function openModal(id){document.getElementById(id).classList.add('show');}
+function closeModal(id){document.getElementById(id).classList.remove('show');}
+function syncSpeed(){document.querySelectorAll('#speed-seg button').forEach(b=>b.classList.toggle('active',+b.dataset.v===+fast));}
+document.querySelectorAll('#speed-seg button').forEach(b=>b.addEventListener('click',()=>{fast=b.dataset.v==='1';store.set('dicewars_fast',+fast);syncSpeed();}));
+let rsz;
+window.addEventListener('resize',()=>{clearTimeout(rsz);rsz=setTimeout(()=>{const old=dpr;sizeCanvas();if(dpr!==old)render();},120);});
+syncSpeed();
+updateRecord();
 newGame();
 </script>
 </body>
