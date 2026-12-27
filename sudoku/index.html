@@ -2,622 +2,422 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d1620">
 <title>Sudoku</title>
+<link rel="stylesheet" href="../shared/ui.css">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  background: #0f1923;
-  background-image: radial-gradient(ellipse at center, #1a2e3d 0%, #0a1018 100%);
-  font-family: system-ui, -apple-system, sans-serif;
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 14px 10px 32px;
-  color: #fff;
-  user-select: none;
-  -webkit-user-select: none;
-}
+:root { --ui-max: 480px; --ui-accent: #5aa9ff; --ui-accent-hover: #7cbcff; --ui-accent-ink: #001a33; --cell: 48px; }
 
-/* ── Nav ── */
-.nav { width:100%; max-width:460px; display:flex; align-items:center; gap:8px; margin-bottom:10px; }
-.nav a { color:rgba(255,255,255,0.45); text-decoration:none; font-size:0.9em; transition:color .15s; }
-.nav a:hover { color:#f0c040; }
-.nav .sep { color:rgba(255,255,255,0.2); }
-
-/* ── Header ── */
-.header {
-  width:100%; max-width:460px;
-  display:flex; align-items:center; justify-content:space-between;
-  margin-bottom:10px; gap:8px; flex-wrap:wrap;
-}
-h1 { font-size:clamp(1.6em,6vw,2.4em); font-weight:900; color:#f0c040; text-shadow:0 2px 8px rgba(240,192,64,0.3); }
-.header-right { display:flex; gap:8px; align-items:center; }
-.timer-box { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.1); border-radius:8px; padding:4px 12px; text-align:center; }
-.timer-label { font-size:0.6em; color:rgba(255,255,255,0.4); text-transform:uppercase; letter-spacing:1px; }
-.timer-val { font-size:1.1em; font-weight:700; color:#7ec8e3; }
-
-/* ── Controls ── */
-.controls { width:100%; max-width:460px; display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
-button {
-  padding:7px 13px; font-size:0.85em;
-  border:2px solid #c8960a; border-radius:8px; cursor:pointer;
-  background:linear-gradient(145deg,#f0c040,#d4a010); color:#2a1800; font-weight:bold; transition:all .15s;
-  white-space:nowrap;
-}
-button:hover { background:linear-gradient(145deg,#ffe060,#e8b820); }
-button.secondary {
-  background:rgba(255,255,255,0.08); color:#f0e0a0;
-  border-color:rgba(255,255,255,0.2);
-}
-button.secondary:hover { background:rgba(255,255,255,0.15); }
-button.active-mode {
-  background:linear-gradient(145deg,#4a8af0,#2a5abd); color:#fff;
-  border-color:#4a8af0;
-}
-select {
-  padding:7px 12px; font-size:0.85em;
-  border:2px solid rgba(255,255,255,0.2); border-radius:8px; cursor:pointer;
-  background:rgba(255,255,255,0.08); color:#f0e0a0; font-weight:bold;
-}
-select option { background:#1a2e3d; color:#fff; }
-
-/* ── Grid ── */
-#grid-wrap { margin-bottom:12px; }
 #grid {
-  touch-action: none;
-  display:grid;
-  grid-template-columns:repeat(9,1fr);
-  border:3px solid rgba(255,255,255,0.5);
-  border-radius:4px;
-  overflow:hidden;
+  display: grid;
+  grid-template-columns: repeat(9, var(--cell));
+  grid-template-rows: repeat(9, var(--cell));
+  background: #33475b;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 16px 36px rgba(0,0,0,0.4);
+  touch-action: manipulation;
 }
 .cell {
-  position:relative;
-  aspect-ratio:1;
-  display:flex; align-items:center; justify-content:center;
-  background:#1a2a3a;
-  border:1px solid rgba(255,255,255,0.12);
-  cursor:pointer;
-  transition:background .1s;
-  -webkit-tap-highlight-color:transparent;
+  position: relative;
+  background: #f4f7fa;
+  color: #1d2b3a;
+  display: grid; place-items: center;
+  font-size: calc(var(--cell) * 0.56);
+  font-weight: 650;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
 }
-/* 3×3 box borders */
-.cell:nth-child(3n)   { border-right:2px solid rgba(255,255,255,0.45); }
-.cell:nth-child(3n+1) { border-left:2px solid rgba(255,255,255,0.45); }
-.cell-row-3  { border-bottom:2px solid rgba(255,255,255,0.45); }
-.cell-row-4  { border-top:2px solid rgba(255,255,255,0.45); }
-.cell-row-6  { border-bottom:2px solid rgba(255,255,255,0.45); }
-.cell-row-7  { border-top:2px solid rgba(255,255,255,0.45); }
+.cell.c2, .cell.c5 { margin-right: 2px; }
+.cell.r2, .cell.r5 { margin-bottom: 2px; }
+.cell.given { color: #14202c; font-weight: 800; }
+.cell.user { color: #2563eb; }
+.cell.hinted { color: #b7791f; }
+.cell.peer { background: #e3ebf3; }
+.cell.same { background: #c9def6; }
+.cell.sel { background: #9ec8f7; }
+.cell.bad { color: #dc2626; background: #fde2e2; }
+.cell.sel.bad { background: #f8c4c4; }
+.cell.flash { animation: flash 0.5s ease-out; }
+@keyframes flash { 30% { background: #ffe58a; } }
+.notes { position: absolute; inset: 2px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
+.notes span { display: grid; place-items: center; font-size: calc(var(--cell) * 0.24); font-weight: 600; color: #5b6b7c; line-height: 1; }
+.notes span.hl { color: #fff; background: #5aa9ff; border-radius: 4px; }
 
-.cell.given    { background:#0f2035; cursor:default; }
-.cell.selected { background:#2a4a6a !important; }
-.cell.peer     { background:#162030; }
-.cell.same-num { background:#1e3a20; }
-.cell.error    { background:#3a1010; }
-
-.cell-val {
-  font-size:var(--cell-fs,1.3em);
-  font-weight:700;
-  color:#e8e8e8;
-  line-height:1;
+#pad { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; width: calc(var(--cell) * 9 + 14px); max-width: 100%; margin-top: 12px; }
+.num {
+  position: relative;
+  aspect-ratio: 0.8;
+  border: 0; border-radius: 10px;
+  background: var(--ui-panel-2); color: var(--ui-text);
+  font: inherit; font-size: 1.35em; font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 rgba(0,0,0,0.25);
 }
-.cell.given .cell-val { color:#c0d8f0; }
-.cell.error .cell-val { color:#ff6060; }
-.cell-val.user-val    { color:#a0e0a0; }
-
-/* Notes grid inside cell */
-.notes-grid {
-  display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr);
-  width:90%; height:90%; position:absolute; inset:0; margin:auto;
-  pointer-events:none;
-}
-.note-digit {
-  display:flex; align-items:center; justify-content:center;
-  font-size:var(--note-fs,0.28em); color:rgba(180,220,255,0.75); font-weight:600; line-height:1;
-}
-
-/* ── Number pad ── */
-#numpad {
-  display:grid; grid-template-columns:repeat(9,1fr);
-  gap:4px; width:100%; max-width:460px; margin-bottom:10px;
-}
-.numpad-btn {
-  aspect-ratio:1; display:flex; align-items:center; justify-content:center;
-  font-size:1.2em; font-weight:800;
-  background:rgba(255,255,255,0.1); border:2px solid rgba(255,255,255,0.15);
-  border-radius:6px; cursor:pointer; color:#e8e8e8;
-  transition:background .1s, transform .08s;
-  -webkit-tap-highlight-color:transparent;
-}
-.numpad-btn:hover { background:rgba(255,255,255,0.18); }
-.numpad-btn:active { transform:scale(0.93); }
-.numpad-btn.erase  { font-size:1em; color:#f09090; border-color:rgba(240,100,100,0.3); }
-
-/* ── Message ── */
-#message { height:24px; font-size:0.9em; color:#a0e0a0; font-weight:600; text-align:center; margin-bottom:4px; }
-#message.error-msg { color:#f06060; }
+.num:hover { background: var(--ui-panel-hover); }
+.num small { position: absolute; bottom: 3px; left: 0; right: 0; font-size: 0.45em; color: var(--ui-faint); font-weight: 600; }
+.num.done { opacity: 0.25; }
+.tools { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 10px; width: calc(var(--cell) * 9 + 14px); max-width: 100%; }
+.tools .btn { flex: 1; min-width: 64px; flex-direction: column; gap: 2px; font-size: 0.8em; padding: 8px 4px; }
+.tools .btn b { font-size: 1.35em; line-height: 1; }
+.btn.on { background: var(--ui-accent); color: var(--ui-accent-ink); border-color: transparent; }
+select.btn { appearance: none; -webkit-appearance: none; padding-right: 26px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
 </style>
 </head>
-<body>
+<body class="ui no-select">
 
-<div class="nav">
-  <a href="../index.html">🎮 Game Center</a>
-  <span class="sep">›</span>
-  <span style="color:rgba(255,255,255,0.7)">Sudoku</span>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">🔢</div>
+    <div>
+      <h1>Sudoku</h1>
+      <p class="sub" id="sub">Medium · puzzle 1</p>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><span class="label">Time</span><span class="value" id="timer">0:00</span></div>
+    <div class="stat"><span class="label">Mistakes</span><span class="value" id="mistakes">0</span></div>
+  </div>
+</header>
+
+<div class="actions">
+  <div class="seg" id="diff-seg"><button data-d="easy">Easy</button><button data-d="medium">Medium</button><button data-d="hard">Hard</button></div>
+  <span class="grow"></span>
+  <button class="btn" onclick="confirmNew()">New</button>
 </div>
 
-<div class="header">
-  <h1>🔢 Sudoku</h1>
-  <div class="header-right">
-    <div class="timer-box">
-      <div class="timer-label">Level</div>
-      <div class="timer-val" id="level-el">1</div>
-    </div>
-    <div class="timer-box">
-      <div class="timer-label">Time</div>
-      <div class="timer-val" id="timer-el">0:00</div>
-    </div>
+<div id="grid"></div>
+<div id="pad"></div>
+<div class="tools">
+  <button class="btn" onclick="undo()" title="Undo (Z)"><b>↶</b>Undo</button>
+  <button class="btn" onclick="erase()" title="Erase (Backspace)"><b>⌫</b>Erase</button>
+  <button class="btn" id="notes-btn" onclick="toggleNotes()" title="Pencil marks (N)"><b>✎</b>Notes</button>
+  <button class="btn" onclick="hint()" title="Fill one square (H)"><b>💡</b>Hint</button>
+  <button class="btn" id="check-btn" onclick="toggleCheck()" title="Show mistakes as you go"><b>✓</b>Check</button>
+</div>
+<p class="hint-line">Arrows to move · <kbd>1</kbd>–<kbd>9</kbd> to fill · <kbd>N</kbd> notes · <kbd>Z</kbd> undo · <kbd>H</kbd> hint</p>
+
+<div class="modal-backdrop" id="win" onclick="if(event.target===this)this.classList.remove('show')">
+  <div class="modal center">
+    <div class="emoji">🎉</div>
+    <h2>Solved!</h2>
+    <div class="summary" id="win-summary"></div>
+    <p id="win-msg"></p>
+    <div class="row"><button class="btn primary lg" onclick="nextPuzzle()">Next puzzle</button></div>
+  </div>
+</div>
+<div class="modal-backdrop" id="confirm" onclick="if(event.target===this)this.classList.remove('show')">
+  <div class="modal center">
+    <h2>Skip this puzzle?</h2>
+    <p>Your progress on it will be lost.</p>
+    <div class="row"><button class="btn" onclick="closeModal('confirm')">Keep going</button><button class="btn primary" onclick="closeModal('confirm');nextPuzzle()">Next puzzle</button></div>
   </div>
 </div>
 
-<div class="controls">
-  <select id="difficulty" onchange="newGame(false)">
-    <option value="easy">Easy</option>
-    <option value="medium" selected>Medium</option>
-    <option value="hard">Hard</option>
-  </select>
-  <button onclick="newGame(true)">🔀 New</button>
-  <button class="secondary" onclick="toggleNotes()" id="notes-btn">✏️ Notes</button>
-  <button class="secondary" onclick="giveHint()">💡 Hint</button>
-  <button class="secondary" onclick="checkErrors()">✅ Check</button>
-  <button class="secondary" onclick="undoAction()">↩ Undo</button>
-</div>
-
-<div id="grid-wrap">
-  <div id="grid"></div>
-</div>
-
-<div id="numpad"></div>
-<div id="message"></div>
-
 <script>
-// ─── Sudoku solver / generator ─────────────────────────────────────────────
-// Seeded PRNG (xorshift32) for reproducible puzzles per level
-function mkSudokuRng(seed) {
-  let s = (seed ^ 0xf1234567) >>> 0;
-  return () => { s=(s^(s<<13))>>>0; s=(s^(s>>17))>>>0; s=(s^(s<<5))>>>0; return s/4294967296; };
-}
-let _rng = Math.random; // default to Math.random; overridden per level
-
-function shuffleArr(a) {
-  for(let i=a.length-1;i>0;i--){const j=Math.floor(_rng()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
-  return a;
-}
-
-// Solve grid in-place using backtracking; returns true if solved
-function solve(grid) {
-  const empty = findEmpty(grid);
-  if (!empty) return true;
-  const [r,c] = empty;
-  const nums = shuffleArr([1,2,3,4,5,6,7,8,9]);
-  for (const n of nums) {
-    if (isValid(grid,r,c,n)) {
-      grid[r][c] = n;
-      if (solve(grid)) return true;
-      grid[r][c] = 0;
-    }
-  }
-  return false;
-}
-
-function findEmpty(g) {
-  for(let r=0;r<9;r++) for(let c=0;c<9;c++) if(g[r][c]===0) return [r,c];
-  return null;
-}
-
-function isValid(g,r,c,n) {
-  // row
-  if (g[r].includes(n)) return false;
-  // col
-  for(let i=0;i<9;i++) if(g[i][c]===n) return false;
-  // box
-  const br=Math.floor(r/3)*3, bc=Math.floor(c/3)*3;
-  for(let i=0;i<3;i++) for(let j=0;j<3;j++) if(g[br+i][bc+j]===n) return false;
-  return true;
-}
-
-function generatePuzzle(difficulty, levelNum) {
-  // Seed the RNG from difficulty + level so the same level always gives the same puzzle
-  const diffSeed = difficulty==='easy'?1:difficulty==='medium'?2:3;
-  _rng = mkSudokuRng(diffSeed * 1000000 + levelNum);
-  // Fill complete valid grid
-  const full = Array.from({length:9},()=>Array(9).fill(0));
-  solve(full);
-
-  // Count solutions (cap at 2 for speed)
-  function countSolutions(g) {
-    const empty = findEmpty(g);
-    if (!empty) return 1;
-    const [r,c] = empty;
-    let count=0;
-    for(let n=1;n<=9;n++) {
-      if(isValid(g,r,c,n)) {
-        g[r][c]=n;
-        count += countSolutions(g);
-        g[r][c]=0;
-        if(count>1) return count;
-      }
-    }
-    return count;
-  }
-
-  const removes = {easy:35, medium:46, hard:54}[difficulty];
-  const puzzle = full.map(r=>[...r]);
-  const cells = shuffleArr(Array.from({length:81},(_,i)=>i));
-
-  let removed=0;
-  for(const idx of cells) {
-    if(removed>=removes) break;
-    const r=Math.floor(idx/9), c=idx%9;
-    const backup = puzzle[r][c];
-    puzzle[r][c] = 0;
-    // Quick uniqueness check (skip on easy for speed)
-    if(difficulty!=='easy') {
-      const test = puzzle.map(r=>[...r]);
-      if(countSolutions(test) !== 1) { puzzle[r][c]=backup; continue; }
-    }
-    removed++;
-  }
-  return {puzzle, solution: full};
-}
-
-// ─── State ────────────────────────────────────────────────────────────────
-let puzzle=[], solution=[], userGrid=[], notes=[], given=[];
-let selected=null;
-let notesMode=false;
-let timerInterval=null, elapsed=0;
-let undoStack=[];
-let hintsUsed=0;
-let levelNums = { easy:0, medium:0, hard:0 };
-
-// ─── State persistence ────────────────────────────────────────────────────
-function saveLevelNums() {
-  localStorage.setItem('sudoku_levels', JSON.stringify(levelNums));
-}
-function loadLevelNums() {
-  try {
-    const s = JSON.parse(localStorage.getItem('sudoku_levels') || '{}');
-    levelNums = { easy: s.easy||0, medium: s.medium||0, hard: s.hard||0 };
-  } catch(e) {}
-}
-
-function saveState() {
-  const diff = document.getElementById('difficulty').value;
-  const state = {
-    puzzle:   puzzle.map(r=>[...r]),
-    solution: solution.map(r=>[...r]),
-    userGrid: userGrid.map(r=>[...r]),
-    notes:    notes.map(r=>r.map(s=>[...s])),
-    elapsed, hintsUsed,
-  };
-  localStorage.setItem(`sudoku_state_${diff}`, JSON.stringify(state));
-  saveLevelNums();
-}
-
-function loadState(diff) {
-  try {
-    const raw = localStorage.getItem(`sudoku_state_${diff}`);
-    if (!raw) return false;
-    const s = JSON.parse(raw);
-    puzzle   = s.puzzle;
-    solution = s.solution;
-    userGrid = s.userGrid;
-    notes    = s.notes.map(r=>r.map(a=>new Set(a)));
-    elapsed  = s.elapsed;
-    hintsUsed= s.hintsUsed;
-    given    = puzzle.map(r=>r.map(v=>v!==0));
-    return true;
-  } catch(e) { return false; }
-}
-
-// ─── New game ──────────────────────────────────────────────────────────────
-function newGame(forceNew=false) {
-  clearInterval(timerInterval);
-  document.getElementById('message').textContent='';
-  document.getElementById('message').className='';
-  notesMode=false;
-  document.getElementById('notes-btn').className='secondary';
-  selected=null; undoStack=[];
-
-  const diff = document.getElementById('difficulty').value;
-  const restored = !forceNew && loadState(diff);
-
-  if (!restored) {
-    elapsed=0; hintsUsed=0;
-    levelNums[diff]++;
-    const {puzzle:p, solution:sol} = generatePuzzle(diff, levelNums[diff]);
-    puzzle=p; solution=sol;
-    userGrid = p.map(r=>[...r]);
-    notes = Array.from({length:9},()=>Array.from({length:9},()=>new Set()));
-    given = p.map(r=>r.map(v=>v!==0));
-  }
-  document.getElementById('level-el').textContent = levelNums[diff];
-
-  const m=Math.floor(elapsed/60), s=elapsed%60;
-  document.getElementById('timer-el').textContent=`${m}:${s.toString().padStart(2,'0')}`;
-
-  // Start timer
-  timerInterval = setInterval(()=>{
-    elapsed++;
-    const m=Math.floor(elapsed/60), s=elapsed%60;
-    document.getElementById('timer-el').textContent=`${m}:${s.toString().padStart(2,'0')}`;
-    if(elapsed%10===0) saveState(); // autosave every 10s
-  },1000);
-
-  calcCellSize();
-  renderGrid();
-  renderNumpad();
-}
-
-// ─── Layout ───────────────────────────────────────────────────────────────
-function calcCellSize() {
-  const maxW = Math.min(window.innerWidth-20, 460);
-  const sz = Math.floor(maxW/9);
-  const fs = Math.max(10, Math.round(sz*0.5));
-  const nfs = Math.max(7,  Math.round(sz*0.25));
-  document.documentElement.style.setProperty('--cell-fs', fs+'px');
-  document.documentElement.style.setProperty('--note-fs', nfs+'px');
-  document.getElementById('grid').style.width  = (sz*9)+'px';
-  document.getElementById('grid').style.height = (sz*9)+'px';
-}
-
-// ─── Render ───────────────────────────────────────────────────────────────
-function renderGrid() {
-  const g = document.getElementById('grid');
-  g.innerHTML='';
-  for(let r=0;r<9;r++) for(let c=0;c<9;c++) {
-    const cell = document.createElement('div');
-    cell.className='cell';
-    if(given[r][c]) cell.classList.add('given');
-    // Box border helpers
-    if(r===2) cell.classList.add('cell-row-3');
-    if(r===3) cell.classList.add('cell-row-4');
-    if(r===5) cell.classList.add('cell-row-6');
-    if(r===6) cell.classList.add('cell-row-7');
-    cell.dataset.r=r; cell.dataset.c=c;
-    cell.addEventListener('click', ()=>onCellClick(r,c));
-    updateCellContent(cell, r, c);
-    g.appendChild(cell);
-  }
-  applyHighlights();
-}
-
-function cellEl(r,c) { return document.querySelector(`#grid .cell[data-r="${r}"][data-c="${c}"]`); }
-
-function updateCellContent(el, r, c) {
-  el.innerHTML='';
-  const val = userGrid[r][c];
-  const ns  = notes[r][c];
-  if(val!==0) {
-    const span=document.createElement('span');
-    span.className='cell-val' + (given[r][c]?'':' user-val');
-    span.textContent=val;
-    el.appendChild(span);
-  } else if(ns.size>0) {
-    const ng=document.createElement('div');
-    ng.className='notes-grid';
-    for(let n=1;n<=9;n++) {
-      const nd=document.createElement('div');
-      nd.className='note-digit';
-      nd.textContent = ns.has(n)?n:'';
-      ng.appendChild(nd);
-    }
-    el.appendChild(ng);
-  }
-}
-
-function applyHighlights() {
-  const all = document.querySelectorAll('#grid .cell');
-  all.forEach(el=>{
-    el.classList.remove('selected','peer','same-num','error');
-    const r=+el.dataset.r, c=+el.dataset.c;
-    const val=userGrid[r][c];
-    if(selected) {
-      const [sr,sc]=selected;
-      if(r===sr&&c===sc) { el.classList.add('selected'); return; }
-      // Peer = same row/col/box
-      const inBox = Math.floor(r/3)===Math.floor(sr/3) && Math.floor(c/3)===Math.floor(sc/3);
-      if(r===sr||c===sc||inBox) el.classList.add('peer');
-      // Same number
-      const selVal=userGrid[sr][sc];
-      if(selVal&&val&&selVal===val) el.classList.add('same-num');
-    }
-  });
-}
-
-function renderNumpad() {
-  const np=document.getElementById('numpad');
-  np.innerHTML='';
-  for(let n=1;n<=9;n++) {
-    const btn=document.createElement('div');
-    btn.className='numpad-btn';
-    btn.textContent=n;
-    btn.addEventListener('click',()=>inputNumber(n));
-    np.appendChild(btn);
-  }
-  const er=document.createElement('div');
-  er.className='numpad-btn erase';
-  er.textContent='⌫';
-  er.addEventListener('click',()=>inputNumber(0));
-  np.appendChild(er);
-}
-
-// ─── Interaction ──────────────────────────────────────────────────────────
-function onCellClick(r,c) {
-  selected=[r,c];
-  applyHighlights();
-}
-
-document.addEventListener('keydown', e=>{
-  if(!selected) return;
-  const [r,c]=selected;
-  if(e.key>='1'&&e.key<='9') { e.preventDefault(); inputNumber(+e.key); }
-  if(e.key==='Backspace'||e.key==='Delete'||e.key==='0') { e.preventDefault(); inputNumber(0); }
-  // Arrow navigation
-  const moves={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
-  if(moves[e.key]) {
-    e.preventDefault();
-    const [dr,dc]=moves[e.key];
-    selected=[Math.max(0,Math.min(8,r+dr)), Math.max(0,Math.min(8,c+dc))];
-    applyHighlights();
-  }
+// ── Generator ──────────────────────────────────────────────────────────────
+/* puzzles are numbered: the same difficulty and number always gives the same puzzle */
+function rngFor(seed) { let s = (seed ^ 0xf1234567) >>> 0; return () => { s = (s ^ (s << 13)) >>> 0; s = (s ^ (s >> 17)) >>> 0; s = (s ^ (s << 5)) >>> 0; return s / 4294967296; }; }
+const BOX = i => Math.floor(Math.floor(i / 9) / 3) * 3 + Math.floor((i % 9) / 3);
+const PEERS = Array.from({ length: 81 }, (_, i) => {
+  const r = Math.floor(i / 9), c = i % 9, s = new Set();
+  for (let k = 0; k < 9; k++) { s.add(r * 9 + k); s.add(k * 9 + c); }
+  const br = r - r % 3, bc = c - c % 3;
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) s.add((br + a) * 9 + bc + b);
+  s.delete(i);
+  return [...s];
 });
 
-function inputNumber(n) {
-  if(!selected) return;
-  const [r,c]=selected;
-  if(given[r][c]) return;
-  saveUndo(r,c);
-  if(notesMode && n!==0) {
-    if(notes[r][c].has(n)) notes[r][c].delete(n);
-    else notes[r][c].add(n);
+/* counts solutions up to `limit`, always filling the square with the fewest options first */
+function countSolutions(g, limit, rng, fill) {
+  const rows = new Uint16Array(9), cols = new Uint16Array(9), boxes = new Uint16Array(9);
+  for (let i = 0; i < 81; i++) if (g[i]) { const b = 1 << g[i]; rows[Math.floor(i / 9)] |= b; cols[i % 9] |= b; boxes[BOX(i)] |= b; }
+  let count = 0;
+  const bits = m => { let n = 0; while (m) { m &= m - 1; n++; } return n; };
+  (function go() {
+    let best = -1, bestMask = 0, bestN = 10;
+    for (let i = 0; i < 81; i++) {
+      if (g[i]) continue;
+      const m = ~(rows[Math.floor(i / 9)] | cols[i % 9] | boxes[BOX(i)]) & 0x3fe;
+      const n = bits(m);
+      if (n < bestN) { best = i; bestMask = m; bestN = n; if (!n) return; }
+    }
+    if (best < 0) { count++; return; }
+    const ds = []; for (let d = 1; d <= 9; d++) if (bestMask & (1 << d)) ds.push(d);
+    if (rng) for (let k = ds.length - 1; k > 0; k--) { const j = Math.floor(rng() * (k + 1)); [ds[k], ds[j]] = [ds[j], ds[k]]; }
+    const r = Math.floor(best / 9), c = best % 9, bx = BOX(best);
+    for (const d of ds) {
+      const b = 1 << d;
+      g[best] = d; rows[r] |= b; cols[c] |= b; boxes[bx] |= b;
+      go();
+      if (count >= limit) { if (!fill) g[best] = 0; return; }
+      g[best] = 0; rows[r] &= ~b; cols[c] &= ~b; boxes[bx] &= ~b;
+    }
+  })();
+  return count;
+}
+
+function generate(diff, n) {
+  const rng = rngFor(({ easy: 1, medium: 2, hard: 3 })[diff] * 1000000 + n);
+  const full = new Array(81).fill(0);
+  countSolutions(full, 1, rng, true);
+  const solution = [...full];
+  const target = { easy: 38, medium: 47, hard: 54 }[diff];
+  const order = Array.from({ length: 81 }, (_, i) => i);
+  for (let k = 80; k > 0; k--) { const j = Math.floor(rng() * (k + 1)); [order[k], order[j]] = [order[j], order[k]]; }
+  const puzzle = [...full];
+  let removed = 0;
+  /* only remove a clue if the puzzle still has exactly one answer */
+  for (const i of order) {
+    if (removed >= target) break;
+    const keep = puzzle[i];
+    puzzle[i] = 0;
+    if (countSolutions([...puzzle], 2) !== 1) { puzzle[i] = keep; continue; }
+    removed++;
+  }
+  return { puzzle, solution };
+}
+
+// ── State ──────────────────────────────────────────────────────────────────
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+
+let diff = ['easy', 'medium', 'hard'].includes(store.get('sudoku_diff', 'medium')) ? store.get('sudoku_diff', 'medium') : 'medium';
+let levels = Object.assign({ easy: 0, medium: 0, hard: 0 }, store.get('sudoku_levels', {}));
+let S = null;                   /* { n, puzzle, solution, grid, notes, hinted, elapsed, mistakes, hints } */
+let sel = 40, notesMode = false, checkMode = !!store.get('sudoku_check', 0), won = false;
+let undoStack = [], timerId = null, t0 = 0;
+const cells = [];
+
+function fresh(n) {
+  const { puzzle, solution } = generate(diff, n);
+  return { n, puzzle, solution, grid: [...puzzle], notes: new Array(81).fill(0), hinted: [], elapsed: 0, mistakes: 0, hints: 0 };
+}
+
+function open(d) {
+  diff = d;
+  store.set('sudoku_diff', d);
+  let saved = store.get('sudoku_game_' + d, null);
+  /* carry over a game saved by the previous version of this page */
+  const old = store.get('sudoku_state_' + d, null);
+  if (!saved && old && Array.isArray(old.puzzle) && old.puzzle.length === 9) {
+    const flat = a => a.flat();
+    saved = { n: levels[d] || 1, puzzle: flat(old.puzzle), solution: flat(old.solution), grid: flat(old.userGrid),
+      notes: old.notes.flat().map(a => (Array.isArray(a) ? a : []).reduce((m, x) => m | (1 << x), 0)), hinted: [], elapsed: old.elapsed || 0, mistakes: 0, hints: old.hintsUsed || 0 };
+    store.del('sudoku_state_' + d);
+  }
+  if (saved && Array.isArray(saved.grid) && saved.grid.length === 81) S = saved;
+  else { if (!levels[d]) levels[d] = 1; S = fresh(levels[d]); }
+  levels[d] = S.n;
+  store.set('sudoku_levels', levels);
+  undoStack = []; won = false; sel = S.puzzle.indexOf(0) >= 0 ? S.puzzle.indexOf(0) : 40;
+  closeModal('win');
+  render();
+  startTimer();
+  save();
+}
+function nextPuzzle() {
+  store.del('sudoku_game_' + diff);
+  levels[diff] = (levels[diff] || 0) + 1;
+  store.set('sudoku_levels', levels);
+  S = fresh(levels[diff]);
+  undoStack = []; won = false; sel = S.puzzle.indexOf(0);
+  closeModal('win');
+  render(); startTimer(); save();
+}
+function confirmNew() { if (!won && S.grid.some((v, i) => v && !S.puzzle[i])) openModal('confirm'); else nextPuzzle(); }
+
+function save() { if (!won) store.set('sudoku_game_' + diff, S); }
+
+// ── Timer (pauses while the tab is hidden) ─────────────────────────────────
+const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function startTimer() {
+  clearInterval(timerId);
+  if (won) return;
+  t0 = Date.now() - S.elapsed * 1000;
+  timerId = setInterval(() => { S.elapsed = Math.floor((Date.now() - t0) / 1000); document.getElementById('timer').textContent = fmt(S.elapsed); if (S.elapsed % 10 === 0) save(); }, 500);
+  document.getElementById('timer').textContent = fmt(S.elapsed);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { clearInterval(timerId); save(); } else startTimer(); });
+
+// ── Rendering ──────────────────────────────────────────────────────────────
+function build() {
+  const g = document.getElementById('grid');
+  for (let i = 0; i < 81; i++) {
+    const el = document.createElement('div');
+    const r = Math.floor(i / 9), c = i % 9;
+    el.className = 'cell';
+    el.dataset.i = i;
+    if (c === 2 || c === 5) el.classList.add('c' + c);
+    if (r === 2 || r === 5) el.classList.add('r' + r);
+    g.appendChild(el);
+    cells.push(el);
+  }
+  const pad = document.getElementById('pad');
+  for (let d = 1; d <= 9; d++) pad.insertAdjacentHTML('beforeend', `<button class="num" data-d="${d}">${d}<small></small></button>`);
+}
+
+function wrong(i) { return S.grid[i] && !S.puzzle[i] && S.grid[i] !== S.solution[i]; }
+
+function render() {
+  const sv = S.grid[sel];
+  const sr = Math.floor(sel / 9), sc = sel % 9, sb = BOX(sel);
+  for (let i = 0; i < 81; i++) {
+    const el = cells[i], v = S.grid[i], r = Math.floor(i / 9), c = i % 9;
+    let cls = 'cell' + (c === 2 || c === 5 ? ' c' + c : '') + (r === 2 || r === 5 ? ' r' + r : '');
+    if (S.puzzle[i]) cls += ' given'; else if (v) cls += S.hinted.includes(i) ? ' hinted' : ' user';
+    if (i === sel) cls += ' sel';
+    else if (sv && v === sv) cls += ' same';
+    else if (r === sr || c === sc || BOX(i) === sb) cls += ' peer';
+    if (checkMode && wrong(i)) cls += ' bad';
+    el.className = cls;
+    if (v) el.textContent = v;
+    else if (S.notes[i]) {
+      let h = '<div class="notes">';
+      for (let d = 1; d <= 9; d++) h += `<span class="${sv === d && S.notes[i] & (1 << d) ? 'hl' : ''}">${S.notes[i] & (1 << d) ? d : ''}</span>`;
+      el.innerHTML = h + '</div>';
+    } else el.textContent = '';
+  }
+  const counts = new Array(10).fill(0);
+  S.grid.forEach(v => counts[v]++);
+  document.querySelectorAll('.num').forEach(b => { const d = +b.dataset.d; b.classList.toggle('done', counts[d] >= 9); b.querySelector('small').textContent = 9 - counts[d] > 0 ? 9 - counts[d] : ''; });
+  document.querySelectorAll('#diff-seg button').forEach(b => b.classList.toggle('active', b.dataset.d === diff));
+  document.getElementById('notes-btn').classList.toggle('on', notesMode);
+  document.getElementById('check-btn').classList.toggle('on', checkMode);
+  document.getElementById('mistakes').textContent = checkMode ? S.mistakes : '–';
+  const best = store.get('sudoku_best_' + diff, 0);
+  document.getElementById('sub').textContent = `${diff[0].toUpperCase() + diff.slice(1)} · puzzle ${S.n}${best ? ` · best ${fmt(best)}` : ''}`;
+}
+
+// ── Actions ────────────────────────────────────────────────────────────────
+function snap() { undoStack.push({ grid: [...S.grid], notes: [...S.notes], hinted: [...S.hinted] }); if (undoStack.length > 200) undoStack.shift(); }
+
+function input(d) {
+  if (won || S.puzzle[sel]) return;
+  snap();
+  if (notesMode) {
+    if (S.grid[sel]) { undoStack.pop(); return; }
+    S.notes[sel] ^= 1 << d;
   } else {
-    userGrid[r][c]=n;
-    notes[r][c].clear();
-    if(n!==0) {
-      // Clear notes for peers that have this number
-      clearPeerNotes(r,c,n);
+    if (S.grid[sel] === d) { S.grid[sel] = 0; }
+    else {
+      S.grid[sel] = d;
+      S.notes[sel] = 0;
+      S.hinted = S.hinted.filter(i => i !== sel);
+      /* placing a digit removes it from the pencil marks it now rules out */
+      for (const p of PEERS[sel]) S.notes[p] &= ~(1 << d);
+      if (d !== S.solution[sel]) S.mistakes++;
     }
   }
-  const el=cellEl(r,c);
-  updateCellContent(el,r,c);
-  applyHighlights();
-  document.getElementById('message').textContent='';
-  document.getElementById('message').className='';
-  saveState();
-  if(n!==0 && isBoardComplete()) winGame();
+  after();
 }
-
-function clearPeerNotes(r,c,n) {
-  for(let i=0;i<9;i++) {
-    notes[r][i].delete(n);
-    notes[i][c].delete(n);
-    const el1=cellEl(r,i); if(el1) updateCellContent(el1,r,i);
-    const el2=cellEl(i,c); if(el2) updateCellContent(el2,i,c);
-  }
-  const br=Math.floor(r/3)*3, bc=Math.floor(c/3)*3;
-  for(let i=0;i<3;i++) for(let j=0;j<3;j++) {
-    notes[br+i][bc+j].delete(n);
-    const el=cellEl(br+i,bc+j); if(el) updateCellContent(el,br+i,bc+j);
-  }
+function erase() {
+  if (won || S.puzzle[sel] || (!S.grid[sel] && !S.notes[sel])) return;
+  snap();
+  S.grid[sel] = 0; S.notes[sel] = 0; S.hinted = S.hinted.filter(i => i !== sel);
+  after();
 }
-
-function toggleNotes() {
-  notesMode=!notesMode;
-  document.getElementById('notes-btn').className = notesMode ? 'active-mode' : 'secondary';
-}
-
-function giveHint() {
-  // Find an empty cell and fill it correctly
-  const empties=[];
-  for(let r=0;r<9;r++) for(let c=0;c<9;c++)
-    if(!given[r][c]&&userGrid[r][c]===0) empties.push([r,c]);
-  if(!empties.length) return;
-  const [r,c]=empties[Math.floor(Math.random()*empties.length)];
-  saveUndo(r,c);
-  userGrid[r][c]=solution[r][c];
-  notes[r][c].clear();
-  clearPeerNotes(r,c,solution[r][c]);
-  const el=cellEl(r,c);
-  el.querySelector('.cell-val') && (el.querySelector('.cell-val').style.color='#f0c040');
-  updateCellContent(el,r,c);
-  // Tint hint cells gold
-  const v=el.querySelector('.cell-val');
-  if(v) v.style.color='#f0c040';
-  selected=[r,c];
-  applyHighlights();
-  hintsUsed++;
-  if(isBoardComplete()) winGame();
-}
-
-function checkErrors() {
-  let errors=0;
-  for(let r=0;r<9;r++) for(let c=0;c<9;c++) {
-    const el=cellEl(r,c);
-    el.classList.remove('error');
-    const v=el.querySelector('.cell-val');
-    if(v) v.style.color='';
-    if(!given[r][c]&&userGrid[r][c]!==0&&userGrid[r][c]!==solution[r][c]) {
-      el.classList.add('error');
-      errors++;
+function hint() {
+  if (won) return;
+  /* fix the selected square if it's empty or wrong, otherwise the empty square with the fewest options */
+  let i = (!S.puzzle[sel] && S.grid[sel] !== S.solution[sel]) ? sel : -1;
+  if (i < 0) {
+    let bestN = 10;
+    for (let k = 0; k < 81; k++) {
+      if (S.grid[k]) continue;
+      const used = new Set(PEERS[k].map(p => S.grid[p]));
+      const n = 9 - [...used].filter(Boolean).length;
+      if (n < bestN) { bestN = n; i = k; }
     }
   }
-  const msg=document.getElementById('message');
-  if(errors===0) { msg.className=''; msg.textContent='✅ No errors found!'; }
-  else { msg.className='error-msg'; msg.textContent=`❌ ${errors} error${errors>1?'s':''} found`; }
-  setTimeout(()=>{ msg.textContent=''; msg.className=''; },3000);
-  // Restore given colors
-  for(let r=0;r<9;r++) for(let c=0;c<9;c++) {
-    const el=cellEl(r,c);
-    if(given[r][c]) { const v=el.querySelector('.cell-val'); if(v) v.style.color=''; }
-  }
+  if (i < 0) i = S.grid.findIndex((v, k) => v !== S.solution[k]);
+  if (i < 0) return;
+  snap();
+  S.grid[i] = S.solution[i]; S.notes[i] = 0;
+  for (const p of PEERS[i]) S.notes[p] &= ~(1 << S.solution[i]);
+  if (!S.hinted.includes(i)) S.hinted.push(i);
+  S.hints++;
+  sel = i;
+  cells[i].classList.remove('flash'); void cells[i].offsetWidth;
+  after();
+  cells[i].classList.add('flash');
+}
+function undo() {
+  if (won || !undoStack.length) return;
+  Object.assign(S, undoStack.pop());
+  after();
+}
+function toggleNotes() { notesMode = !notesMode; render(); }
+function toggleCheck() { checkMode = !checkMode; store.set('sudoku_check', +checkMode); render(); }
+
+function after() {
+  render();
+  if (S.grid.every((v, i) => v === S.solution[i])) return finish();
+  save();
 }
 
-function isBoardComplete() {
-  for(let r=0;r<9;r++) for(let c=0;c<9;c++)
-    if(userGrid[r][c]!==solution[r][c]) return false;
-  return true;
+function finish() {
+  won = true;
+  clearInterval(timerId);
+  store.del('sudoku_game_' + diff);
+  const key = 'sudoku_best_' + diff, best = store.get(key, 0);
+  /* hinted solves don't count toward the best time */
+  const counts = S.hints === 0;
+  if (counts && (!best || S.elapsed < best)) store.set(key, S.elapsed);
+  const st = store.get('sudoku_solved', { easy: 0, medium: 0, hard: 0 }); st[diff] = (st[diff] || 0) + 1; store.set('sudoku_solved', st);
+  document.getElementById('win-summary').innerHTML =
+    `<div class="stat"><span class="label">Time</span><span class="value">${fmt(S.elapsed)}</span></div>` +
+    `<div class="stat"><span class="label">Mistakes</span><span class="value">${S.mistakes}</span></div>` +
+    `<div class="stat"><span class="label">Hints</span><span class="value">${S.hints}</span></div>`;
+  document.getElementById('win-msg').textContent = !counts ? 'Solve without hints to set a best time.' : !best ? `First ${diff} puzzle solved.` : S.elapsed < best ? 'A new best time!' : `Best: ${fmt(best)}`;
+  render();
+  setTimeout(() => openModal('win'), 500);
 }
 
-function winGame() {
-  clearInterval(timerInterval);
-  const m=Math.floor(elapsed/60),s=elapsed%60;
-  const timeStr=`${m}:${s.toString().padStart(2,'0')}`;
-  const msg=document.getElementById('message');
-  msg.className='';
-  // Best time per difficulty
-  const diff = document.getElementById('difficulty').value;
-  const key  = `sudoku_best_${diff}`;
-  const prev = parseInt(localStorage.getItem(key)||'0');
-  let bestPart='';
-  if(!prev||elapsed<prev){
-    localStorage.setItem(key,elapsed);
-    bestPart = prev?' — 🏆 New best!':' — First solve!';
-  } else {
-    const pm=Math.floor(prev/60),ps=prev%60;
-    bestPart=` (best: ${pm}:${ps.toString().padStart(2,'0')})`;
-  }
-  msg.textContent=`🎉 Solved in ${timeStr}${hintsUsed?` (${hintsUsed} hint${hintsUsed>1?'s':''})`:''}!${bestPart}`;
-  // Clear saved state on win
-  localStorage.removeItem(`sudoku_state_${diff}`);
-}
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 
-// ─── Undo ─────────────────────────────────────────────────────────────────
-function saveUndo(r,c) {
-  undoStack.push({r,c, val:userGrid[r][c], notes: new Set(notes[r][c])});
-  if(undoStack.length>50) undoStack.shift();
-}
-function undoAction() {
-  if(!undoStack.length) return;
-  const s=undoStack.pop();
-  userGrid[s.r][s.c]=s.val;
-  notes[s.r][s.c]=s.notes;
-  const el=cellEl(s.r,s.c);
-  el.classList.remove('error');
-  updateCellContent(el,s.r,s.c);
-  selected=[s.r,s.c];
-  applyHighlights();
-  document.getElementById('message').textContent='';
-}
+// ── Input ──────────────────────────────────────────────────────────────────
+build();
+document.getElementById('grid').addEventListener('pointerdown', e => { const el = e.target.closest('.cell'); if (!el) return; sel = +el.dataset.i; render(); });
+document.getElementById('pad').addEventListener('click', e => { const b = e.target.closest('.num'); if (b) input(+b.dataset.d); });
+document.querySelectorAll('#diff-seg button').forEach(b => b.addEventListener('click', () => { if (b.dataset.d !== diff) { save(); open(b.dataset.d); } }));
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.querySelector('.modal-backdrop.show')) { if (e.key === 'Escape') { closeModal('win'); closeModal('confirm'); } return; }
+  const k = e.key;
+  const mv = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 }[k];
+  if (mv) {
+    e.preventDefault();
+    const r = Math.floor(sel / 9), c = sel % 9;
+    if (k === 'ArrowUp') sel = ((r + 8) % 9) * 9 + c; else if (k === 'ArrowDown') sel = ((r + 1) % 9) * 9 + c;
+    else if (k === 'ArrowLeft') sel = r * 9 + (c + 8) % 9; else sel = r * 9 + (c + 1) % 9;
+    render();
+  } else if (k >= '1' && k <= '9') input(+k);
+  else if (k === 'Backspace' || k === 'Delete' || k === '0') { e.preventDefault(); erase(); }
+  else if (k === 'n' || k === 'N') toggleNotes();
+  else if (k === 'z' || k === 'Z' || k === 'u' || k === 'U') undo();
+  else if (k === 'h' || k === 'H') hint();
+});
 
-// ─── Resize ───────────────────────────────────────────────────────────────
-window.addEventListener('resize',()=>{ calcCellSize(); });
+function size() {
+  const w = Math.min(document.documentElement.clientWidth - 24, 480) - 8;
+  const top = document.getElementById('grid').getBoundingClientRect().top;
+  const h = window.innerHeight - top - 190;
+  const cell = Math.max(30, Math.floor(Math.min(w / 9, h / 9, 54)));
+  document.documentElement.style.setProperty('--cell', cell + 'px');
+}
+let rt;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(size, 80); });
 
-// ─── Start ────────────────────────────────────────────────────────────────
-loadLevelNums();
-newGame();
+size();
+open(diff);
 </script>
 </body>
 </html>
