@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d1620">
+<title>Super Match</title>
+<link rel="stylesheet" href="../shared/ui.css">
+<style>
+html, body { height: 100%; overflow: hidden; }
+body.ui { height: 100vh; height: 100dvh; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+.topbar { margin-bottom: 8px; }
+.actions { margin-bottom: 8px; }
+#timebar {
+  width: 100%; max-width: var(--ui-max); height: 8px; flex: none;
+  border-radius: 99px; background: rgba(255,255,255,0.07); overflow: hidden; margin-bottom: 8px;
+}
+#timebar i { display: block; height: 100%; width: 100%; border-radius: 99px; background: var(--ui-good); transform-origin: 0 50%; }
+#timebar.warn i { background: var(--ui-accent); }
+#timebar.danger i { background: var(--ui-bad); }
+#wrap { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; max-width: 1200px; }
+#c { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+.hint-line { margin: 6px 0 0; flex: none; }
+.stat .value { font-variant-numeric: tabular-nums; }
+#t-stat.danger .value { color: var(--ui-bad); }
+.modal .seg { margin: 6px 0 2px; }
+.modal .mode-note { font-size: 0.78em; color: var(--ui-faint); margin: 6px 0 0; }
+.modal ol { text-align: left; margin: 0 auto 10px; padding-left: 1.3em; max-width: 300px; font-size: 0.88em; line-height: 1.6; color: var(--ui-muted); }
+@media (max-width: 420px) {
+  .brand .sub { display: none; }
+  .stat { padding: 5px 9px; }
+}
+</style>
+</head>
+<body class="ui no-select">
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">✂️</div>
+    <div>
+      <h1>Super Match</h1>
+      <p class="sub">Join the halves · beat the clock</p>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat accent" id="t-stat"><span class="label">Time</span><span class="value" id="s-time">2:00</span></div>
+    <div class="stat"><span class="label">Placed</span><span class="value" id="s-placed">0/16</span></div>
+    <div class="stat"><span class="label">Best</span><span class="value" id="s-best">—</span></div>
+  </div>
+</header>
+
+<div class="actions">
+  <button class="btn" id="btn-new" title="New game (N)">New game</button>
+  <span class="grow"></span>
+  <button class="btn icon ghost" id="btn-sound" title="Sound on/off (M)">🔊</button>
+  <button class="btn icon ghost" id="btn-help" title="How to play (?)">?</button>
+</div>
+
+<div id="timebar"><i id="tbar"></i></div>
+<div id="wrap"><canvas id="c"></canvas></div>
+<p class="hint-line" id="hint">Drag a half onto its other half, then drag the whole shape onto its outline. Tapping works too.</p>
+
+<div class="modal-backdrop" id="menu">
+  <div class="modal center">
+    <div class="emoji" id="m-emoji">✂️</div>
+    <h2 id="m-title">Super Match</h2>
+    <div id="m-body"></div>
+    <div class="summary" id="m-summary"></div>
+    <div class="seg" id="diff-seg">
+      <button data-d="0">Easy · 3:00</button>
+      <button data-d="1">Normal · 2:00</button>
+      <button data-d="2">Hard · 1:20</button>
+    </div>
+    <p class="mode-note" id="mode-note"></p>
+    <div class="row"><button class="btn primary lg" id="btn-start">Start</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="../shared/silhouettes.js"></script>
+<script>
+/* ── Settings & storage ─────────────────────────────────────────────── */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+const MODES = [
+  { name: 'Easy', time: 180, penalty: 0 },
+  { name: 'Normal', time: 120, penalty: 2 },
+  { name: 'Hard', time: 80, penalty: 3 },
+];
+const N = 16, BCOLS = 4, BROWS = 4, SLOTS = 36;
+/* shapes chunky enough to still read when cut in two */
+const POOL = ['heart', 'star', 'moon', 'cloud', 'drop', 'leaf', 'bell', 'house', 'fish', 'crown', 'flame', 'mushroom', 'mug', 'tree', 'sun', 'apple', 'gem', 'shield', 'cat', 'bulb'];
+const HUES = [2, 28, 48, 135, 200, 268, 320];
+let diff = Math.max(0, Math.min(2, store.get('supermatch_diff', 1) | 0));
+let muted = !!store.get('supermatch_muted', false);
+const stats = store.get('supermatch_stats', { played: 0, won: 0 });
+
+/* ── State ──────────────────────────────────────────────────────────── */
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+let DPR = 1, W = 0, H = 0, CELL = 60, BX = 0, BY = 0, TX = 0, TY = 0, TCOLS = 6, portrait = true;
+let shapes = [];               /* per round: {name, cut, cent:{1:[x,y],-1:[x,y]}, hue:{1,-1}} */
+let wells = [];                /* {k, i, filled, flash} */
+let items = [];                /* tray: {kind:'half'|'whole', k, side, slot, flash, ax, ay, back} */
+let phase = 'idle';            /* idle | play | spill | won */
+let timeLeft = 0, placed = 0, selected = null, hover = null;
+let drag = null, fx = [], lastT = 0, rafId = 0, lastShownSec = -1;
+
+const $ = id => document.getElementById(id);
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
+const pick = a => a[Math.random() * a.length | 0];
+
+/* ── Audio ──────────────────────────────────────────────────────────── */
+let AC = null;
+function ac() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function tone(freq, dur, type = 'sine', vol = 0.18, when = 0, slide = 0) {
+  if (muted) return; const a = ac(); if (!a) return;
+  const t = a.currentTime + when, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol = 0.3, freq = 900) {
+  if (muted) return; const a = ac(); if (!a) return;
+  const t = a.currentTime, n = Math.floor(a.sampleRate * dur), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(120, t + dur);
+  g.gain.value = vol; s.connect(f); f.connect(g); g.connect(a.destination); s.start(t);
+}
+const sndJoin = () => { tone(440, 0.08, 'triangle', 0.18); tone(660, 0.12, 'triangle', 0.16, 0.06); };
+const sndPlace = k => { tone(520 * Math.pow(2, k / 16), 0.12, 'triangle', 0.2); tone(1040 * Math.pow(2, k / 16), 0.08, 'sine', 0.06, 0.03); };
+const sndWrong = () => tone(150, 0.18, 'square', 0.07, 0, 0.7);
+const sndTick = last => tone(last ? 1320 : 990, 0.04, 'square', 0.05);
+const sndSpill = () => { noise(0.9, 0.5, 2400); tone(90, 0.5, 'sine', 0.3, 0, 0.3); };
+const sndWin = () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.22, 'triangle', 0.15, i * 0.08));
+const sndPick = () => tone(700, 0.05, 'sine', 0.06);
+
+/* ── Cutting shapes in two ──────────────────────────────────────────── */
+/* Each shape gets its own cut: a straight line, zigzag, wave or step at some
+   angle, placed so the two halves have about the same area. */
+const probe = document.createElement('canvas').getContext('2d');
+const insideCache = {};
+function insidePoints(name) {
+  if (insideCache[name]) return insideCache[name];
+  const R = 100, pts = [];
+  for (let y = -1.1; y <= 1.1; y += 0.045) for (let x = -1.1; x <= 1.1; x += 0.045) {
+    for (const f of SILHOUETTES[name]) { probe.beginPath(); f(probe, R); if (probe.isPointInPath(x * R, y * R)) { pts.push([x, y]); break; } }
+  }
+  return (insideCache[name] = pts);
+}
+function makeCut(name) {
+  const type = pick(['line', 'zig', 'wave', 'step', 'zig', 'wave', 'step']);
+  const theta = pick([0, 45, 90, 135]) * Math.PI / 180 + (Math.random() - 0.5) * 0.35;
+  const d = [Math.cos(theta), Math.sin(theta)], n = [-d[1], d[0]];
+  const amp = type === 'line' ? 0 : 0.11 + Math.random() * 0.07, per = 0.42 + Math.random() * 0.22, ph = Math.random() * per;
+  const g = u => {
+    const t = ((u + ph) / per) % 1, tt = t < 0 ? t + 1 : t;
+    if (type === 'zig') return amp * (tt < 0.5 ? tt * 4 - 1 : 3 - tt * 4);
+    if (type === 'wave') return amp * Math.sin(tt * Math.PI * 2);
+    if (type === 'step') return tt < 0.5 ? amp : -amp;
+    return 0;
+  };
+  const pts = insidePoints(name);
+  const vals = pts.map(([x, y]) => (x * n[0] + y * n[1]) - g(x * d[0] + y * d[1])).sort((a, b) => a - b);
+  const off = vals[Math.floor(vals.length * (0.45 + Math.random() * 0.1))];
+  const cut = { type, d, n, g, off, poly: null };
+  /* the cut as a polyline from one side of the shape to the other */
+  const line = [];
+  for (let u = -1.7; u <= 1.7001; u += type === 'step' ? 0.006 : 0.03) {
+    const v = off + g(u); line.push([d[0] * u + n[0] * v, d[1] * u + n[1] * v]);
+  }
+  cut.line = line;
+  const far = (u, v) => [d[0] * u + n[0] * v, d[1] * u + n[1] * v];
+  cut.poly = { 1: [...line, far(1.7, 3), far(-1.7, 3)], '-1': [...line, far(1.7, -3), far(-1.7, -3)] };
+  const sum = { 1: [0, 0, 0], '-1': [0, 0, 0] };
+  for (const [x, y] of pts) {
+    const s = (x * n[0] + y * n[1]) - g(x * d[0] + y * d[1]) > off ? 1 : -1, a = sum[s];
+    a[0] += x; a[1] += y; a[2]++;
+  }
+  cut.cent = { 1: [sum[1][0] / (sum[1][2] || 1), sum[1][1] / (sum[1][2] || 1)], '-1': [sum[-1][0] / (sum[-1][2] || 1), sum[-1][1] / (sum[-1][2] || 1)] };
+  return cut;
+}
+function polyPath(pts, r) { ctx.beginPath(); ctx.moveTo(pts[0][0] * r, pts[0][1] * r); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * r, pts[i][1] * r); ctx.closePath(); }
+
+/* ── Game setup ─────────────────────────────────────────────────────── */
+function newBoard() {
+  const names = shuffle(POOL.slice()).slice(0, N);
+  shapes = names.map(name => ({ name, cut: makeCut(name), hue: { 1: pick(HUES), '-1': pick(HUES) } }));
+  wells = shuffle([...Array(N).keys()]).map((k, i) => ({ k, i, filled: false, flash: 0 }));
+  const slots = shuffle([...Array(SLOTS).keys()]);
+  items = [];
+  shapes.forEach((_, k) => { for (const side of [1, -1]) items.push({ kind: 'half', k, side, slot: slots[items.length], flash: 0, back: 0, ax: 0, ay: 0 }); });
+  placed = 0; selected = null; hover = null; drag = null; fx = [];
+  timeLeft = MODES[diff].time;
+}
+function startGame() {
+  ac(); closeMenu(); newBoard();
+  phase = 'play';
+  stats.played++; store.set('supermatch_stats', stats);
+  lastShownSec = -1; updateHud(); kick();
+}
+function newGame() {
+  if (phase === 'play' && items.some(it => it.kind === 'whole') && !confirm('Start a new game? This one will be lost.')) return;
+  phase = 'idle'; newBoard(); updateHud(); draw(); openMenu('intro');
+}
+
+/* ── Layout ─────────────────────────────────────────────────────────── */
+function layout() {
+  const r = $('wrap').getBoundingClientRect();
+  DPR = Math.min(3, window.devicePixelRatio || 1);
+  W = Math.max(1, Math.floor(r.width)); H = Math.max(1, Math.floor(r.height));
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  const pad = 0.28, gap = 0.55;
+  /* stacked: board 4x4 above a 6x6 tray; side by side: board 4x4 beside a 9x4 tray */
+  const cStack = Math.min(W / (6 + pad * 2), H / (BROWS + 6 + pad * 4 + gap));
+  const cSide = Math.min(W / (BCOLS + 9 + pad * 4 + gap), H / (4 + pad * 2));
+  portrait = cStack >= cSide;
+  CELL = Math.floor(Math.max(cStack, cSide));
+  TCOLS = portrait ? 6 : 9;
+  const tr = SLOTS / TCOLS, p = CELL * pad, g = CELL * gap;
+  if (portrait) {
+    const total = (BROWS + tr) * CELL + 4 * p + g, y0 = (H - total) / 2;
+    BX = (W - BCOLS * CELL) / 2; BY = y0 + p;
+    TX = (W - TCOLS * CELL) / 2; TY = BY + BROWS * CELL + 2 * p + g;
+  } else {
+    const total = (BCOLS + TCOLS) * CELL + 4 * p + g, x0 = (W - total) / 2;
+    BY = TY = (H - 4 * CELL) / 2; BX = x0 + p; TX = BX + BCOLS * CELL + 2 * p + g;
+  }
+  draw();
+}
+const wellXY = w => ({ x: BX + (w.i % BCOLS + 0.5) * CELL, y: BY + (Math.floor(w.i / BCOLS) + 0.5) * CELL });
+const slotXY = it => ({ x: TX + (it.slot % TCOLS + 0.5) * CELL, y: TY + (Math.floor(it.slot / TCOLS) + 0.5) * CELL });
+function hitWell(x, y) {
+  const c = Math.floor((x - BX) / CELL), r = Math.floor((y - BY) / CELL);
+  if (c < 0 || r < 0 || c >= BCOLS || r >= BROWS) return -1;
+  return wells.findIndex(w => w.i === r * BCOLS + c);
+}
+function hitItem(x, y) {
+  const c = Math.floor((x - TX) / CELL), r = Math.floor((y - TY) / CELL);
+  if (c < 0 || r < 0 || c >= TCOLS || r >= SLOTS / TCOLS) return -1;
+  return items.findIndex(it => it.slot === r * TCOLS + c);
+}
+
+/* ── Drawing ────────────────────────────────────────────────────────── */
+function rrect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function panel(x, y, w, h) {
+  const p = CELL * 0.28;
+  const g = ctx.createLinearGradient(0, y - p, 0, y + h + p);
+  g.addColorStop(0, '#1b2a39'); g.addColorStop(1, '#121d29');
+  ctx.fillStyle = g; rrect(x - p, y - p, w + 2 * p, h + 2 * p, CELL * 0.22); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 1; ctx.stroke();
+}
+/* one half of shape k (side ±1), drawn in the shape's own frame */
+function drawHalfRaw(k, side, r, lift) {
+  const S = shapes[k], name = S.name, hue = S.hue[side], poly = S.cut.poly[side];
+  ctx.save();
+  polyPath(poly, r); ctx.clip();
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = r * (0.25 + lift * 0.5); ctx.shadowOffsetY = r * (0.08 + lift * 0.18);
+  ctx.fillStyle = `hsl(${hue},62%,44%)`; silFill(ctx, name, r);
+  ctx.restore();
+  ctx.strokeStyle = `hsl(${hue},55%,28%)`; ctx.lineWidth = Math.max(1.5, r * 0.09); ctx.lineJoin = 'round';
+  silPath(ctx, name, r); ctx.stroke();
+  const gr = ctx.createLinearGradient(-r * 0.6, -r, r * 0.6, r);
+  gr.addColorStop(0, `hsl(${hue},90%,72%)`); gr.addColorStop(0.55, `hsl(${hue},72%,55%)`); gr.addColorStop(1, `hsl(${hue},65%,41%)`);
+  ctx.fillStyle = gr; silFill(ctx, name, r);
+  silPath(ctx, name, r); ctx.clip();
+  const sh = ctx.createLinearGradient(0, -r, 0, r * 0.1);
+  sh.addColorStop(0, 'rgba(255,255,255,0.38)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sh; ctx.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 1.3);
+  /* the cut edge */
+  ctx.beginPath(); S.cut.line.forEach(([x, y], i) => i ? ctx.lineTo(x * r, y * r) : ctx.moveTo(x * r, y * r));
+  ctx.strokeStyle = `hsl(${hue},55%,26%)`; ctx.lineWidth = Math.max(1.5, r * 0.1); ctx.stroke();
+  ctx.restore();
+}
+function drawHalf(k, side, r, lift = 0) {
+  const c = shapes[k].cut.cent[side];
+  ctx.save(); ctx.translate(-c[0] * r, -c[1] * r); drawHalfRaw(k, side, r, lift); ctx.restore();
+}
+function drawWhole(k, r, lift = 0) { drawHalfRaw(k, 1, r, lift); drawHalfRaw(k, -1, r, lift); }
+function drawItem(it, x, y, scale, lift) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+  if (it.kind === 'half') drawHalf(it.k, it.side, CELL * 0.4, lift); else drawWhole(it.k, CELL * 0.36, lift);
+  ctx.restore();
+}
+function drawWell(w, idx) {
+  const { x, y } = wellXY(w), r = CELL * 0.36, half = CELL * 0.45;
+  ctx.save(); ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(0,0,0,0.16)'; rrect(-half, -half, half * 2, half * 2, CELL * 0.12); ctx.fill();
+  if (w.filled) { drawWhole(w.k, r * 0.97, 0); ctx.restore(); return; }
+  const name = shapes[w.k].name, f = w.flash > 0 ? w.flash : 0, hot = hover && hover.well === idx;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = f ? `rgba(255,107,107,${0.5 + f})` : hot ? 'rgba(240,192,64,0.85)' : 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = Math.max(2, CELL * (f || hot ? 0.05 : 0.035));
+  silPath(ctx, name, r); ctx.stroke();
+  ctx.fillStyle = '#08111a'; silFill(ctx, name, r);
+  ctx.save(); silPath(ctx, name, r); ctx.clip();
+  ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = CELL * 0.12; ctx.translate(CELL * 0.03, CELL * 0.04);
+  silPath(ctx, name, r); ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+}
+function drawTray() {
+  items.forEach((it, i) => {
+    if (drag && drag.i === i && drag.moved) return;
+    let { x, y } = slotXY(it);
+    if (it.back > 0) { x += it.ax * it.back; y += it.ay * it.back; }
+    const sel = selected === i, hot = hover && hover.item === i, fl = it.flash > 0 ? it.flash : 0;
+    if (sel || hot || fl) {
+      const pulse = 0.6 + 0.4 * Math.sin(performance.now() / 160), hs = CELL * 0.46;
+      const col = fl ? `rgba(255,107,107,${0.3 + fl * 0.6})` : `rgba(240,192,64,${sel ? 0.55 + 0.35 * pulse : 0.6})`;
+      ctx.fillStyle = fl ? `rgba(255,107,107,${0.12 * fl + 0.05})` : `rgba(240,192,64,${sel ? 0.12 + 0.08 * pulse : 0.08})`;
+      rrect(x - hs, y - hs, hs * 2, hs * 2, CELL * 0.14); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
+    }
+    drawItem(it, x, y, sel ? 1.06 : 1, sel ? 1 : 0);
+  });
+}
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (!shapes.length) return;
+  panel(BX, BY, BCOLS * CELL, BROWS * CELL);
+  panel(TX, TY, TCOLS * CELL, (SLOTS / TCOLS) * CELL);
+  wells.forEach(drawWell);
+  if (phase !== 'spill') drawTray();
+  for (const f of fx) {
+    if (f.kind === 'item') {
+      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a);
+      ctx.globalAlpha = Math.max(0, Math.min(1, f.life));
+      if (f.half) drawHalf(f.k, f.side, CELL * 0.4, 0.5); else drawWhole(f.k, CELL * 0.36, 0.5);
+      ctx.globalAlpha = 1; ctx.restore();
+    } else if (f.kind === 'spark') {
+      ctx.globalAlpha = Math.max(0, f.life); ctx.fillStyle = f.col;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    } else if (f.kind === 'text') {
+      ctx.globalAlpha = Math.max(0, Math.min(1, f.life * 1.5)); ctx.fillStyle = f.col;
+      ctx.font = `800 ${Math.max(13, CELL * 0.26)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(f.text, f.x, f.y); ctx.globalAlpha = 1;
+    }
+  }
+  if (drag && drag.moved) drawItem(items[drag.i], drag.x, drag.y - CELL * 0.12, 1.12, 1.4);
+}
+
+/* ── Effects ────────────────────────────────────────────────────────── */
+function burst(x, y, hue, n = 14) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = CELL * (1.5 + Math.random() * 3);
+    fx.push({ kind: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: CELL * 4, r: CELL * (0.03 + Math.random() * 0.04), life: 0.7 + Math.random() * 0.3, col: `hsl(${hue + Math.random() * 40 - 20},90%,70%)` });
+  }
+}
+function floatText(x, y, text, col) { fx.push({ kind: 'text', x, y, vx: 0, vy: -CELL * 1.1, g: 0, text, col, life: 1 }); }
+function spill() {
+  const fly = (x, y, o) => fx.push({ kind: 'item', x, y, ...o, vx: (Math.random() - 0.5) * CELL * 6, vy: -CELL * (2 + Math.random() * 5), g: CELL * 22, a: 0, va: (Math.random() - 0.5) * 9, life: 2.2, delay: Math.random() * 0.25 });
+  items.forEach(it => { const { x, y } = slotXY(it); fly(x, y, { half: it.kind === 'half', k: it.k, side: it.side }); });
+  wells.forEach(w => { if (w.filled) { const { x, y } = wellXY(w); fly(x, y, { half: false, k: w.k }); w.filled = false; } });
+  items = [];
+}
+
+/* ── Rules ──────────────────────────────────────────────────────────── */
+function penalize(x, y) {
+  sndWrong();
+  const pen = MODES[diff].penalty;
+  if (pen) { timeLeft = Math.max(0, timeLeft - pen); floatText(x, y, `−${pen}s`, '#ff6b6b'); }
+  if (navigator.vibrate) navigator.vibrate(30);
+}
+/* drop item a onto tray item b: two halves of one shape join in b's slot */
+function tryJoin(a, b) {
+  const A = items[a], B = items[b];
+  if (!A || !B || a === b) return false;
+  const { x, y } = slotXY(B);
+  if (A.kind !== 'half' || B.kind !== 'half') { toast(A.kind === 'whole' ? 'That shape is already whole. Drop it on the board.' : 'Join it with another half.'); return false; }
+  if (A.k === B.k) {
+    B.kind = 'whole'; B.side = 0; B.flash = 0;
+    items.splice(a, 1);
+    selected = null; sndJoin(); burst(x, y, shapes[B.k].hue[1], 10);
+    return true;
+  }
+  B.flash = 1; penalize(x, y); selected = null;
+  return false;
+}
+function tryPlace(a, wi) {
+  const A = items[a], w = wells[wi];
+  if (!A || !w || w.filled) return false;
+  const { x, y } = wellXY(w);
+  if (A.kind !== 'whole') { toast('Join the two halves first.'); w.flash = 0.6; selected = null; return false; }
+  if (A.k === w.k) {
+    w.filled = true; items.splice(a, 1); placed++; selected = null;
+    sndPlace(placed); burst(x, y, shapes[w.k].hue[-1]);
+    updateHud();
+    if (placed === N) win();
+    return true;
+  }
+  w.flash = 1; penalize(x, y); selected = null;
+  return false;
+}
+function win() {
+  phase = 'won';
+  const used = MODES[diff].time - timeLeft;
+  const key = 'supermatch_best_' + diff, best = store.get(key, null);
+  const isBest = best == null || used < best;
+  if (isBest) store.set(key, +used.toFixed(1));
+  stats.won++; store.set('supermatch_stats', stats);
+  sndWin();
+  for (let k = 0; k < 6; k++) setTimeout(() => burst(Math.random() * W, Math.random() * H * 0.6, Math.random() * 360, 22), k * 120);
+  updateHud();
+  setTimeout(() => openMenu('won', { used, isBest }), 900);
+}
+function timeUp() {
+  phase = 'spill'; selected = null; drag = null; hover = null;
+  sndSpill(); spill(); updateHud();
+  setTimeout(() => openMenu('lost'), 1700);
+}
+
+/* ── Loop ───────────────────────────────────────────────────────────── */
+function kick() { if (!rafId) { lastT = performance.now(); rafId = requestAnimationFrame(loop); } }
+function loop(t) {
+  rafId = 0;
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  if (phase === 'play') { timeLeft = Math.max(0, timeLeft - dt); updateHud(); if (timeLeft <= 0) timeUp(); }
+  for (const w of wells) if (w.flash > 0) w.flash = Math.max(0, w.flash - dt * 2.2);
+  for (const it of items) { if (it.flash > 0) it.flash = Math.max(0, it.flash - dt * 2.2); if (it.back > 0) it.back = Math.max(0, it.back - dt * 5); }
+  for (const f of fx) {
+    if (f.delay > 0) { f.delay -= dt; continue; }
+    f.vy += (f.g || 0) * dt; f.x += f.vx * dt; f.y += f.vy * dt;
+    if (f.va) f.a += f.va * dt;
+    f.life -= dt;
+  }
+  fx = fx.filter(f => f.life > 0 && f.y < H + CELL * 2);
+  draw();
+  const busy = phase === 'play' || fx.length || wells.some(w => w.flash > 0) || items.some(it => it.flash > 0 || it.back > 0) || drag || selected != null;
+  if (busy) kick();
+}
+
+/* ── HUD ────────────────────────────────────────────────────────────── */
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function updateHud() {
+  const m = MODES[diff], sec = Math.ceil(timeLeft);
+  $('s-time').textContent = phase === 'idle' ? clock(m.time) : (phase === 'play' && timeLeft < 10 ? timeLeft.toFixed(1) : clock(sec));
+  if (phase === 'play' && sec !== lastShownSec) {
+    if (lastShownSec !== -1 && sec <= 10 && sec >= 1) sndTick(sec <= 3);
+    lastShownSec = sec;
+  }
+  const frac = phase === 'idle' ? 1 : timeLeft / m.time;
+  $('tbar').style.transform = `scaleX(${frac})`;
+  $('timebar').className = frac < 0.2 ? 'danger' : frac < 0.45 ? 'warn' : '';
+  $('t-stat').classList.toggle('danger', phase === 'play' && timeLeft < 10);
+  $('s-placed').textContent = `${placed}/${N}`;
+  const b = store.get('supermatch_best_' + diff, null);
+  $('s-best').textContent = b == null ? '—' : clock(b);
+}
+
+/* ── Menu / results ─────────────────────────────────────────────────── */
+function syncSeg() {
+  document.querySelectorAll('#diff-seg button').forEach(b => b.classList.toggle('active', +b.dataset.d === diff));
+  const m = MODES[diff];
+  $('mode-note').textContent = m.penalty ? `A wrong join or drop costs ${m.penalty} seconds.` : 'No time lost for a wrong join or drop.';
+}
+function openMenu(kind, info = {}) {
+  const sum = $('m-summary'); sum.innerHTML = '';
+  const pill = (label, value) => { const d = document.createElement('div'); d.className = 'stat'; d.innerHTML = `<span class="label">${label}</span><span class="value">${value}</span>`; sum.appendChild(d); };
+  const body = $('m-body');
+  if (kind === 'won') {
+    $('m-emoji').textContent = info.isBest ? '🏆' : '🎉';
+    $('m-title').textContent = info.isBest ? 'New best time!' : 'All matched!';
+    body.innerHTML = `<p>You rebuilt and placed all ${N} shapes on ${MODES[diff].name} with ${clock(Math.floor(timeLeft))} to spare.</p>`;
+    pill('Time', clock(info.used)); pill('Best', clock(store.get('supermatch_best_' + diff, info.used))); pill('Wins', `${stats.won}/${stats.played}`);
+    $('btn-start').textContent = 'Play again';
+  } else if (kind === 'lost') {
+    $('m-emoji').textContent = '⏰';
+    $('m-title').textContent = "Time's up!";
+    body.innerHTML = `<p>You placed ${placed} of ${N} shapes before everything spilled.</p>`;
+    pill('Placed', `${placed}/${N}`); pill('Wins', `${stats.won}/${stats.played}`);
+    $('btn-start').textContent = 'Try again';
+  } else {
+    $('m-emoji').textContent = '✂️';
+    $('m-title').textContent = 'Super Match';
+    body.innerHTML = `<p>All ${N} shapes have been cut in two, each by its own cut.</p><ol><li>Drag a half onto its other half to join them.</li><li>Drag the whole shape onto its outline on the board.</li><li>Place all ${N} before the clock runs out, or everything spills.</li></ol>`;
+    $('btn-start').textContent = 'Start';
+  }
+  sum.style.display = sum.children.length ? '' : 'none';
+  syncSeg();
+  $('menu').classList.add('show');
+  setTimeout(() => $('btn-start').focus(), 50);
+}
+function closeMenu() { $('menu').classList.remove('show'); }
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1700); }
+
+/* ── Input ──────────────────────────────────────────────────────────── */
+function pt(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+function targetAt(x, y, from) {
+  const wi = hitWell(x, y); if (wi >= 0) return { well: wi };
+  const ii = hitItem(x, y); if (ii >= 0 && ii !== from) return { item: ii };
+  return null;
+}
+/* act on item a dropped or tapped onto target t; returns true if it changed hands */
+function act(a, t) {
+  if (!t) return false;
+  if (t.well != null) return tryPlace(a, t.well);
+  return tryJoin(a, t.item);
+}
+canvas.addEventListener('pointerdown', e => {
+  if (phase !== 'play' || drag) return;
+  const { x, y } = pt(e);
+  const ii = hitItem(x, y);
+  if (ii >= 0) {
+    drag = { i: ii, x, y, sx: x, sy: y, moved: false, id: e.pointerId, prevSel: selected };
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    kick();
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  const { x, y } = pt(e);
+  if (drag && e.pointerId === drag.id) {
+    drag.x = x; drag.y = y;
+    if (!drag.moved && Math.hypot(x - drag.sx, y - drag.sy) > Math.max(6, CELL * 0.12)) { drag.moved = true; selected = null; sndPick(); }
+    hover = drag.moved ? targetAt(x, y, drag.i) : null;
+    kick();
+  } else if (phase === 'play' && e.pointerType === 'mouse') {
+    const h = selected != null ? targetAt(x, y, selected) : null;
+    if (JSON.stringify(h) !== JSON.stringify(hover)) { hover = h; kick(); }
+    canvas.style.cursor = hitItem(x, y) >= 0 || h ? 'pointer' : 'default';
+  }
+});
+function endDrag(e, cancelled) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null; hover = null;
+  if (d.moved) {
+    const it = items[d.i];
+    if (cancelled || !act(d.i, targetAt(d.x, d.y, d.i))) {
+      if (it) { const s = slotXY(it); it.ax = d.x - s.x; it.ay = d.y - s.y; it.back = 1; }
+    }
+  } else if (d.prevSel != null && d.prevSel !== d.i) {
+    /* tapped a second tray item while one was selected: two halves try to join, anything else switches the selection */
+    if (items[d.prevSel] && items[d.prevSel].kind === 'half' && items[d.i].kind === 'half') act(d.prevSel, { item: d.i });
+    else { selected = d.i; sndPick(); }
+  } else if (d.prevSel === d.i) selected = null;
+  else { selected = d.i; sndPick(); }
+  kick();
+}
+canvas.addEventListener('pointerup', e => endDrag(e, false));
+canvas.addEventListener('pointercancel', e => endDrag(e, true));
+canvas.addEventListener('click', e => {
+  if (phase !== 'play' || selected == null) return;
+  const { x, y } = pt(e);
+  if (hitItem(x, y) >= 0) return;
+  const wi = hitWell(x, y);
+  if (wi >= 0) act(selected, { well: wi }); else selected = null;
+  kick();
+});
+
+$('btn-new').onclick = newGame;
+$('btn-help').onclick = () => { if (phase !== 'play') openMenu('intro'); else toast('Join two halves of one shape, then drop the shape on its outline.'); };
+$('btn-start').onclick = startGame;
+$('btn-sound').onclick = () => { muted = !muted; store.set('supermatch_muted', muted); syncSound(); if (!muted) sndPick(); };
+function syncSound() { $('btn-sound').textContent = muted ? '🔇' : '🔊'; }
+document.querySelectorAll('#diff-seg button').forEach(b => b.onclick = () => {
+  diff = +b.dataset.d; store.set('supermatch_diff', diff); syncSeg();
+  if (phase === 'idle') timeLeft = MODES[diff].time;
+  updateHud();
+});
+window.addEventListener('keydown', e => {
+  if ($('menu').classList.contains('show')) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startGame(); }
+    else if (e.key === '1' || e.key === '2' || e.key === '3') { diff = +e.key - 1; store.set('supermatch_diff', diff); syncSeg(); updateHud(); }
+    return;
+  }
+  if (e.key === 'Escape') { selected = null; kick(); }
+  else if (e.key === 'n' || e.key === 'N') newGame();
+  else if (e.key === 'm' || e.key === 'M') $('btn-sound').click();
+  else if (e.key === '?') $('btn-help').click();
+});
+let rzT = 0;
+window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(layout, 60); });
+window.addEventListener('orientationchange', () => { clearTimeout(rzT); rzT = setTimeout(layout, 120); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) lastT = performance.now(); });
+
+/* ── Boot ───────────────────────────────────────────────────────────── */
+syncSound();
+newBoard();
+layout();
+updateHud();
+openMenu('intro');
+</script>
+</body>
+</html>
