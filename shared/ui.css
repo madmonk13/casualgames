@@ -1,0 +1,231 @@
+/* ============================================================
+   ui.css — shared chrome for the single-screen games
+   Top bar, stat pills, buttons, modals, toasts and key caps.
+   Games opt in with the classes below; each game keeps its own
+   board styles. Colours come from the variables, so a game can
+   restyle everything by overriding a few of them in :root.
+   ============================================================ */
+
+:root {
+  --ui-bg: #0d1620;
+  --ui-bg-glow: #182838;
+  --ui-panel: #16222e;
+  --ui-panel-2: #1c2b39;
+  --ui-panel-hover: #24364a;
+  --ui-line: rgba(255,255,255,0.09);
+  --ui-text: #eef2f6;
+  --ui-muted: rgba(238,242,246,0.58);
+  --ui-faint: rgba(238,242,246,0.34);
+  --ui-accent: #f0c040;
+  --ui-accent-hover: #ffd35c;
+  --ui-accent-ink: #2a1c00;
+  --ui-good: #3dd668;
+  --ui-bad: #ff6b6b;
+  --ui-radius: 12px;
+  --ui-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --ui-max: 720px;
+}
+
+body.ui {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  font-family: var(--ui-font);
+  color: var(--ui-text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+/* zero specificity, so a game's own background (a felt table, say) always wins */
+:where(body.ui) { background: radial-gradient(120% 80% at 50% 0%, var(--ui-bg-glow) 0%, var(--ui-bg) 62%) fixed, var(--ui-bg); }
+body.ui.no-select { user-select: none; -webkit-user-select: none; }
+
+/* ── Top bar ─────────────────────────────────────────────── */
+.topbar {
+  width: 100%;
+  max-width: var(--ui-max);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-icon {
+  width: 42px; height: 42px; flex: none;
+  border-radius: 11px;
+  display: grid; place-items: center;
+  font-size: 23px; line-height: 1;
+  background: linear-gradient(150deg, rgba(255,255,255,0.14), rgba(255,255,255,0.04));
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 6px 16px rgba(0,0,0,0.25);
+}
+.brand h1 {
+  margin: 0;
+  font-size: 1.22em;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.brand .sub { margin: 1px 0 0; font-size: 0.76em; color: var(--ui-muted); white-space: nowrap; }
+
+.stats { display: flex; gap: 6px; flex-wrap: wrap; }
+.stat {
+  position: relative;
+  min-width: 58px;
+  padding: 5px 10px 4px;
+  text-align: center;
+  border-radius: 10px;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-line);
+  box-sizing: border-box;
+}
+.stat .label {
+  display: block;
+  font-size: 0.6em; font-weight: 700;
+  letter-spacing: 1.1px; text-transform: uppercase;
+  color: var(--ui-muted);
+}
+.stat .value {
+  display: block;
+  font-size: 1.08em; font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stat.accent .value { color: var(--ui-accent); }
+
+.actions {
+  width: 100%;
+  max-width: var(--ui-max);
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+}
+.actions .grow { flex: 1; }
+
+/* ── Buttons ─────────────────────────────────────────────── */
+.btn {
+  font: inherit;
+  font-size: 0.88em;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-panel-2);
+  color: var(--ui-text);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  transition: background 0.15s, border-color 0.15s, transform 0.08s, opacity 0.15s;
+  -webkit-user-select: none; user-select: none;
+}
+.btn:hover { background: var(--ui-panel-hover); }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+.btn:disabled, .btn.disabled { opacity: 0.4; cursor: default; transform: none; pointer-events: none; }
+.btn.primary { background: var(--ui-accent); border-color: transparent; color: var(--ui-accent-ink); }
+.btn.primary:hover { background: var(--ui-accent-hover); }
+.btn.ghost { background: transparent; }
+.btn.ghost:hover { background: rgba(255,255,255,0.06); }
+.btn.icon { padding: 8px; min-width: 36px; }
+.btn.lg { font-size: 1em; padding: 11px 22px; border-radius: 12px; }
+.btn.on { border-color: var(--ui-accent); color: var(--ui-accent); }
+
+/* segmented control */
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--ui-panel); border: 1px solid var(--ui-line); }
+.seg button {
+  font: inherit; font-size: 0.82em; font-weight: 700;
+  padding: 6px 11px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--ui-muted); cursor: pointer;
+}
+.seg button:hover { color: var(--ui-text); }
+.seg button.active { background: var(--ui-panel-hover); color: var(--ui-text); box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+
+/* ── Modal ───────────────────────────────────────────────── */
+.modal-backdrop {
+  position: fixed; inset: 0;
+  z-index: 1000;
+  display: none;
+  align-items: center; justify-content: center;
+  padding: 16px;
+  background: rgba(6,10,16,0.66);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.modal-backdrop.show { display: flex; animation: ui-fade 0.2s ease-out; }
+.modal {
+  width: min(420px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 24px 24px 20px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #1d2c3b, #152230);
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 24px 60px rgba(0,0,0,0.55);
+  text-align: left;
+  animation: ui-pop 0.22s cubic-bezier(.2,.9,.3,1.2);
+}
+.modal.center { text-align: center; }
+.modal .emoji { font-size: 2.6em; line-height: 1; margin-bottom: 8px; }
+.modal h2 { margin: 0 0 8px; font-size: 1.35em; font-weight: 800; }
+.modal p { margin: 0 0 10px; font-size: 0.9em; line-height: 1.6; color: var(--ui-muted); }
+.modal ul { margin: 0 0 12px; padding-left: 1.2em; font-size: 0.9em; line-height: 1.6; color: var(--ui-muted); }
+.modal b, .modal strong { color: var(--ui-text); }
+.modal .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+.modal .row.end { justify-content: flex-end; }
+.modal .summary { display: flex; gap: 8px; justify-content: center; margin: 14px 0 4px; flex-wrap: wrap; }
+
+@keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ui-pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
+
+/* ── Toast ───────────────────────────────────────────────── */
+.toast {
+  position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom));
+  z-index: 1100;
+  transform: translate(-50%, 20px);
+  opacity: 0;
+  pointer-events: none;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 0.88em; font-weight: 700;
+  background: rgba(22,34,46,0.96);
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  transition: opacity 0.2s, transform 0.2s;
+  white-space: nowrap;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ── Small text ──────────────────────────────────────────── */
+.hint-line { margin: 12px 0 0; font-size: 0.78em; color: var(--ui-faint); text-align: center; line-height: 1.7; }
+kbd {
+  font: inherit; font-size: 0.9em; font-weight: 700;
+  padding: 1px 6px; border-radius: 5px;
+  color: var(--ui-muted);
+  background: var(--ui-panel-2); border: 1px solid var(--ui-line);
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,0.3);
+}
+
+@media (max-width: 420px) {
+  .brand-icon { width: 36px; height: 36px; font-size: 20px; border-radius: 10px; }
+  .brand h1 { font-size: 1.08em; }
+  .stat { min-width: 52px; padding: 4px 8px 3px; }
+  .btn { padding: 8px 11px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop.show, .modal { animation: none; }
+  .toast { transition: none; }
+}
