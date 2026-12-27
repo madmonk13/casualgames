@@ -641,36 +641,12 @@ def outside(rnd):
     play = lambda p: inside(p, AREA)
     wet = lambda p: inside(p, WATER_POLY) and not inside(p, ISLAND)
 
-    def grid(xs_, zs_, hw, hgt, fill=0.75, inset=6, frame=None):
-        T = frame or (lambda a, b: (a, b))
-        for x in xs_:
-            roads.append((hw, 0, [T(x, zs_[0]), T(x, zs_[-1])]))
-        for z in zs_:
-            roads.append((hw, 0, [T(xs_[0], z), T(xs_[-1], z)]))
-        for i in range(len(xs_) - 1):
-            for j in range(len(zs_) - 1):
-                ax, bx = sorted((xs_[i], xs_[i + 1]))
-                az, bz = sorted((zs_[j], zs_[j + 1]))
-                ax += hw + inset
-                bx -= hw + inset
-                az += hw + inset
-                bz -= hw + inset
-                if bx - ax < 10 or bz - az < 10:
-                    continue
-                n = 2 if (bx - ax) * (bz - az) < 6000 else 3
-                long_x = bx - ax > bz - az
-                for k in range(n):
-                    if rnd.random() > fill:
-                        continue
-                    t0, t1 = k / n, (k + 1) / n - 0.08
-                    r = rect(ax + (bx - ax) * t0, az, ax + (bx - ax) * t1, bz) if long_x else rect(ax, az + (bz - az) * t0, bx, az + (bz - az) * t1)
-                    r = [T(*p) for p in r]
-                    c = centroid(r)
-                    if play(c) or wet(c) or any(play(p) or wet(p) for p in r):
-                        continue
-                    h = hgt(c[0], c[1])
-                    if h:
-                        scen.append((round(h, 1), r))
+    claimed = []
+
+    def grid(xs_, zs_, hw, hgt, tints=None, fill=0.75, inset=6, frame=None):
+        # (a row of buildings along each street front, and no two grids across each other)
+        bm.backdrop_grid(scen, roads, rnd, xs_, zs_, hw, hgt, fill=fill, inset=inset, frame=frame,
+                         skip=lambda p: play(p) or wet(p), claimed=claimed)
 
     # west past Van Ness: Pacific Heights, the Western Addition, the Marina
     grid([1320 + 110 * i for i in range(0, 14)], [-1100 + 95 * i for i in range(0, 27)], 5,

@@ -146,6 +146,63 @@ export class Backdrop {
         if (by) h[k] = Math.min(h[k], cityHeight(X0 + i * STEP, Z0 + j * STEP) + CURB - 0.08);
       }
     }
+    // the shore where the map has it, not a cell's width off: each node under the water next to dry
+    // land set as deep as puts the water's edge, on the way up to that land, right on the line
+    // (from a node's being wet or dry alone, the shore came out in steps a cell wide)
+    {
+      const G = 64, segs = new Map();
+      for (const flat of MAP.water) {
+        const r = ring(flat);
+        for (let s = 0; s < r.length; s++) {
+          const [ax, az] = r[s], [bx, bz] = r[(s + 1) % r.length];
+          for (let gx = Math.floor(Math.min(ax, bx) / G); gx <= Math.floor(Math.max(ax, bx) / G); gx++) {
+            for (let gz = Math.floor(Math.min(az, bz) / G); gz <= Math.floor(Math.max(az, bz) / G); gz++) {
+              const key = gx * 4096 + gz;
+              if (!segs.has(key)) segs.set(key, []);
+              segs.get(key).push([ax, az, bx, bz]);
+            }
+          }
+        }
+      }
+      // how far (x, z) is from the shore, looking no further than a cell or two
+      const shore = (x, z) => {
+        let best = Infinity;
+        const gx0 = Math.floor(x / G), gz0 = Math.floor(z / G);
+        for (let gx = gx0 - 1; gx <= gx0 + 1; gx++) {
+          for (let gz = gz0 - 1; gz <= gz0 + 1; gz++) {
+            for (const [ax, az, bx, bz] of segs.get(gx * 4096 + gz) || []) {
+              const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+              const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L));
+              best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+            }
+          }
+        }
+        return best;
+      };
+      const far = new Map(), dOf = (k) => {
+        if (!far.has(k)) far.set(k, shore(X0 + (k % nx) * STEP, Z0 + Math.floor(k / nx) * STEP));
+        return far.get(k);
+      };
+      for (let j = 1; j < nz - 1; j++) {
+        for (let i = 1; i < nx - 1; i++) {
+          const k = j * nx + i;
+          if (kind[k] !== 1) continue;
+          let sum = 0, n = 0;
+          for (let dj = -1; dj <= 1; dj++) {
+            for (let di = -1; di <= 1; di++) {
+              const l = k + dj * nx + di;
+              if (kind[l] !== 0 || h[l] <= WATER_Y) continue;
+              const dw = dOf(k), dl = Math.max(0.5, dOf(l));
+              if (dw > 2 * STEP) continue;
+              // (straight across to l, the water's edge then falls where the map's shore crosses)
+              sum += WATER_Y - (h[l] - WATER_Y) * (dw / dl);
+              n++;
+            }
+          }
+          if (n) h[k] = Math.max(WATER_Y - 60, Math.min(WATER_Y - 0.05, sum / n));
+        }
+      }
+    }
     this.h = h;
     this.nx = nx;
     this.nz = nz;
@@ -163,17 +220,31 @@ export class Backdrop {
       return c.copy(grass).lerp(steep, Math.min(1, slope * 1.2));
     };
     const P = (i, j) => [X0 + i * STEP, h[j * nx + i], Z0 + j * STEP];
+    // each node's own shade, from the slope round it (blended across each cell: one flat shade a
+    // cell made the hillsides a patchwork of squares)
+    // and its own normal (one to a cell lit each cell flat, the hills faceted in squares)
+    const shade = new Array(N), norm = new Array(N);
+    const node = (k) => {
+      if (!shade[k]) {
+        const i = k % nx, j = (k - i) / nx;
+        const i0 = Math.max(0, i - 1), i1 = Math.min(nx - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(nz - 1, j + 1);
+        const gx = (h[j * nx + i1] - h[j * nx + i0]) / ((i1 - i0) * STEP), gz = (h[j1 * nx + i] - h[j0 * nx + i]) / ((j1 - j0) * STEP);
+        const l = Math.hypot(gx, 1, gz);
+        shade[k] = colorAt(k, Math.hypot(gx, gz)).clone();
+        norm[k] = [-gx / l, 1 / l, -gz / l];
+      }
+      return k;
+    };
+    const at = (k) => shade[node(k)], nAt = (k) => norm[node(k)];
     for (let j = 0; j < nz - 1; j++) {
       for (let i = 0; i < nx - 1; i++) {
         const k = j * nx + i;
         // (nothing to draw where all four corners are under water or under town)
         if (kind[k] && kind[k + 1] && kind[k + nx] && kind[k + nx + 1]) continue;
         const a = P(i, j), b = P(i + 1, j), cc = P(i + 1, j + 1), d = P(i, j + 1);
-        const gx = (b[1] - a[1] + cc[1] - d[1]) / (2 * STEP), gz = (d[1] - a[1] + cc[1] - b[1]) / (2 * STEP);
-        const slope = Math.hypot(gx, gz);
-        const l = Math.hypot(gx, 1, gz);
         // facing up is clockwise in (x, z): a(i, j) d(i, j+1) c(i+1, j+1) b(i+1, j)
-        B.quad(a, d, cc, b, [-gx / l, 1 / l, -gz / l], undefined, colorAt(k, slope).clone());
+        const q = [k, k + nx, k + nx + 1, k + 1];
+        B.quad(a, d, cc, b, q.map(nAt), undefined, q.map(at));
       }
     }
     B.meshes(this.group, worldDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.25, 0.5), { shadow: false });
@@ -263,7 +334,9 @@ export class Backdrop {
     const i = Math.max(0, Math.min(this.nx - 2, Math.floor(fi))), j = Math.max(0, Math.min(this.nz - 2, Math.floor(fj)));
     const u = Math.max(0, Math.min(1, fi - i)), v = Math.max(0, Math.min(1, fj - j)), H = this.h, n = this.nx;
     const a = H[j * n + i], b = H[j * n + i + 1], c = H[(j + 1) * n + i + 1], d = H[(j + 1) * n + i];
-    return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * u * v + d * (1 - u) * v;
+    // (on the very triangle drawn, a-d-c or a-c-b: a smooth blend of the four corners isn't where
+    // the ground is, and things laid on it sank into the crease along the diagonal)
+    return v > u ? a + (c - d) * u + (d - a) * v : a + (b - a) * u + (c - b) * v;
   }
 
   // ---------- the rivers ----------
@@ -303,12 +376,24 @@ export class Backdrop {
         return [(-dz / L) * hw, (dx / L) * hw];
       });
       const c = kind ? highway : road;
-      for (let i = 1; i < fine.length; i++) {
-        const [ax, az] = fine[i - 1], [bx, bz] = fine[i], [sax, saz] = side[i - 1], [sbx, sbz] = side[i];
-        const p0 = [ax - sax, 0, az - saz], p1 = [ax + sax, 0, az + saz], p2 = [bx + sbx, 0, bz + sbz], p3 = [bx - sbx, 0, bz - sbz];
-        for (const p of [p0, p1, p2, p3]) p[1] = y(p[0], p[2]);
-        B.quad(p0, p1, p2, p3, up, undefined, c);
+      // each point's two corners, on the ground...
+      const L = fine.map(([x, z], i) => [x - side[i][0], 0, z - side[i][1]]), R = fine.map(([x, z], i) => [x + side[i][0], 0, z + side[i][1]]);
+      for (const p of [...L, ...R]) p[1] = y(p[0], p[2]);
+      // ...then raised where the ground bulges up between them (over a ridge in the hills' mesh the
+      // flat piece of road cut into it, and the grass showed through in shards)
+      if (y === hills) {
+        for (let i = 1; i < fine.length; i++) {
+          const q = [L[i - 1], R[i - 1], R[i], L[i]];
+          let lift = 0;
+          for (const [s, t] of [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.15], [0.5, 0.85], [0.15, 0.15], [0.85, 0.85], [0.15, 0.85], [0.85, 0.15]]) {
+            const lx = q[0][0] + (q[3][0] - q[0][0]) * s, lz = q[0][2] + (q[3][2] - q[0][2]) * s, ly = q[0][1] + (q[3][1] - q[0][1]) * s;
+            const rx = q[1][0] + (q[2][0] - q[1][0]) * s, rz = q[1][2] + (q[2][2] - q[1][2]) * s, ry = q[1][1] + (q[2][1] - q[1][1]) * s;
+            lift = Math.max(lift, hills(lx + (rx - lx) * t, lz + (rz - lz) * t) - LIFT * 0.4 - (ly + (ry - ly) * t));
+          }
+          if (lift > 0) for (const p of q) p[1] += lift;
+        }
       }
+      for (let i = 1; i < fine.length; i++) B.quad(L[i - 1], R[i - 1], R[i], L[i], up, undefined, c);
     } };
     lay(MAP.bgroads, hills);
     for (const flat of MAP.lots) {

@@ -710,6 +710,84 @@ def ramps(els_list, water):
     return out
 
 
+def backdrop_grid(scen, roads, rnd, xs, zs, hw, hgt, fill=0.75, inset=6, frame=None, skip=None, claimed=None):
+    """a made-up district past the edge, for the view: a street grid (xs, zs, in the grid's own
+    frame: frame(s, d) -> (x, z) turns it into the city's) and its blocks built up the way a real
+    one is, a row of buildings along each street front, each its own width, depth, setback and
+    height, side by side or with a gap between, the yards behind left open (rather than two or three
+    identical slabs to a block). hgt(x, z) -> a height for each (a falsy one: none there);
+    skip(p): no building with a corner there (the play area, the water); claimed: the outlines of
+    the districts laid before, which this one's streets and buildings keep out of (and this one's
+    own is added), so two grids at an angle never cross each other. Into scen [(h, ring)] and
+    roads [(hw, 0, pts)]."""
+    T = frame or (lambda a, b: (a, b))
+    skip = skip or (lambda p: False)
+    fill **= 0.6  # (fill was for whole slabs: lots this size, a few more of them built on)
+    prior = list(claimed) if claimed is not None else []
+    taken = lambda p: any(inside(p, o) for o in prior)
+    for line in [[(x, zs[0]), (x, zs[-1])] for x in xs] + [[(xs[0], z), (xs[-1], z)] for z in zs]:
+        pts = [T(*p) for p in line]
+        if prior:
+            roads.extend((hw, 0, run) for run in clip_line(pts, lambda p: not taken(p)))
+        else:
+            roads.append((hw, 0, pts))
+    for i in range(len(xs) - 1):
+        for j in range(len(zs) - 1):
+            ax, bx = sorted((xs[i], xs[i + 1]))
+            az, bz = sorted((zs[j], zs[j + 1]))
+            ax, bx, az, bz = ax + hw + inset, bx - hw - inset, az + hw + inset, bz - hw - inset
+            if bx - ax < 10 or bz - az < 10:
+                continue
+            long_x = bx - ax >= bz - az
+            L, S = (bx - ax, bz - az) if long_x else (bz - az, bx - ax)
+            mid = T((ax + bx) / 2, (az + bz) / 2)
+            tall = hgt(*mid) or 0
+            tall = tall > 40
+            far = math.hypot(*mid) > 1300
+            # lots along the front: towers wide, houses and shops narrower (and wider far off,
+            # where nobody can count them)
+            wr = (22, 42) if tall else (12, 28)
+            if far:
+                wr = (wr[0] * 1.3, wr[1] * 1.3)
+            # (and on a big block, deeper: warehouses, garages, a school, not a thin row round an empty middle)
+            deep = (34 if tall else 24) if S < 80 else S * 0.42
+            two = S >= 2 * 10 + 6
+            rows = []
+            for side in ((0, 1) if two else (0,)):
+                d = min(deep, S * rnd.uniform(0.3, 0.46)) if two else S
+                rows.append((side, d))
+            for side, d in rows:
+                u = 0.0
+                while u < L - 6:
+                    w = rnd.uniform(*wr)
+                    if L - u - w < wr[0] * 0.6:
+                        w = L - u
+                    u0, u1 = u, min(L, u + w)
+                    # side by side (a hair apart) more often than not; else an alley or a drive
+                    u = u1 + (0.15 if rnd.random() < 0.6 else rnd.uniform(3, 7))
+                    if rnd.random() > fill or u1 - u0 < 6:
+                        continue
+                    back = rnd.uniform(0, 4 if tall else 2)
+                    dd = d * (1 if not two else rnd.uniform(0.7, 1)) - back
+                    if dd < 6:
+                        continue
+                    v0, v1 = (back, back + dd) if side == 0 else (S - back - dd, S - back)
+                    lr = rect(ax + u0, az + v0, ax + u1, az + v1) if long_x else rect(ax + v0, az + u0, ax + v1, az + u1)
+                    r = [T(*p) for p in lr]
+                    c = centroid(r)
+                    if skip(c) or any(skip(p) for p in r) or taken(c) or any(taken(p) for p in r):
+                        continue
+                    h = hgt(c[0], c[1])
+                    if h:
+                        scen.append((round(h, 1), r))
+    if claimed is not None:
+        claimed.append([T(xs[0], zs[0]), T(xs[-1], zs[0]), T(xs[-1], zs[-1]), T(xs[0], zs[-1])])
+
+
+def rect(x0, z0, x1, z1):
+    return [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+
+
 SCENERY_R = 1900  # buildings out to this far from the middle of downtown
 
 

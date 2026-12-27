@@ -394,13 +394,19 @@ export class Builder {
   quad(a, b, c, d, n, uvs = [[0, 0], [1, 0], [1, 1], [0, 1]], color = null, ao = this.ao) {
     const base = this.pos.length / 3;
     for (const p of [a, b, c, d]) this.pos.push(p[0], p[1], p[2]);
-    for (let k = 0; k < 4; k++) this.nor.push(n[0], n[1], n[2]);
+    // (one normal, or one for each corner)
+    for (let k = 0; k < 4; k++) {
+      const m = Array.isArray(n[0]) ? n[k] : n;
+      this.nor.push(m[0], m[1], m[2]);
+    }
     for (const t of uvs) this.uv.push(t[0], t[1]);
     if (color) {
-      for (const p of [a, b, c, d]) {
-        const f = ao ? ao(p[0], p[1], p[2]) : 1;
-        this.col.push(color.r * f, color.g * f, color.b * f);
-      }
+      // (one color, or one for each corner)
+      const each = Array.isArray(color);
+      [a, b, c, d].forEach((p, k) => {
+        const f = ao ? ao(p[0], p[1], p[2]) : 1, q = each ? color[k] : color;
+        this.col.push(q.r * f, q.g * f, q.b * f);
+      });
     }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }

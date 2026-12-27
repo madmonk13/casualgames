@@ -407,33 +407,12 @@ def outside(rnd):
     scen, roads = [], []
     play = lambda p: inside(p, AREA)
 
-    def grid(xs_, zs_, hw, hgt, tints=None, fill=0.75, inset=7):
-        for x in xs_:
-            roads.append((hw, 0, [(x, zs_[0]), (x, zs_[-1])]))
-        for z in zs_:
-            roads.append((hw, 0, [(xs_[0], z), (xs_[-1], z)]))
-        for i in range(len(xs_) - 1):
-            for j in range(len(zs_) - 1):
-                ax, bx = sorted((xs_[i], xs_[i + 1]))
-                az, bz = sorted((zs_[j], zs_[j + 1]))
-                ax += hw + inset
-                bx -= hw + inset
-                az += hw + inset
-                bz -= hw + inset
-                if bx - ax < 10 or bz - az < 10:
-                    continue
-                # two or three buildings to a block
-                n = 2 if (bx - ax) * (bz - az) < 6000 else 3
-                long_x = bx - ax > bz - az
-                for k in range(n):
-                    if rnd.random() > fill:
-                        continue
-                    t0, t1 = k / n, (k + 1) / n - 0.08
-                    r = rect(ax + (bx - ax) * t0, az, ax + (bx - ax) * t1, bz) if long_x else rect(ax, az + (bz - az) * t0, bx, az + (bz - az) * t1)
-                    c = centroid(r)
-                    if play(c) or any(inside(c, w) for w in WATER):
-                        continue
-                    scen.append((round(hgt(c[0], c[1]), 1), r))
+    claimed = []
+
+    def grid(xs_, zs_, hw, hgt, tints=None, fill=0.75, inset=7, frame=None):
+        # (a row of buildings along each street front, and no two grids across each other)
+        bm.backdrop_grid(scen, roads, rnd, xs_, zs_, hw, hgt, fill=fill, inset=inset, frame=frame,
+                         skip=lambda p: play(p) or any(inside(p, w) for w in WATER), claimed=claimed)
 
     # the mainland west of the edge and north of it
     xs_w = [750] + [800 + 110 * i for i in range(0, 12)]
