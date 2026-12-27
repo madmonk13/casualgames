@@ -2,614 +2,360 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1830">
   <title>Video Poker</title>
+  <link rel="stylesheet" href="../shared/ui.css">
   <link rel="stylesheet" href="../shared/cards.css">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --ui-max: 560px; --ui-bg: #0c1326; --ui-bg-glow: #1b2a52; }
 
-    html, body {
-      height: 100%;
-      font-family: system-ui, -apple-system, sans-serif;
-      color: #fff;
-      user-select: none;
+    #machine {
+      width: 100%; max-width: var(--ui-max);
+      border-radius: 20px;
+      padding: 14px;
+      box-sizing: border-box;
+      background: linear-gradient(180deg, #16224a, #0f1834);
+      border: 1px solid rgba(255,255,255,0.1);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
     }
 
-    body {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: flex-start;
-      gap: 14px;
-      padding: 12px;
-      min-height: 100svh;
-    }
-
-    /* ── Nav + header ─────────────────────────────────────── */
-    .nav {
+    /* ── Pay table ── */
+    #pay {
       width: 100%;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 4px;
+      border-collapse: collapse;
+      font-size: 0.78em;
+      font-variant-numeric: tabular-nums;
+      background: rgba(0,0,0,0.3);
+      border-radius: 12px;
+      overflow: hidden;
     }
-    .nav a { color: rgba(255,255,255,0.45); text-decoration: none; font-size: 0.9em; transition: color .15s; }
-    .nav a:hover { color: #f0c040; }
-    .nav .sep { color: rgba(255,255,255,0.2); }
+    #pay td { padding: 3px 8px; color: #f4d77a; text-align: right; border-left: 1px solid rgba(255,255,255,0.06); }
+    #pay td:first-child { text-align: left; border-left: 0; font-weight: 700; color: #ffe9a8; letter-spacing: 0.3px; }
+    #pay td.col-on { background: rgba(214,40,57,0.55); color: #fff; }
+    #pay tr.win td { background: #f0c040; color: #2a1c00; }
+    #pay tr.win td.col-on { background: #ffd95e; }
 
-    h1 {
-      font-size: clamp(1.5em, 5vw, 2.2em);
-      font-weight: 900;
-      color: #f0c040;
-      text-shadow: 0 2px 8px rgba(240,192,64,0.3);
-      margin-bottom: 4px;
-    }
-
-    /* ── HUD ──────────────────────────────────────────────── */
-    #hud {
-      display: flex;
-      gap: 32px;
-      align-items: center;
-    }
-    .hud-item {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-    }
-    .hud-label {
-      font-size: 0.62em;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-      opacity: 0.45;
-    }
-    .hud-value {
-      font-size: 1.5em;
-      font-weight: 900;
-      color: #ffe066;
-      min-width: 3ch;
-      text-align: center;
-    }
-    #bet-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .bet-btn {
-      width: 26px;
-      height: 26px;
-      border: 1px solid rgba(255,255,255,0.25);
-      background: rgba(255,255,255,0.08);
-      color: #fff;
-      border-radius: 6px;
-      font-size: 1em;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: background 0.1s;
-    }
-    .bet-btn:hover:not(:disabled) { background: rgba(255,255,255,0.18); }
-    .bet-btn:disabled { opacity: 0.25; cursor: default; }
-
-    /* ── Cards ────────────────────────────────────────────── */
-    #cards-area {
-      display: flex;
-      gap: 8px;
-    }
-    .card-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-    }
-    .hold-label {
-      font-size: 0.68em;
-      font-weight: 900;
-      letter-spacing: 2.5px;
-      color: #ffe066;
-      text-shadow: 0 0 8px rgba(255,224,102,0.65);
-      height: 1.2em;
-      line-height: 1.2em;
-      visibility: hidden;
-    }
-    .hold-label.on { visibility: visible; }
-
-    #cards-area .card {
-      position: relative;
-      transition: box-shadow 0.15s ease;
-      flex-shrink: 0;
-    }
-    #cards-area .card.face-up { cursor: pointer; }
-    #cards-area .card.face-down { cursor: default; }
-    #cards-area .card.held {
-      box-shadow: 0 0 0 3px #ffe066, 0 6px 20px rgba(255,224,102,0.35);
-    }
-
-    /* ── Bottom controls ──────────────────────────────────── */
-    #bottom {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-    }
-
-    #action-btn {
-      padding: 11px 44px;
-      font-size: 1em;
-      font-weight: 900;
-      letter-spacing: 2.5px;
-      text-transform: uppercase;
-      background: #c8121e;
-      color: #fff;
-      border: none;
-      border-radius: 10px;
-      cursor: pointer;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
-      transition: background 0.12s, transform 0.1s;
-    }
-    #action-btn:hover { background: #e01520; }
-    #action-btn:active { transform: scale(0.97); }
-
-    #result {
-      font-size: 1em;
-      font-weight: 900;
-      letter-spacing: 1px;
-      min-height: 1.5em;
-      text-align: center;
-      color: #ffe066;
-      text-shadow: 0 0 12px rgba(255,224,102,0.5);
-    }
-
-    #payouts-btn {
-      background: none;
-      border: none;
-      color: rgba(255,255,255,0.35);
-      font-size: 0.72em;
-      letter-spacing: 1.5px;
-      text-transform: uppercase;
-      cursor: pointer;
-      padding: 2px 8px;
-      transition: color 0.15s;
-    }
-    #payouts-btn:hover { color: rgba(255,255,255,0.7); }
-
-    /* ── Payouts modal ────────────────────────────────────── */
-    #modal-backdrop {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.72);
-      align-items: center;
-      justify-content: center;
-      z-index: 100;
-    }
-    #modal-backdrop.show { display: flex; }
-
-    #modal {
-      background: #162030;
-      border: 1px solid rgba(255,255,255,0.12);
-      border-radius: 16px;
-      padding: 24px 28px;
-      min-width: 280px;
-      box-shadow: 0 16px 48px rgba(0,0,0,0.6);
-    }
-    #modal h2 {
-      font-size: 0.75em;
-      letter-spacing: 3px;
-      text-transform: uppercase;
-      opacity: 0.45;
-      margin-bottom: 16px;
-      text-align: center;
-    }
-    #pay-table {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 6px 24px;
-      font-size: 0.85em;
-    }
-    #pay-table .pt-hand { text-align: left;  opacity: 0.7; }
-    #pay-table .pt-pay  { text-align: right; font-weight: 700; opacity: 0.7; }
-    #pay-table .winner .pt-hand,
-    #pay-table .winner .pt-pay {
-      color: #ffe066;
-      opacity: 1;
-      text-shadow: 0 0 10px rgba(255,224,102,0.5);
-    }
-    #modal-note {
-      margin-top: 14px;
-      font-size: 0.7em;
-      opacity: 0.35;
-      text-align: center;
-    }
-    #modal-close {
-      display: block;
-      width: 100%;
-      margin-top: 18px;
-      padding: 9px;
-      background: rgba(255,255,255,0.08);
+    /* ── Cards ── */
+    #cards { display: flex; justify-content: center; gap: var(--gap); margin: 18px 0 8px; }
+    .slot { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+    .slot .card { position: relative; transition: transform 0.15s, box-shadow 0.15s, filter 0.2s; }
+    .slot .card.held { transform: translateY(-6px); box-shadow: 0 0 0 3px #f0c040, 0 10px 18px rgba(0,0,0,0.45); }
+    .slot .card.dim { filter: brightness(0.55) saturate(0.6); }
+    .slot .card.winning { box-shadow: 0 0 0 3px #ffe066, 0 0 22px rgba(255,224,102,0.6); }
+    .slot .card.flip { animation: flip 0.24s ease-out; }
+    @keyframes flip { 0% { transform: rotateY(90deg); } 100% { transform: none; } }
+    .hold {
+      font: inherit; font-size: 0.72em; font-weight: 900; letter-spacing: 1.5px;
+      width: var(--cw); padding: 6px 0; border-radius: 8px;
       border: 1px solid rgba(255,255,255,0.15);
-      color: #fff;
-      border-radius: 8px;
-      font-size: 0.85em;
-      font-weight: 700;
-      letter-spacing: 1.5px;
-      text-transform: uppercase;
+      background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.45);
       cursor: pointer;
-      transition: background 0.12s;
     }
-    #modal-close:hover { background: rgba(255,255,255,0.15); }
+    .hold.on { background: #f0c040; color: #2a1c00; border-color: transparent; }
+    .hold:disabled { cursor: default; opacity: 0.4; }
 
-    /* ── Game over overlay ────────────────────────────────── */
-    #game-over {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.82);
-      align-items: center;
-      justify-content: center;
-      flex-direction: column;
-      gap: 12px;
-      z-index: 200;
-    }
-    #game-over.show { display: flex; }
-    #game-over h2 {
-      font-size: 1.4em;
-      font-weight: 900;
-    }
-    #game-over p {
-      font-size: 0.9em;
-      opacity: 0.6;
-      margin-bottom: 6px;
-    }
-    #game-over button {
-      padding: 10px 32px;
-      border: none;
-      border-radius: 8px;
-      background: #c8121e;
-      color: #fff;
-      font-size: 0.85em;
-      font-weight: 900;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-      cursor: pointer;
-    }
-    #game-over button:hover { background: #e01520; }
+    #result { min-height: 1.5em; margin: 6px 0 2px; text-align: center; font-weight: 900; font-size: 1.15em; letter-spacing: 0.5px; color: rgba(255,255,255,0.7); }
+    #result.win { color: #ffe066; text-shadow: 0 0 14px rgba(255,224,102,0.45); }
+
+    /* ── Controls ── */
+    #controls { display: flex; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; justify-content: center; }
+    .meter { display: flex; flex-direction: column; align-items: center; min-width: 68px; padding: 4px 10px; border-radius: 10px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.08); }
+    .meter .label { font-size: 0.6em; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--ui-muted); }
+    .meter .value { font-weight: 900; font-size: 1.15em; color: #ff6b6b; font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, Consolas, monospace; }
+    #deal { min-width: 120px; font-size: 1.05em; padding: 12px 22px; border-radius: 12px; background: #d62839; color: #fff; border-color: transparent; }
+    #deal:hover { background: #ec3346; }
+    .bump { animation: bump 0.35s ease-out; }
+    @keyframes bump { 50% { transform: scale(1.18); } }
   </style>
 </head>
-<body class="felt-bg">
+<body class="ui no-select">
 
-  <div class="nav">
-    <a href="../index.html">🎮 Game Center</a>
-    <span class="sep">›</span>
-    <span style="color:rgba(255,255,255,0.7)">Video Poker</span>
-  </div>
-  <h1>🃏 Video Poker</h1>
-
-  <div id="hud">
-    <div class="hud-item">
-      <span class="hud-label">Credits</span>
-      <span class="hud-value" id="credits-val">100</span>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🃏</div>
+      <div>
+        <h1>Video Poker</h1>
+        <p class="sub">Jacks or Better · 9/6 full pay</p>
+      </div>
     </div>
-    <div class="hud-item">
-      <span class="hud-label">Bet</span>
-      <div id="bet-row">
-        <button class="bet-btn" id="bet-dn">−</button>
-        <span class="hud-value" id="bet-val">5</span>
-        <button class="bet-btn" id="bet-up">+</button>
+    <div class="stats">
+      <div class="stat"><span class="label">Hands</span><span class="value" id="hands-val">0</span></div>
+      <div class="stat"><span class="label">Best win</span><span class="value" id="best-val">0</span></div>
+      <button class="btn icon" onclick="openModal('help')" title="How to play">?</button>
+    </div>
+  </header>
+
+  <div id="machine">
+    <table id="pay"></table>
+    <div id="cards"></div>
+    <div id="result"></div>
+    <div id="controls">
+      <div class="meter"><span class="label">Credits</span><span class="value" id="credits-val">100</span></div>
+      <button class="btn" id="bet-one" title="Bet one (B)">Bet One</button>
+      <button class="btn" id="bet-max" title="Bet max (M)">Max</button>
+      <div class="meter"><span class="label">Bet</span><span class="value" id="bet-val">5</span></div>
+      <button class="btn" id="deal" title="Deal / Draw (Space)">Deal</button>
+    </div>
+  </div>
+
+  <p class="hint-line">Tap cards (or <kbd>1</kbd>–<kbd>5</kbd>) to hold them, then draw · <kbd>Space</kbd> deal / draw · <kbd>B</kbd> bet one · <kbd>M</kbd> max</p>
+
+  <div class="modal-backdrop" id="help" onclick="if(event.target===this)closeModal('help')">
+    <div class="modal">
+      <h2>How to play</h2>
+      <p>Choose a bet of 1 to 5 credits and deal five cards. Hold the ones you want to keep, then draw to replace the rest. Your final hand is paid from the table at the top; the lit column is your bet.</p>
+      <p>The lowest paying hand is a pair of <b>Jacks or better</b>. A Royal Flush pays 250 per credit, or a 4,000 jackpot at 5 credits, so it pays to bet the max.</p>
+      <p>Run out and the machine refills to 100 credits.</p>
+      <div class="row end">
+        <button class="btn" onclick="resetCredits()">Reset credits</button>
+        <button class="btn primary" onclick="closeModal('help')">Got it</button>
       </div>
     </div>
   </div>
 
-  <div id="cards-area"></div>
-
-  <div id="bottom">
-    <button id="action-btn">Deal</button>
-    <div id="result"></div>
-    <button id="payouts-btn">Payouts</button>
-  </div>
-
-  <!-- Payouts modal -->
-  <div id="modal-backdrop">
-    <div id="modal">
-      <h2>Jacks or Better</h2>
-      <div id="pay-table"></div>
-      <p id="modal-note">Multipliers shown per credit bet.<br>Royal Flush pays 800× at max bet (5).</p>
-      <button id="modal-close">Close</button>
-    </div>
-  </div>
-
-  <!-- Game over -->
-  <div id="game-over">
-    <h2>Out of Credits</h2>
-    <p>Your balance has been reset to 100.</p>
-    <button onclick="resetGame()">Play Again</button>
-  </div>
+  <div class="toast" id="toast"></div>
 
 <script>
 'use strict';
 
-// ── Constants ──────────────────────────────────────────────────────────────
 const RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
 const SUITS = ['♠','♥','♦','♣'];
-const RED   = new Set([1, 2]); // hearts, diamonds
-
-const PAY_TABLE = [
-  { hand: 'Royal Flush',      pay: 250, royalBonus: true },
-  { hand: 'Straight Flush',   pay: 50  },
-  { hand: 'Four of a Kind',   pay: 25  },
-  { hand: 'Full House',       pay: 9   },
-  { hand: 'Flush',            pay: 6   },
-  { hand: 'Straight',         pay: 4   },
-  { hand: 'Three of a Kind',  pay: 3   },
-  { hand: 'Two Pair',         pay: 2   },
-  { hand: 'Jacks or Better',  pay: 1   },
+const PAY = [
+  ['Royal Flush', 250], ['Straight Flush', 50], ['Four of a Kind', 25], ['Full House', 9], ['Flush', 6],
+  ['Straight', 4], ['Three of a Kind', 3], ['Two Pair', 2], ['Jacks or Better', 1],
 ];
 
-const STORAGE_KEY = 'vp_credits';
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
 
-// ── State ──────────────────────────────────────────────────────────────────
-let deck        = [];
-let hand        = Array(5).fill(null);
-let held        = Array(5).fill(false);
-let credits     = loadCredits();
-let bet         = 5;
-let phase       = 'idle';
-let lastWinner  = null;
+let credits = +store.get('vp_credits', 100) > 0 ? +store.get('vp_credits', 100) : 100;
+let bet = Math.min(5, Math.max(1, +store.get('vp_bet', 5) || 5));
+let deck = [], hand = [], held = [false, false, false, false, false];
+let phase = 'idle';        /* idle · dealt · drawn */
+let winner = null, winIdx = [];
+let stats = store.get('vp_stats', { hands: 0, best: 0 });
+let busy = false;
 
-// ── Storage ────────────────────────────────────────────────────────────────
-function loadCredits() {
-  const saved = parseInt(localStorage.getItem(STORAGE_KEY), 10);
-  return (saved > 0) ? saved : 100;
-}
+const payFor = (name, b) => { const row = PAY.find(r => r[0] === name); if (!row) return 0; return name === 'Royal Flush' && b === 5 ? 4000 : row[1] * b; };
 
-function saveCredits() {
-  localStorage.setItem(STORAGE_KEY, credits);
-}
-
-// ── Deck ───────────────────────────────────────────────────────────────────
-function makeCard(ri, si) {
-  return { ri, si, rank: RANKS[ri], suit: SUITS[si],
-           red: RED.has(si), value: ri + 2 };
-}
-
-function freshDeck() {
+function shuffled() {
   const d = [];
-  for (let s = 0; s < 4; s++)
-    for (let r = 0; r < 13; r++)
-      d.push(makeCard(r, s));
+  for (let s = 0; s < 4; s++) for (let r = 0; r < 13; r++) d.push({ r, s });
+  for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
   return d;
 }
 
-function shuffle(d) {
-  for (let i = d.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [d[i], d[j]] = [d[j], d[i]];
-  }
-  return d;
-}
-
-// ── Hand evaluation ────────────────────────────────────────────────────────
-function evalHand(cards) {
-  const vals  = cards.map(c => c.value).sort((a, b) => a - b);
-  const suits = cards.map(c => c.si);
-
+/* returns the hand's name and which cards make it */
+function evaluate(cards) {
+  const vals = cards.map(c => c.r + 2);
   const cnt = {};
   vals.forEach(v => cnt[v] = (cnt[v] || 0) + 1);
-  const groups = Object.values(cnt).sort((a, b) => b - a);
-
-  const isFlush    = new Set(suits).size === 1;
-  const uniq       = [...new Set(vals)];
-  let   isStraight = uniq.length === 5 && vals[4] - vals[0] === 4;
-  if (!isStraight && uniq.length === 5 &&
-      vals[0]===2 && vals[1]===3 && vals[2]===4 &&
-      vals[3]===5 && vals[4]===14) isStraight = true;
-  const isRoyal = isFlush && isStraight && vals[0] === 10;
-
-  if (isRoyal)                            return 'Royal Flush';
-  if (isFlush && isStraight)              return 'Straight Flush';
-  if (groups[0] === 4)                    return 'Four of a Kind';
-  if (groups[0] === 3 && groups[1] === 2) return 'Full House';
-  if (isFlush)                            return 'Flush';
-  if (isStraight)                         return 'Straight';
-  if (groups[0] === 3)                    return 'Three of a Kind';
-  if (groups[0] === 2 && groups[1] === 2) return 'Two Pair';
-  if (groups[0] === 2) {
-    const pairVal = +Object.keys(cnt).find(k => cnt[k] === 2);
-    if (pairVal >= 11) return 'Jacks or Better';
-  }
-  return null;
-}
-
-function getPayout(handName, bet) {
-  const row = PAY_TABLE.find(r => r.hand === handName);
-  if (!row) return 0;
-  if (row.royalBonus && bet === 5) return 800 * bet;
-  return row.pay * bet;
+  const groups = Object.entries(cnt).sort((a, b) => b[1] - a[1] || b[0] - a[0]);
+  const sorted = [...vals].sort((a, b) => a - b);
+  const flush = cards.every(c => c.s === cards[0].s);
+  const uniq = groups.length === 5;
+  const straight = uniq && (sorted[4] - sorted[0] === 4 || sorted.join() === '2,3,4,5,14');
+  const all = [0, 1, 2, 3, 4];
+  const of = v => all.filter(i => vals[i] === +v);
+  if (flush && straight && sorted[0] === 10) return ['Royal Flush', all];
+  if (flush && straight) return ['Straight Flush', all];
+  if (groups[0][1] === 4) return ['Four of a Kind', of(groups[0][0])];
+  if (groups[0][1] === 3 && groups[1][1] === 2) return ['Full House', all];
+  if (flush) return ['Flush', all];
+  if (straight) return ['Straight', all];
+  if (groups[0][1] === 3) return ['Three of a Kind', of(groups[0][0])];
+  if (groups[0][1] === 2 && groups[1][1] === 2) return ['Two Pair', [...of(groups[0][0]), ...of(groups[1][0])]];
+  if (groups[0][1] === 2 && +groups[0][0] >= 11) return ['Jacks or Better', of(groups[0][0])];
+  return [null, []];
 }
 
 // ── Layout ─────────────────────────────────────────────────────────────────
 function calcLayout() {
-  const avail = Math.min(window.innerWidth - 24, 460);
-  const cw    = Math.floor(Math.min((avail - 32) / 5, 82));
-  const ch    = Math.floor(cw * 1.4);
-  const cr    = Math.max(4, Math.round(cw * 0.1));
-  const fs    = Math.max(9,  Math.round(cw * 0.17));
-  const fsLg  = Math.max(14, Math.round(cw * 0.35));
-  const root  = document.documentElement;
-  root.style.setProperty('--cw',    cw   + 'px');
-  root.style.setProperty('--ch',    ch   + 'px');
-  root.style.setProperty('--cr',    cr   + 'px');
-  root.style.setProperty('--fs',    fs   + 'px');
-  root.style.setProperty('--fs-lg', fsLg + 'px');
+  const avail = Math.min(document.documentElement.clientWidth - 24, 560) - 28;
+  const gap = avail < 360 ? 6 : 10;
+  const cw = Math.floor(Math.min((avail - gap * 4) / 5, 96));
+  const r = document.documentElement.style;
+  r.setProperty('--gap', gap + 'px');
+  r.setProperty('--cw', cw + 'px'); r.setProperty('--ch', Math.floor(cw * 1.4) + 'px');
+  r.setProperty('--cr', Math.max(4, Math.round(cw * 0.09)) + 'px');
+  r.setProperty('--fs', Math.max(11, Math.round(cw * 0.21)) + 'px'); r.setProperty('--fs-lg', Math.max(16, Math.round(cw * 0.4)) + 'px');
 }
 
-// ── Pay table render (into modal) ──────────────────────────────────────────
-function renderPayTable(winner) {
-  const el = document.getElementById('pay-table');
-  el.innerHTML = PAY_TABLE.map(row => {
-    const payStr = row.royalBonus ? '250 / 800' : String(row.pay);
-    const win    = winner === row.hand;
-    return `<div class="pt-hand${win ? ' winner' : ''}">${row.hand}</div>` +
-           `<div class="pt-pay${win  ? ' winner' : ''}">${payStr}</div>`;
-  }).join('');
+// ── Rendering ──────────────────────────────────────────────────────────────
+function renderPay() {
+  document.getElementById('pay').innerHTML = PAY.map(([name, p]) =>
+    `<tr class="${name === winner ? 'win' : ''}"><td>${name.toUpperCase()}</td>` +
+    [1, 2, 3, 4, 5].map(b => `<td class="${b === bet ? 'col-on' : ''}">${payFor(name, b).toLocaleString()}</td>`).join('') + '</tr>'
+  ).join('');
 }
 
-// ── Card element ───────────────────────────────────────────────────────────
-function cardEl(card, faceUp) {
+function cardEl(c, up) {
   const el = document.createElement('div');
-  if (faceUp) {
-    const c = card.red ? 'red' : 'black';
-    el.className = 'card face-up';
-    el.innerHTML =
-      `<div class="card-corner tl ${c}">` +
-        `<span class="card-rank">${card.rank}</span>` +
-        `<span class="card-suit">${card.suit}</span>` +
-      `</div>` +
-      `<div class="card-center ${c}">${card.suit}</div>` +
-      `<div class="card-corner br ${c}">` +
-        `<span class="card-rank">${card.rank}</span>` +
-        `<span class="card-suit">${card.suit}</span>` +
-      `</div>`;
-  } else {
-    el.className = 'card face-down';
-  }
+  if (!up) { el.className = 'card face-down'; return el; }
+  const k = c.s === 1 || c.s === 2 ? 'red' : 'black';
+  el.className = 'card face-up';
+  el.innerHTML =
+    `<div class="card-corner tl ${k}"><span class="card-rank">${RANKS[c.r]}</span><span class="card-suit">${SUITS[c.s]}</span></div>` +
+    `<div class="card-center ${k}">${SUITS[c.s]}</div>` +
+    `<div class="card-corner br ${k}"><span class="card-rank">${RANKS[c.r]}</span><span class="card-suit">${SUITS[c.s]}</span></div>`;
   return el;
 }
 
-// ── Render hand ────────────────────────────────────────────────────────────
-function renderHand(faceDownMask = []) {
-  const area = document.getElementById('cards-area');
+function renderCards(down = [], flipped = []) {
+  const area = document.getElementById('cards');
   area.innerHTML = '';
   for (let i = 0; i < 5; i++) {
-    const wrap = document.createElement('div');
-    wrap.className = 'card-wrap';
-
-    const lbl = document.createElement('div');
-    lbl.className = 'hold-label' + (held[i] ? ' on' : '');
-    lbl.textContent = 'HOLD';
-
-    const isDown = faceDownMask.includes(i);
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    const isDown = down.includes(i) || !hand[i];
     const el = cardEl(hand[i], !isDown);
     if (held[i] && !isDown) el.classList.add('held');
-    if (phase === 'dealt' && !isDown)
-      el.addEventListener('click', () => toggleHold(i));
-
-    wrap.appendChild(el);
-    wrap.appendChild(lbl);
-    area.appendChild(wrap);
+    if (flipped.includes(i) && !isDown) el.classList.add('flip');
+    if (phase === 'drawn' && winner) el.classList.add(winIdx.includes(i) ? 'winning' : 'dim');
+    el.addEventListener('click', () => toggleHold(i));
+    const b = document.createElement('button');
+    b.className = 'hold' + (held[i] ? ' on' : '');
+    b.textContent = held[i] ? 'HELD' : 'HOLD';
+    b.disabled = phase !== 'dealt';
+    b.addEventListener('click', () => toggleHold(i));
+    slot.append(el, b);
+    area.appendChild(slot);
   }
 }
+
+function updateHUD() {
+  document.getElementById('credits-val').textContent = credits.toLocaleString();
+  document.getElementById('bet-val').textContent = bet;
+  document.getElementById('hands-val').textContent = stats.hands.toLocaleString();
+  document.getElementById('best-val').textContent = stats.best.toLocaleString();
+  const betting = phase !== 'dealt' && !busy;
+  document.getElementById('bet-one').disabled = !betting;
+  document.getElementById('bet-max').disabled = !betting || bet === 5;
+  document.getElementById('deal').textContent = phase === 'dealt' ? 'Draw' : 'Deal';
+  document.getElementById('deal').disabled = busy;
+  renderPay();
+  store.set('vp_credits', credits);
+  store.set('vp_bet', bet);
+}
+
+function setResult(msg, win) {
+  const r = document.getElementById('result');
+  r.textContent = msg;
+  r.className = win ? 'win' : '';
+}
+
+// ── Play ───────────────────────────────────────────────────────────────────
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function toggleHold(i) {
-  if (phase !== 'dealt') return;
+  if (phase !== 'dealt' || busy) return;
   held[i] = !held[i];
-  renderHand();
+  renderCards();
 }
 
-// ── HUD ────────────────────────────────────────────────────────────────────
-function updateHUD() {
-  document.getElementById('credits-val').textContent = credits;
-  document.getElementById('bet-val').textContent     = bet;
-  document.getElementById('bet-dn').disabled = bet <= 1 || phase === 'dealt';
-  document.getElementById('bet-up').disabled = bet >= 5 || phase !== 'idle';
+function betOne() {
+  if (phase === 'dealt' || busy) return;
+  bet = bet >= 5 ? 1 : bet + 1;
+  clearResult();
+  updateHUD();
 }
+function betMax() {
+  if (phase === 'dealt' || busy) return;
+  bet = 5;
+  clearResult();
+  updateHUD();
+  deal();
+}
+function clearResult() { if (phase === 'drawn') { winner = null; winIdx = []; setResult(''); renderCards(); } }
 
-// ── Deal ───────────────────────────────────────────────────────────────────
-function deal() {
-  if (credits < bet) { showGameOver(); return; }
+async function deal() {
+  if (busy) return;
+  if (credits < 1) { credits = 100; toast('Machine refilled: 100 credits'); }
+  if (credits < bet) { bet = credits; toast(`Bet lowered to ${bet}`); }
   credits -= bet;
-  saveCredits();
-  deck       = shuffle(freshDeck());
-  hand       = deck.splice(0, 5);
-  held       = Array(5).fill(false);
-  phase      = 'dealt';
-  lastWinner = null;
-  document.getElementById('result').textContent    = '';
-  document.getElementById('action-btn').textContent = 'Draw';
-  renderHand();
+  deck = shuffled();
+  hand = deck.splice(0, 5);
+  held = [false, false, false, false, false];
+  winner = null; winIdx = [];
+  phase = 'dealt';
+  busy = true;
+  setResult('');
   updateHUD();
-}
-
-// ── Draw ───────────────────────────────────────────────────────────────────
-function draw() {
-  for (let i = 0; i < 5; i++)
-    if (!held[i]) hand[i] = deck.splice(0, 1)[0];
-  phase = 'drawn';
-  renderHand();
-
-  lastWinner   = evalHand(hand);
-  const payout = getPayout(lastWinner, bet);
-  credits     += payout;
-  saveCredits();
-
-  let msg = '';
-  if (lastWinner && payout > 0) {
-    msg = payout === bet ? `${lastWinner} — Push` : `${lastWinner}  +${payout}`;
-  } else {
-    msg = 'No win — deal again';
+  renderCards([0, 1, 2, 3, 4]);
+  for (let i = 0; i < 5; i++) {
+    await sleep(70);
+    renderCards([0, 1, 2, 3, 4].filter(j => j > i), [i]);
   }
-  document.getElementById('result').textContent    = msg;
-  document.getElementById('action-btn').textContent = 'Deal';
-  updateHUD();
-
-  if (credits < 1) setTimeout(showGameOver, 1400);
-}
-
-// ── Action button ──────────────────────────────────────────────────────────
-document.getElementById('action-btn').addEventListener('click', () => {
-  if (phase === 'idle' || phase === 'drawn') deal();
-  else if (phase === 'dealt') draw();
-});
-
-// ── Bet controls ───────────────────────────────────────────────────────────
-document.getElementById('bet-dn').addEventListener('click', () => {
-  if (bet > 1 && phase !== 'dealt') { bet--; updateHUD(); }
-});
-document.getElementById('bet-up').addEventListener('click', () => {
-  if (bet < 5 && phase !== 'dealt') { bet++; updateHUD(); }
-});
-
-// ── Payouts modal ──────────────────────────────────────────────────────────
-document.getElementById('payouts-btn').addEventListener('click', () => {
-  renderPayTable(lastWinner);
-  document.getElementById('modal-backdrop').classList.add('show');
-});
-document.getElementById('modal-close').addEventListener('click', () => {
-  document.getElementById('modal-backdrop').classList.remove('show');
-});
-document.getElementById('modal-backdrop').addEventListener('click', e => {
-  if (e.target === e.currentTarget)
-    document.getElementById('modal-backdrop').classList.remove('show');
-});
-
-// ── Game over ──────────────────────────────────────────────────────────────
-function showGameOver() {
-  document.getElementById('game-over').classList.add('show');
-}
-
-function resetGame() {
-  credits    = 100;
-  bet        = 5;
-  phase      = 'idle';
-  lastWinner = null;
-  hand       = Array(5).fill(null);
-  held       = Array(5).fill(false);
-  saveCredits();
-  document.getElementById('game-over').classList.remove('show');
-  document.getElementById('result').textContent    = '';
-  document.getElementById('action-btn').textContent = 'Deal';
-  hand = shuffle(freshDeck()).slice(0, 5);
-  renderHand([0,1,2,3,4]);
+  busy = false;
+  const [name] = evaluate(hand);
+  if (name) setResult(name + '!', true);
   updateHUD();
 }
 
-// ── Init ───────────────────────────────────────────────────────────────────
+async function draw() {
+  if (busy) return;
+  busy = true;
+  const swap = [0, 1, 2, 3, 4].filter(i => !held[i]);
+  swap.forEach(i => hand[i] = deck.shift());
+  phase = 'drawn';
+  setResult('');
+  renderCards(swap);
+  for (let k = 0; k < swap.length; k++) {
+    await sleep(90);
+    renderCards(swap.slice(k + 1), [swap[k]]);
+  }
+  [winner, winIdx] = evaluate(hand);
+  const pay = payFor(winner, bet);
+  credits += pay;
+  stats.hands++;
+  if (pay > stats.best) stats.best = pay;
+  store.set('vp_stats', stats);
+  busy = false;
+  renderCards();
+  if (pay) {
+    setResult(`${winner}  ·  win ${pay.toLocaleString()}`, true);
+    const m = document.getElementById('credits-val');
+    m.classList.remove('bump'); void m.offsetWidth; m.classList.add('bump');
+  } else setResult('No win');
+  updateHUD();
+  if (credits < 1) setTimeout(() => toast('Out of credits: the next deal refills the machine'), 600);
+}
+
+function action() { if (phase === 'dealt') draw(); else deal(); }
+
+function resetCredits() { if (phase === 'dealt') return; credits = 100; stats = { hands: 0, best: 0 }; store.set('vp_stats', stats); updateHUD(); toast('Credits reset to 100'); }
+
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+let toastT;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+document.getElementById('deal').addEventListener('click', action);
+document.getElementById('bet-one').addEventListener('click', betOne);
+document.getElementById('bet-max').addEventListener('click', betMax);
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.querySelector('.modal-backdrop.show')) { if (e.key === 'Escape') closeModal('help'); return; }
+  const k = e.key.toLowerCase();
+  if (k === ' ' || k === 'enter') { e.preventDefault(); action(); }
+  else if (k >= '1' && k <= '5') toggleHold(+k - 1);
+  else if (k === 'b') betOne();
+  else if (k === 'm') betMax();
+});
+let rt;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(calcLayout, 60); });
+
 calcLayout();
-window.addEventListener('resize', calcLayout);
 updateHUD();
-hand = shuffle(freshDeck()).slice(0, 5);
-renderHand([0,1,2,3,4]);
+renderCards([0, 1, 2, 3, 4]);
+setResult('Press Deal to play');
 </script>
 </body>
 </html>
