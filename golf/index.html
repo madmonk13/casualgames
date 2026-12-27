@@ -2,554 +2,351 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#145233">
 <title>Golf Solitaire</title>
+<link rel="stylesheet" href="../shared/ui.css">
 <link rel="stylesheet" href="../shared/cards.css">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --ui-max: 720px;
+  --ui-panel: rgba(0,0,0,0.24);
+  --ui-panel-2: rgba(0,0,0,0.26);
+  --ui-panel-hover: rgba(0,0,0,0.38);
+  --ui-line: rgba(255,255,255,0.12);
+}
+#table { width: 100%; max-width: var(--ui-max); display: flex; flex-direction: column; align-items: center; gap: 18px; }
+#tableau { display: flex; gap: var(--gap); justify-content: center; width: 100%; }
+.column { position: relative; width: var(--cw); flex-shrink: 0; }
+.column .card { position: absolute; left: 0; }
+.column .card.valid { cursor: pointer; }
+.column .card:not(.valid) { cursor: default; }
 
-body {
-  color: #fff;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-height: 100vh;
-  padding: 14px 10px 32px;
-  gap: 10px;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
+#piles-row { display: flex; gap: 28px; align-items: flex-start; justify-content: center; }
+.pile { position: relative; width: var(--cw); height: var(--ch); }
+.pile .card, .pile .card-slot { position: absolute; inset: 0; }
+.pile-label { margin-top: 6px; text-align: center; font-size: 0.68em; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: rgba(255,255,255,0.45); }
+#stock-pile .card { cursor: pointer; }
+#stock-pile .card:hover { transform: translateY(-2px); }
+.stock-n {
+  position: absolute; inset: 0; z-index: 3;
+  display: flex; align-items: center; justify-content: center;
+  font-size: calc(var(--ch) * 0.2); font-weight: 900; color: #fff;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+  pointer-events: none;
 }
+#waste-pile .under { transform: rotate(-6deg) translate(-6px, 2px); opacity: 0.9; }
 
-.nav {
-  width: 100%;
-  max-width: 700px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
+#status { min-height: 1.4em; margin-top: 12px; text-align: center; font-size: 0.85em; font-weight: 600; color: rgba(255,255,255,0.62); }
+#status.go { color: var(--ui-accent); }
+.run {
+  position: fixed; left: 50%; top: 40%; z-index: 500;
+  transform: translate(-50%, -50%);
+  font-size: 1.6em; font-weight: 900; color: var(--ui-accent);
+  text-shadow: 0 2px 12px rgba(0,0,0,0.5);
+  pointer-events: none;
+  animation: run 0.9s ease-out forwards;
 }
-.nav a { color: rgba(255,255,255,0.45); text-decoration: none; font-size: 0.9em; transition: color .15s; }
-.nav a:hover { color: #f0c040; }
-.nav .sep { color: rgba(255,255,255,0.2); }
-
-h1 {
-  font-size: clamp(1.5em, 5vw, 2.2em);
-  font-weight: 900;
-  color: #f0c040;
-  text-shadow: 0 2px 8px rgba(240,192,64,0.3);
-  margin-top: 2px;
-}
-
-/* ── HUD ── */
-#hud {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-.hud-stat {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-}
-.hud-val {
-  font-size: 1.5em;
-  font-weight: 800;
-  line-height: 1;
-}
-.hud-lbl {
-  font-size: 0.68em;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  color: rgba(255,255,255,0.4);
-}
-.hud-divider { width: 1px; height: 32px; background: rgba(255,255,255,0.12); }
-
-/* ── Table ── */
-#table {
-  width: min(700px, 100vw - 16px);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-/* ── Tableau ── */
-#tableau {
-  display: flex;
-  gap: 6px;
-  justify-content: center;
-}
-
-.column {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  position: relative;
-}
-
-/* ── Cards (layout only — visuals from shared/cards.css) ── */
-.card { position: relative; }
-
-/* ── Piles row ── */
-#piles-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 16px;
-  padding: 0 4px;
-}
-.pile-label {
-  font-size: 0.65em;
-  letter-spacing: 1.5px;
-  text-transform: uppercase;
-  color: rgba(255,255,255,0.35);
-  text-align: center;
-  margin-top: 5px;
-}
-
-/* ── Buttons ── */
-.btn-row {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-}
-.btn {
-  background: #1a2e1a;
-  color: #aaa;
-  border: 1px solid #2e4e2e;
-  border-radius: 8px;
-  padding: 9px 18px;
-  font-size: 0.88em;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-}
-.btn:hover:not(:disabled) { background: #264026; color: #fff; }
-.btn:disabled { opacity: 0.3; cursor: not-allowed; }
-
-/* ── Overlay ── */
-#overlay {
-  display: none;
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.78);
-  align-items: center;
-  justify-content: center;
-  z-index: 50;
-}
-#overlay.show { display: flex; }
-#overlay-box {
-  background: #0e1e10;
-  border: 2px solid #2a5a2a;
-  border-radius: 18px;
-  padding: 32px 44px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 240px;
-}
-#ov-icon  { font-size: 3em; line-height: 1; }
-#ov-title { font-size: 1.5em; font-weight: 800; }
-#ov-msg   { font-size: 0.9em; color: rgba(255,255,255,0.55); }
-#overlay-box button {
-  margin-top: 8px;
-  background: #2a7a3a;
-  color: #fff;
-  border: none;
-  border-radius: 10px;
-  padding: 12px 28px;
-  font-size: 1em;
-  cursor: pointer;
-  transition: background 0.12s;
-}
-#overlay-box button:hover { background: #3a9a4a; }
-
-/* ── Help modal ── */
-#help-backdrop {
-  display: none; position: fixed; inset: 0;
-  background: rgba(0,0,0,0.72);
-  align-items: center; justify-content: center; z-index: 400;
-}
-#help-backdrop.show { display: flex; }
-#help-box {
-  background: linear-gradient(145deg,#1e2d3d,#162030);
-  border: 1px solid rgba(255,255,255,0.12);
-  border-radius: 16px; padding: 28px 32px;
-  max-width: min(420px, 90vw); width: 100%;
-  box-shadow: 0 16px 48px rgba(0,0,0,0.6);
-}
-#help-box h2 { font-size: 1.1em; font-weight: 900; color: #f0c040; margin-bottom: 14px; }
-#help-box p  { font-size: 0.85em; color: rgba(255,255,255,0.7); line-height: 1.65; margin-bottom: 10px; }
-#help-box p:last-of-type { margin-bottom: 18px; }
-#help-close {
-  display: block; width: 100%; padding: 9px;
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.15);
-  color: #fff; border-radius: 8px;
-  font-size: 0.85em; font-weight: 700;
-  letter-spacing: 1.5px; text-transform: uppercase;
-  cursor: pointer; transition: background 0.12s;
-}
-#help-close:hover { background: rgba(255,255,255,0.15); }
-
-/* ── Status ── */
-#status {
-  font-size: 0.78em;
-  color: rgba(255,255,255,0.38);
-  min-height: 1em;
-  text-align: center;
-}
+@keyframes run { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.8); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -90%); } }
+.flyer { position: fixed; z-index: 400; pointer-events: none; transition: transform 0.22s cubic-bezier(.3,.7,.4,1); }
 </style>
 </head>
-<body class="felt-bg">
+<body class="ui no-select felt-bg">
 
-<div class="nav">
-  <a href="../index.html">🎮 Game Center</a>
-  <span class="sep">›</span>
-  <span style="color:rgba(255,255,255,0.7)">Golf Solitaire</span>
-</div>
-<h1>⛳ Golf</h1>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">⛳</div>
+    <div>
+      <h1>Golf</h1>
+      <p class="sub">Solitaire · one up or one down</p>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat accent"><span class="label">Left</span><span class="value" id="hud-left">35</span></div>
+    <div class="stat"><span class="label">Stock</span><span class="value" id="hud-stock">16</span></div>
+    <div class="stat"><span class="label">Run</span><span class="value" id="hud-run">0</span></div>
+    <div class="stat"><span class="label">Wins</span><span class="value" id="hud-wins">0</span></div>
+  </div>
+</header>
 
-<div id="hud">
-  <div class="hud-stat">
-    <span class="hud-val" id="hud-left">35</span>
-    <span class="hud-lbl">Cards Left</span>
-  </div>
-  <div class="hud-divider"></div>
-  <div class="hud-stat">
-    <span class="hud-val" id="hud-stock">16</span>
-    <span class="hud-lbl">In Stock</span>
-  </div>
-  <div class="hud-divider"></div>
-  <div class="hud-stat">
-    <span class="hud-val" id="hud-wins">0</span>
-    <span class="hud-lbl">Wins</span>
-  </div>
+<div class="actions">
+  <button class="btn primary" onclick="newGame()">New Game</button>
+  <button class="btn" id="btn-undo" onclick="doUndo()" disabled title="Undo (U)">↩ Undo</button>
+  <span class="grow"></span>
+  <button class="btn icon ghost" onclick="openModal('help')" title="How to play">?</button>
 </div>
 
 <div id="table">
   <div id="tableau"></div>
   <div id="piles-row">
-    <div>
-      <div id="stock-pile"></div>
-      <div class="pile-label">Stock</div>
-    </div>
-    <div>
-      <div id="waste-pile"></div>
-      <div class="pile-label">Waste</div>
-    </div>
-  </div>
-</div>
-
-<div class="btn-row">
-  <button class="btn" id="btn-undo" onclick="doUndo()" disabled>↩ Undo</button>
-  <button class="btn" onclick="newGame()">↺ New Game</button>
-  <button class="btn" onclick="document.getElementById('help-backdrop').classList.add('show')">? Help</button>
-</div>
-
-<div id="help-backdrop" onclick="if(event.target===this)this.classList.remove('show')">
-  <div id="help-box">
-    <h2>⛳ How to Play Golf Solitaire</h2>
-    <p>Seven columns of five cards are dealt face-up. Flip cards from the stock onto the waste pile one at a time.</p>
-    <p>You can remove any top card from the tableau if it is one rank higher or lower than the current waste card — suit doesn't matter. Aces and Kings wrap (A plays on K and vice versa).</p>
-    <p>Chain as many cards as possible in a single run to clear the board. The game is won when all 35 tableau cards have been moved to the waste. If the stock runs out and no tableau card plays, the game is over.</p>
-    <button id="help-close" onclick="document.getElementById('help-backdrop').classList.remove('show')">Got it</button>
+    <div><div class="pile" id="stock-pile"></div><div class="pile-label">Stock</div></div>
+    <div><div class="pile" id="waste-pile"></div><div class="pile-label">Waste</div></div>
   </div>
 </div>
 <div id="status"></div>
+<p class="hint-line">Tap a glowing card to play it · tap the stock for a new card · <kbd>Space</kbd> draw · <kbd>U</kbd> undo</p>
 
-<div id="overlay">
-  <div id="overlay-box">
-    <div id="ov-icon"></div>
-    <div id="ov-title"></div>
-    <div id="ov-msg"></div>
-    <button onclick="newGame()">Play Again</button>
+<div class="modal-backdrop" id="help" onclick="if(event.target===this)closeModal('help')">
+  <div class="modal">
+    <h2>How to play</h2>
+    <p>Seven columns of five cards are dealt face up, with one card on the waste pile.</p>
+    <p>Play the bottom card of any column onto the waste if it is <b>one rank higher or lower</b> than the waste card. Suit doesn't matter, and Aces and Kings wrap round (A–K–Q or 2–A–K both work).</p>
+    <p>When nothing plays, turn a card from the stock. String long runs together: a run of 5 or more gets a cheer. Clear all 35 cards to win; it's over when the stock is empty and nothing plays.</p>
+    <p><b>Score</b> is golf style: the cards left in the columns, lower is better. Clear the board and every card still in the stock counts one under par.</p>
+    <div class="row end"><button class="btn primary" onclick="closeModal('help')">Got it</button></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="end">
+  <div class="modal center">
+    <div class="emoji" id="ov-icon"></div>
+    <h2 id="ov-title"></h2>
+    <p id="ov-msg"></p>
+    <div class="row">
+      <button class="btn" id="ov-undo" onclick="doUndo()">↩ Undo</button>
+      <button class="btn primary" onclick="newGame()">Play again</button>
+    </div>
   </div>
 </div>
 
 <script>
-// ── CONSTANTS ─────────────────────────────────────────────────────────────────
-const SUITS      = ['♠','♥','♦','♣'];
-const SUIT_RED   = new Set(['♥','♦']);
-const RANKS      = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
-const RANK_VAL   = Object.fromEntries(RANKS.map((r,i) => [r, i]));
+const SUITS = ['♠','♥','♦','♣'];
+const RANKS = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
 
-// ── SIZING ────────────────────────────────────────────────────────────────────
-function computeSizes() {
-  const tableW  = Math.min(700, window.innerWidth - 16);
-  const cols    = 7;
-  const gap     = 6;
-  const cw      = Math.floor((tableW - gap * (cols - 1)) / cols);
-  const ch      = Math.round(cw * 1.4);
-  const fs      = Math.max(9,  Math.round(cw * 0.20));
-  const fsLg    = Math.max(14, Math.round(cw * 0.38));
-  const overlap = Math.round(ch * 0.40);
-  document.documentElement.style.setProperty('--cw',    cw    + 'px');
-  document.documentElement.style.setProperty('--ch',    ch    + 'px');
-  document.documentElement.style.setProperty('--fs',    fs    + 'px');
-  document.documentElement.style.setProperty('--fs-lg', fsLg  + 'px');
-  return { cw, ch, overlap };
-}
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const SAVE = 'golf_game';
 
-// ── STATE ─────────────────────────────────────────────────────────────────────
-let tableau = [];   // 7 arrays of card objects (index 0 = bottom, last = top)
-let stock   = [];   // face-down draw pile
-let waste   = [];   // face-up played pile
-let history = [];   // for undo: [{tableau, stock, waste}]
-let wins    = parseInt(localStorage.getItem('golf_wins') || '0');
+let tableau = [], stock = [], waste = [], history = [];
+let run = 0, bestRun = 0;
+let wins = store.get('golf_wins', 0) | 0;
 let gameOver = false;
-
-function makeCard(rank, suit) {
-  return { rank, suit, red: SUIT_RED.has(suit) };
-}
+let busy = false;   /* a card is in flight */
+let L = {};
 
 function shuffleDeck() {
   const deck = [];
-  for (const s of SUITS) for (const r of RANKS) deck.push(makeCard(r, s));
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
+  for (let s = 0; s < 4; s++) for (let r = 0; r < 13; r++) deck.push([r, s]);
+  for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
   return deck;
 }
 
+function computeSizes() {
+  const tableW = Math.min(720, document.documentElement.clientWidth - 24);
+  const gap = tableW < 420 ? 5 : 8;
+  const cw = Math.min(84, Math.floor((tableW - gap * 6) / 7));
+  const ch = Math.round(cw * 1.4);
+  /* columns overlap less when there's room below */
+  const room = window.innerHeight - 330;
+  const overlap = Math.max(Math.round(ch * 0.26), Math.min(Math.round(ch * 0.42), Math.floor((room - ch) / 4)));
+  const r = document.documentElement.style;
+  r.setProperty('--gap', gap + 'px');
+  r.setProperty('--cw', cw + 'px');
+  r.setProperty('--ch', ch + 'px');
+  r.setProperty('--cr', Math.max(4, Math.round(cw * 0.09)) + 'px');
+  r.setProperty('--fs', Math.max(10, Math.round(cw * 0.21)) + 'px');
+  r.setProperty('--fs-lg', Math.max(14, Math.round(cw * 0.38)) + 'px');
+  L = { cw, ch, overlap };
+}
+
 function newGame() {
-  closeOverlay();
+  closeModal('end');
   const deck = shuffleDeck();
-  // Deal 7 columns × 5 cards
   tableau = Array.from({ length: 7 }, () => []);
-  for (let row = 0; row < 5; row++)
-    for (let col = 0; col < 7; col++)
-      tableau[col].push(deck[row * 7 + col]);
-  // Remaining 17 cards: 1 to waste, rest to stock
+  for (let row = 0; row < 5; row++) for (let col = 0; col < 7; col++) tableau[col].push(deck[row * 7 + col]);
   waste = [deck[35]];
-  stock = deck.slice(36);   // 16 cards
-  history  = [];
-  gameOver = false;
-  updateHUD();
+  stock = deck.slice(36);
+  history = []; run = 0; bestRun = 0; gameOver = false;
   render();
+  save();
 }
 
-// ── RULES ─────────────────────────────────────────────────────────────────────
+// ── Rules ──────────────────────────────────────────────────────────────────
 function canPlay(card) {
-  if (!waste.length) return false;
-  const top  = RANK_VAL[waste[waste.length - 1].rank];
-  const val  = RANK_VAL[card.rank];
-  const diff = Math.abs(top - val);
-  // Wraps: A(0) ↔ K(12)
-  return diff === 1 || diff === 12;
+  if (!waste.length || !card) return false;
+  const d = Math.abs(waste[waste.length - 1][0] - card[0]);
+  return d === 1 || d === 12;
 }
+const tops = () => tableau.map(c => c[c.length - 1]);
+const hasAnyMove = () => tops().some(canPlay);
+const left = () => tableau.reduce((s, c) => s + c.length, 0);
 
-function hasAnyMove() {
-  for (const col of tableau) {
-    if (col.length && canPlay(col[col.length - 1])) return true;
-  }
-  return false;
-}
+// ── Actions ────────────────────────────────────────────────────────────────
+function snap() { return { tableau: tableau.map(c => c.map(x => x.slice())), stock: stock.map(x => x.slice()), waste: waste.map(x => x.slice()), run, bestRun }; }
+function pushHistory() { history.push(snap()); if (history.length > 120) history.shift(); }
 
-function tableauCount() {
-  return tableau.reduce((s, c) => s + c.length, 0);
-}
-
-// ── ACTIONS ───────────────────────────────────────────────────────────────────
-function saveHistory() {
-  history.push({
-    tableau: tableau.map(c => [...c]),
-    stock:   [...stock],
-    waste:   [...waste],
-  });
-}
-
-function playCard(colIdx) {
-  const col = tableau[colIdx];
-  if (!col.length) return;
+function playCard(ci, el) {
+  const col = tableau[ci];
   const card = col[col.length - 1];
-  if (!canPlay(card)) return;
-  saveHistory();
+  if (busy || gameOver || !canPlay(card)) return;
+  pushHistory();
+  const from = el && el.getBoundingClientRect();
+  if (el) el.style.visibility = 'hidden';
   col.pop();
   waste.push(card);
-  checkEnd();
-  updateHUD();
-  render();
+  run++; bestRun = Math.max(bestRun, run);
+  if (run >= 5 && (run === 5 || run % 5 === 0)) cheer(run === 5 ? 'Run of 5!' : `Run of ${run}!`);
+  busy = true;
+  fly(from, () => { busy = false; render(); save(); checkEnd(); });
 }
 
 function drawStock() {
-  if (!stock.length) return;
-  saveHistory();
+  if (gameOver || !stock.length) return;
+  pushHistory();
   waste.push(stock.pop());
-  updateHUD();
+  run = 0;
   render();
+  save();
+  checkEnd();
 }
 
 function doUndo() {
   if (!history.length) return;
-  const state = history.pop();
-  tableau  = state.tableau;
-  stock    = state.stock;
-  waste    = state.waste;
+  ({ tableau, stock, waste, run, bestRun } = history.pop());
   gameOver = false;
-  closeOverlay();
-  updateHUD();
+  closeModal('end');
   render();
+  save();
 }
 
 function checkEnd() {
-  const left = tableauCount();
-  if (left === 0) {
+  const n = left();
+  if (n === 0) {
     gameOver = true;
-    wins++;
-    localStorage.setItem('golf_wins', wins);
-    updateHUD();
-    setTimeout(() => showOverlay('🏆', 'Hole in One!', 'You cleared the board!'), 400);
-    return;
-  }
-  if (!hasAnyMove() && !stock.length) {
+    wins++; store.set('golf_wins', wins);
+    store.del(SAVE);
+    const score = -stock.length;
+    const best = store.get('golf_best', null);
+    const isBest = best === null || score < best;
+    if (isBest) store.set('golf_best', score);
+    endModal('🏆', 'Board cleared!', `Score ${score === 0 ? 'par' : score}${stock.length ? ` (${stock.length} left in the stock)` : ''}. Longest run ${bestRun}.${isBest && best !== null ? ' A new best!' : ''}`, false);
+  } else if (!stock.length && !hasAnyMove()) {
     gameOver = true;
-    setTimeout(() => showOverlay('⛳', 'Game Over', `${left} card${left !== 1 ? 's' : ''} remaining.`), 300);
+    store.del(SAVE);
+    const best = store.get('golf_best', null);
+    const isBest = best === null || n < best;
+    if (isBest) store.set('golf_best', n);
+    endModal('⛳', `${n} card${n === 1 ? '' : 's'} left`, `The stock is empty and nothing plays. Longest run ${bestRun}.${isBest ? (best === null ? '' : ' A new best!') : ` Your best is ${best}.`}`, true);
   }
+  render();
 }
 
-function updateHUD() {
-  document.getElementById('hud-left').textContent  = tableauCount();
-  document.getElementById('hud-stock').textContent = stock.length;
-  document.getElementById('hud-wins').textContent  = wins;
-  document.getElementById('btn-undo').disabled = !history.length;
-
-  let status = '';
-  if (!gameOver) {
-    if (!hasAnyMove() && stock.length) status = 'No moves — draw from stock';
-    else if (!hasAnyMove())            status = 'No moves and no stock left';
-  }
-  document.getElementById('status').textContent = status;
+function endModal(icon, title, msg, canUndo) {
+  document.getElementById('ov-icon').textContent = icon;
+  document.getElementById('ov-title').textContent = title;
+  document.getElementById('ov-msg').textContent = msg;
+  document.getElementById('ov-undo').style.display = canUndo && history.length ? '' : 'none';
+  setTimeout(() => { if (gameOver) openModal('end'); }, 350);
 }
 
-// ── RENDERING ─────────────────────────────────────────────────────────────────
-function cardLabel(card) {
-  return card.rank + card.suit;
-}
-
-function makeCardEl(card, isTop, isValid) {
-  const color = card.red ? 'red' : 'black';
-  const el    = document.createElement('div');
-  el.className = 'card face-up' + (isValid && isTop ? ' valid' : '');
+// ── Rendering ──────────────────────────────────────────────────────────────
+function cardEl([r, s], extra = '') {
+  const red = s === 1 || s === 2 ? 'red' : 'black';
+  const el = document.createElement('div');
+  el.className = 'card face-up ' + extra;
   el.innerHTML =
-    `<div class="card-corner tl ${color}">` +
-      `<span class="card-rank">${card.rank}</span>` +
-      `<span class="card-suit">${card.suit}</span>` +
-    `</div>` +
-    `<div class="card-center ${color}">${card.suit}</div>` +
-    `<div class="card-corner br ${color}">` +
-      `<span class="card-rank">${card.rank}</span>` +
-      `<span class="card-suit">${card.suit}</span>` +
-    `</div>`;
+    `<div class="card-corner tl ${red}"><span class="card-rank">${RANKS[r]}</span><span class="card-suit">${SUITS[s]}</span></div>` +
+    `<div class="card-center ${red}">${SUITS[s]}</div>` +
+    `<div class="card-corner br ${red}"><span class="card-rank">${RANKS[r]}</span><span class="card-suit">${SUITS[s]}</span></div>`;
   return el;
 }
 
 function render() {
-  const { cw, ch, overlap } = computeSizes();
-  const tableauEl = document.getElementById('tableau');
-  tableauEl.innerHTML = '';
-
-  tableauEl.style.width = (Math.min(700, window.innerWidth - 16)) + 'px';
-
-  for (let c = 0; c < 7; c++) {
-    const col = tableau[c];
+  computeSizes();
+  const { ch, overlap } = L;
+  const tab = document.getElementById('tableau');
+  tab.innerHTML = '';
+  tableau.forEach((col, ci) => {
     const colEl = document.createElement('div');
     colEl.className = 'column';
-
-    colEl.style.width = cw + 'px';
-
     if (!col.length) {
-      // Empty slot
-      const slot = document.createElement('div');
-      slot.className = 'card-slot';
-      slot.style.width  = cw + 'px';
-      slot.style.height = ch + 'px';
-      colEl.appendChild(slot);
       colEl.style.height = ch + 'px';
+      colEl.appendChild(Object.assign(document.createElement('div'), { className: 'card-slot' }));
     } else {
-      // Height = (n-1)*overlap + ch
-      const totalH = (col.length - 1) * overlap + ch;
-      colEl.style.height = totalH + 'px';
-
+      colEl.style.height = ((col.length - 1) * overlap + ch) + 'px';
       col.forEach((card, i) => {
-        const isTop   = i === col.length - 1;
-        const isValid = isTop && canPlay(card);
-        const el = makeCardEl(card, isTop, isValid);
-        el.style.position = 'absolute';
-        el.style.top      = (i * overlap) + 'px';
-        el.style.width    = cw + 'px';
-        el.style.height   = ch + 'px';
-        if (isTop && isValid) {
-          el.onclick = () => playCard(c);
-        }
+        const isTop = i === col.length - 1;
+        const el = cardEl(card, isTop && !gameOver && canPlay(card) ? 'valid' : '');
+        el.style.top = (i * overlap) + 'px';
+        el.style.zIndex = i + 1;
+        if (isTop) el.addEventListener('click', () => playCard(ci, el));
         colEl.appendChild(el);
       });
     }
+    tab.appendChild(colEl);
+  });
 
-    tableauEl.appendChild(colEl);
-  }
-
-  // Stock pile
-  const stockEl = document.getElementById('stock-pile');
-  stockEl.innerHTML = '';
-  const stockCard = document.createElement('div');
-  stockCard.style.width  = cw + 'px';
-  stockCard.style.height = ch + 'px';
+  const st = document.getElementById('stock-pile');
+  st.innerHTML = '';
   if (stock.length) {
-    stockCard.className = 'card face-down';
-    stockCard.onclick   = drawStock;
-    const cnt = document.createElement('div');
-    cnt.style.cssText = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:calc(var(--ch) * 0.19);color:#fff;font-weight:900;z-index:3;';
-    cnt.textContent = stock.length;
-    stockCard.appendChild(cnt);
-  } else {
-    stockCard.className = 'card-slot';
-  }
-  stockEl.appendChild(stockCard);
+    const c = Object.assign(document.createElement('div'), { className: 'card face-down' + (!hasAnyMove() && !gameOver ? ' hint-to' : '') });
+    c.appendChild(Object.assign(document.createElement('div'), { className: 'stock-n', textContent: stock.length }));
+    c.addEventListener('click', drawStock);
+    st.appendChild(c);
+  } else st.appendChild(Object.assign(document.createElement('div'), { className: 'card-slot' }));
 
-  // Waste pile
-  const wasteEl = document.getElementById('waste-pile');
-  wasteEl.innerHTML = '';
-  const wasteCard = document.createElement('div');
-  wasteCard.style.width  = cw + 'px';
-  wasteCard.style.height = ch + 'px';
-  if (waste.length) {
-    const top   = waste[waste.length - 1];
-    const color = top.red ? 'red' : 'black';
-    wasteCard.className = 'card face-up';
-    wasteCard.innerHTML =
-      `<div class="card-corner tl ${color}">` +
-        `<span class="card-rank">${top.rank}</span>` +
-        `<span class="card-suit">${top.suit}</span>` +
-      `</div>` +
-      `<div class="card-center ${color}">${top.suit}</div>` +
-      `<div class="card-corner br ${color}">` +
-        `<span class="card-rank">${top.rank}</span>` +
-        `<span class="card-suit">${top.suit}</span>` +
-      `</div>`;
-  } else {
-    wasteCard.className = 'card-slot';
-  }
-  wasteEl.appendChild(wasteCard);
+  const wp = document.getElementById('waste-pile');
+  wp.innerHTML = '';
+  if (waste.length > 1) wp.appendChild(cardEl(waste[waste.length - 2], 'under'));
+  if (waste.length) wp.appendChild(cardEl(waste[waste.length - 1]));
+
+  document.getElementById('hud-left').textContent = left();
+  document.getElementById('hud-stock').textContent = stock.length;
+  document.getElementById('hud-run').textContent = run;
+  document.getElementById('hud-wins').textContent = wins;
+  document.getElementById('btn-undo').disabled = !history.length;
+  const status = document.getElementById('status');
+  let msg = '';
+  if (!gameOver && !hasAnyMove()) msg = stock.length ? 'No plays: turn a card from the stock' : 'No plays left';
+  status.textContent = msg;
+  status.className = msg && stock.length ? 'go' : '';
 }
 
-// ── OVERLAY ───────────────────────────────────────────────────────────────────
-function showOverlay(icon, title, msg) {
-  document.getElementById('ov-icon').textContent  = icon;
-  document.getElementById('ov-title').textContent = title;
-  document.getElementById('ov-msg').textContent   = msg;
-  document.getElementById('overlay').classList.add('show');
-}
-function closeOverlay() {
-  document.getElementById('overlay').classList.remove('show');
+/* the played card glides from its column onto the waste */
+function fly(fromRect, done) {
+  const to = document.getElementById('waste-pile').getBoundingClientRect();
+  if (!fromRect || matchMedia('(prefers-reduced-motion: reduce)').matches) { done(); return; }
+  const f = cardEl(waste[waste.length - 1], 'flyer');
+  Object.assign(f.style, { left: fromRect.left + 'px', top: fromRect.top + 'px', width: fromRect.width + 'px', height: fromRect.height + 'px' });
+  document.body.appendChild(f);
+  document.querySelectorAll('.column .card.valid').forEach(n => n.classList.remove('valid'));
+  void f.offsetWidth;
+  f.style.transform = `translate(${to.left - fromRect.left}px, ${to.top - fromRect.top}px)`;
+  setTimeout(() => { f.remove(); done(); }, 230);   /* a timer, not a frame callback: frames stop in a hidden tab */
 }
 
-window.addEventListener('resize', render);
+function cheer(text) {
+  const d = Object.assign(document.createElement('div'), { className: 'run', textContent: text });
+  document.body.appendChild(d);
+  d.addEventListener('animationend', () => d.remove());
+}
 
-newGame();
+function save() { if (!gameOver) store.set(SAVE, { tableau, stock, waste, run, bestRun }); }
+function load() {
+  const s = store.get(SAVE, null);
+  if (!s || !Array.isArray(s.tableau) || s.tableau.length !== 7) return false;
+  ({ tableau, stock, waste } = s); run = s.run || 0; bestRun = s.bestRun || 0;
+  return true;
+}
+
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'escape') closeModal('help');
+  if (document.querySelector('.modal-backdrop.show')) return;
+  if (k === ' ' || k === 'd') { e.preventDefault(); drawStock(); }
+  else if (k === 'u' || k === 'z') doUndo();
+});
+let rt;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 60); });
+
+if (load()) render(); else newGame();
 </script>
 </body>
 </html>
