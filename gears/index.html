@@ -2,109 +2,81 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d1620">
 <title>Gears</title>
+<link rel="stylesheet" href="../shared/ui.css">
 <style>
-* { margin:0; padding:0; box-sizing:border-box; }
-body {
-  background:#0d0d0f; color:#b0b0c8;
-  font-family:'Segoe UI',system-ui,sans-serif;
-  display:flex; flex-direction:column; align-items:center;
-  justify-content:center; min-height:100vh; user-select:none;
-}
-#ui { display:flex; flex-direction:column; align-items:center; gap:14px; }
-#top { display:flex; align-items:baseline; gap:16px; }
-#lvl-num  { font-size:11px; letter-spacing:3px; color:#363646; text-transform:uppercase; }
-#lvl-name { font-size:19px; font-weight:300; }
-#canvas-wrap { position:relative; }
-canvas { display:block; cursor:pointer; }
-#win-overlay {
-  position:absolute; inset:0; display:flex; flex-direction:column;
-  align-items:center; justify-content:center;
-  background:rgba(13,13,15,0.88); opacity:0; pointer-events:none;
-  transition:opacity 0.3s;
-}
-#win-overlay.show { opacity:1; pointer-events:auto; }
-#win-text { font-size:26px; font-weight:200; letter-spacing:5px; color:#4aef8a; }
-#win-sub  { font-size:11px; color:#444; letter-spacing:2px; margin-top:10px; }
-#tray-row { display:flex; align-items:center; gap:12px; min-height:36px; }
-#tray-label { font-size:11px; letter-spacing:2px; color:#2e2e42; }
-#tray { display:flex; gap:6px; flex-wrap:wrap; max-width:360px; }
-.tg { width:30px; height:30px; border-radius:50%; border:1.5px solid #2c2c40; background:#131320; }
-#nav { display:flex; gap:10px; }
-button {
-  background:#101018; color:#404050; border:1px solid #20202e;
-  border-radius:6px; padding:5px 14px; font-size:11px;
-  cursor:pointer; letter-spacing:1px;
-}
-button:hover { color:#b0b0c8; border-color:#363656; }
-#hint { font-size:11px; color:#2a2a3e; min-height:14px; }
-#rules-overlay {
-  position:fixed; inset:0; background:rgba(0,0,0,0.75);
-  display:flex; align-items:center; justify-content:center;
-  opacity:0; pointer-events:none; transition:opacity 0.2s; z-index:10;
-}
-#rules-overlay.show { opacity:1; pointer-events:auto; }
-#rules-box {
-  background:#111120; border:1px solid #2a2a42; border-radius:12px;
-  padding:28px 32px; max-width:400px; display:flex; flex-direction:column; gap:18px;
-}
-#rules-title { font-size:12px; letter-spacing:4px; color:#363650; }
-#rules-body { display:flex; flex-direction:column; gap:10px; }
-#rules-body p { font-size:13px; color:#8888a8; line-height:1.6; }
-#rules-body strong { color:#c0c0d8; }
-.rl { display:inline-block; width:16px; text-align:center; margin-right:4px; }
-.rl.src { color:#3060ef; font-size:16px; }
-.rl.tgt { color:#7a6aaa; font-size:18px; }
-.rl.emp { color:#32324a; font-size:22px; font-weight:bold; }
-.rl.bad { color:#ef4a5a; font-size:16px; }
-#rules-close {
-  align-self:center; background:#1a1a30; color:#8888a8;
-  border:1px solid #30304a; border-radius:6px; padding:8px 24px;
-  font-size:11px; letter-spacing:2px; cursor:pointer;
-}
-#rules-close:hover { color:#c0c0d8; border-color:#5050a0; }
+:root { --ui-max: 600px; --ui-accent: #5b8cff; --ui-accent-hover: #7aa2ff; --ui-accent-ink: #fff; }
+#wrap { position: relative; width: 100%; max-width: var(--ui-max); display: flex; justify-content: center; }
+canvas { display: block; background: radial-gradient(ellipse at 50% 40%, #16243a, #0e1726); border: 1px solid var(--ui-line); border-radius: 16px; touch-action: manipulation; cursor: pointer; }
+#tray { display: flex; gap: 6px; justify-content: center; align-items: center; min-height: 18px; margin-top: 12px; }
+.tg { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #8ea6d8, #4a5d88); box-shadow: 0 0 0 2px rgba(142,166,216,0.18); }
+.tg.used { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.15); }
+#banner { position: absolute; left: 50%; bottom: 16px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; display: flex; gap: 12px; align-items: center; background: rgba(15,40,25,0.92); border: 1px solid #3adf7a; border-radius: 14px; padding: 10px 12px 10px 18px; box-shadow: 0 10px 30px rgba(0,0,0,0.45); white-space: nowrap; }
+#banner.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#banner b { color: #3adf7a; letter-spacing: 1px; }
+.lv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; margin: 12px 0; }
+.lv-grid button { position: relative; aspect-ratio: 1; border-radius: 10px; border: 1px solid var(--ui-line); background: var(--ui-panel-2); color: var(--ui-text); font: inherit; font-weight: 800; cursor: pointer; }
+.lv-grid button.done { background: rgba(58,223,122,0.14); border-color: rgba(58,223,122,0.5); color: #7ff0a8; }
+.lv-grid button.cur { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
+.lv-grid button.done::after { content: '✓'; position: absolute; top: 2px; right: 5px; font-size: 0.65em; }
+.legend p { display: flex; gap: 10px; align-items: flex-start; }
+.legend i { flex: none; width: 18px; height: 18px; border-radius: 50%; margin-top: 2px; }
 </style>
 </head>
-<body>
-<div id="ui">
-  <div id="top">
-    <span id="lvl-num">LEVEL 1</span>
-    <span id="lvl-name">—</span>
-  </div>
-  <div id="canvas-wrap">
-    <canvas id="c" width="560" height="420"></canvas>
-    <div id="win-overlay">
-      <div id="win-text">SOLVED</div>
-      <div id="win-sub">CLICK TO CONTINUE</div>
+<body class="ui no-select">
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">⚙️</div>
+    <div>
+      <h1 id="title">Level 1</h1>
+      <p class="sub" id="lvl-name">First Mesh</p>
     </div>
   </div>
-  <div id="tray-row">
-    <span id="tray-label">GEARS</span>
-    <div id="tray"></div>
+  <div class="stats">
+    <div class="stat accent"><span class="label">Gears</span><span class="value" id="gears-left">1</span></div>
+    <div class="stat"><span class="label">Solved</span><span class="value" id="solved-n">0/32</span></div>
   </div>
-  <div id="nav">
-    <button id="btn-prev">← PREV</button>
-    <button id="btn-reset">RESET</button>
-    <button id="btn-next">NEXT →</button>
-    <button id="btn-help">?</button>
-  </div>
-  <div id="hint"></div>
+</header>
+
+<div class="actions">
+  <button class="btn icon" id="btn-prev" title="Previous level (←)">‹</button>
+  <button class="btn" id="btn-levels" title="All levels (L)">Levels</button>
+  <button class="btn icon" id="btn-next" title="Next level (→)">›</button>
+  <span class="grow"></span>
+  <button class="btn" id="btn-reset" title="Clear the board (R)">Reset</button>
+  <button class="btn icon ghost" id="btn-help" title="How to play">?</button>
 </div>
 
-<div id="rules-overlay">
-  <div id="rules-box">
-    <div id="rules-title">HOW TO PLAY</div>
-    <div id="rules-body">
-      <p><span class="rl src">●</span> <strong>Blue gears</strong> are sources — always spinning clockwise.</p>
-      <p><span class="rl tgt">○</span> <strong>Ring targets</strong> must spin in the shown direction (↻ or ↺) to light up green.</p>
-      <p><span class="rl emp">·</span> <strong>Dots</strong> are empty pegs. Click to place a gear, click again to remove it.</p>
-      <p>Adjacent gears always spin <strong>opposite ways</strong>. You have a limited supply — not every peg needs a gear.</p>
-      <p><span class="rl bad">●</span> <strong>Red gears</strong> mean conflict: two adjacent gears spinning the same way jam each other. Remove one.</p>
-      <p>Light all targets in the correct direction with no conflicts to <strong>solve the level</strong>.</p>
-    </div>
-    <button id="rules-close">GOT IT</button>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="banner"><b>SOLVED</b><button class="btn primary" id="btn-go">Next level ›</button></div>
+</div>
+<div id="tray"></div>
+<p class="hint-line" id="hint"></p>
+
+<div class="modal-backdrop" id="rules" onclick="if(event.target===this)closeModal('rules')">
+  <div class="modal legend">
+    <h2>How to play</h2>
+    <p><i style="background:#1e3a8a;box-shadow:0 0 8px #3060ef"></i><span><b>Blue gears</b> are motors. They always turn.</span></p>
+    <p><i style="border:2px dashed #7a6aaa"></i><span><b>Rings</b> are targets. Each must turn the way its arrow shows, and then lights up green.</span></p>
+    <p><i style="background:#24344a;transform:scale(0.45)"></i><span><b>Dots</b> are empty pegs. Tap one to place a gear; tap again to take it back. Your supply is shown at the top.</span></p>
+    <p><i style="background:#6a1a20;box-shadow:0 0 8px #ef4a5a"></i><span>Touching gears turn opposite ways. Two touching gears that would turn the same way <b>jam</b> and go red.</span></p>
+    <p>Turn every target the right way with nothing jammed to solve the level. Not every peg needs a gear.</p>
+    <div class="row end"><button class="btn primary" onclick="closeModal('rules')">Got it</button></div>
   </div>
 </div>
+
+<div class="modal-backdrop" id="levels" onclick="if(event.target===this)closeModal('levels')">
+  <div class="modal">
+    <h2>Levels</h2>
+    <div class="lv-grid" id="lv-grid"></div>
+    <div class="row end"><button class="btn" onclick="closeModal('levels')">Close</button></div>
+  </div>
+</div>
+
 <script>
 // ── Constants ────────────────────────────────────────────────────────────────
 const CW=1, CCW=-1;
@@ -225,11 +197,10 @@ const LEVELS = [
 // Arm [1,0]: CCW,CW,CCW ✓; Arm [0,-1]: CCW,CW,CCW ✓
 // Decoy (1,-1): adj (0,0)SRC + (1,0) + (0,-1) → conflict ✗
 
-// 14. Single decoy adjacent to the solution path
-{ name:'Bypass', hint:'The direct route causes a jam.',
-  gears:1, pegs:[s(0,0,CW), e(1,0), e(0,1), t(2,0,CW)] },
-// Place (1,0): target reached ✓; Place (0,1): target unreachable ✗
-// (1,0)↔(0,1): adj → conflict if both placed ✗
+// 14. Crossroads — generated, single 3-gear solution among six empty pegs
+{ name:'Crossroads', hint:'Two targets, three gears — every gear must count.',
+  gears:3, pegs:[e(-2,2), s(-1,-1,CW), e(-1,0), e(-1,1), e(0,-2), e(0,-1), e(0,1), t(1,1,CW), t(2,0,CCW)] },
+// Solution: (-1,0)+(-1,1)+(0,1)
 
 // 15. Chain passing through junction target, driving a second arm
 { name:'Junction', hint:'A spinning target can drive the next chain.',
@@ -258,12 +229,10 @@ const LEVELS = [
 // (0,0)CW→(-1,1)CCW; (-1,1)+HD includes (-1,2) → (-1,2)=CW ✓
 // Trap (0,1): adj (1,0) → conflict ✗; adj (-1,1) → conflict ✗
 
-// 19. Two arms + decoy between them
-{ name:'No Return', hint:'',
-  gears:4,
-  pegs:[s(0,0,CW), e(1,0),e(2,0),t(3,0,CCW), e(0,-1),e(0,-2),t(0,-3,CCW), e(1,-1)] },
-// Solution: (1,0),(2,0),(0,-1),(0,-2)
-// (1,-1) decoy: adj (1,0) → conflict if both; adj (0,-1) → conflict if both
+// 19. Wishbone — generated, single 3-gear solution among seven empty pegs
+{ name:'Wishbone', hint:'The motor sits in the middle. Which way does each arm go?',
+  gears:3, pegs:[t(-2,1,CW), e(-1,1), e(0,0), s(0,1,CW), e(1,-2), e(1,-1), e(1,1), e(2,-2), t(2,-1,CCW), e(2,0)] },
+// Solution: (-1,1)+(1,1)+(2,0)
 
 // 20. Three arms of varying length, tight gear budget
 { name:'Cascade', hint:'Three arms, different lengths — count each path.',
@@ -464,15 +433,8 @@ function checkWin(pegs,dirs,conflicts){
 // ── Drawing ───────────────────────────────────────────────────────────────────
 const canvas=document.getElementById('c');
 const ctx=canvas.getContext('2d');
-const W=canvas.width, H=canvas.height;
-let OX=W/2, OY=H/2;
-
-function centreOrigin(pegs){
-  const xs=pegs.map(p=>hpx(p.q,p.r,0,0)[0]);
-  const ys=pegs.map(p=>hpx(p.q,p.r,0,0)[1]);
-  OX=W/2-(Math.min(...xs)+Math.max(...xs))/2;
-  OY=H/2-(Math.min(...ys)+Math.max(...ys))/2;
-}
+const OX=0, OY=0;
+let dpr=1, view={k:1,x:0,y:0}, cssW=560, cssH=420;
 
 function arcArrow(x,y,r,dir,col,alpha){
   ctx.save();
@@ -487,19 +449,30 @@ function arcArrow(x,y,r,dir,col,alpha){
   ctx.stroke(); ctx.restore();
 }
 
+/* a toothed gear outline that turns with angle a */
+function gearPath(x,y,a){
+  const n=10, ro=GR+2.5, ri=GR-2.5;
+  ctx.beginPath();
+  for(let i=0;i<n*4;i++){
+    const ang=a+i*Math.PI*2/(n*4);
+    const r=(i%4===0||i%4===1)?ro:ri;
+    if(i===0) ctx.moveTo(x+Math.cos(ang)*r,y+Math.sin(ang)*r); else ctx.lineTo(x+Math.cos(ang)*r,y+Math.sin(ang)*r);
+  }
+  ctx.closePath();
+}
+
 function drawGear(x,y,fill,stroke,dir,spin,t,glow){
   ctx.save();
+  const a=spin?dir*t*(Math.PI*2/6):0;
   if(glow){ctx.shadowColor=glow;ctx.shadowBlur=14;}
-  ctx.beginPath(); ctx.arc(x,y,GR,0,Math.PI*2);
+  gearPath(x,y,a);
   ctx.fillStyle=fill; ctx.fill();
-  ctx.strokeStyle=stroke; ctx.lineWidth=1.5; ctx.stroke();
   ctx.shadowBlur=0;
-  const a=spin?dir*t*(Math.PI*2/4):-Math.PI/2;
-  ctx.beginPath(); ctx.moveTo(x,y);
-  ctx.lineTo(x+Math.cos(a)*(GR-5),y+Math.sin(a)*(GR-5));
-  ctx.strokeStyle='rgba(255,255,255,0.5)'; ctx.lineWidth=2; ctx.lineCap='round'; ctx.stroke();
-  ctx.beginPath(); ctx.arc(x,y,2.5,0,Math.PI*2);
-  ctx.fillStyle='rgba(255,255,255,0.35)'; ctx.fill();
+  ctx.strokeStyle=stroke; ctx.lineWidth=1.5; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x,y,GR*0.45,0,Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,0.28)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,0.55)'; ctx.fill();
   ctx.restore();
 }
 
@@ -507,8 +480,9 @@ function draw(t){
   const lv=LEVELS[curLevel];
   const {dirs,conflicts}=computeState(lv.pegs,placed);
   const pm=buildMap(lv.pegs);
-  ctx.clearRect(0,0,W,H);
-  ctx.fillStyle='#0d0d0f'; ctx.fillRect(0,0,W,H);
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.setTransform(dpr*view.k,0,0,dpr*view.k,dpr*view.x,dpr*view.y);
 
   // Edges
   for(const p of lv.pegs){
@@ -522,7 +496,7 @@ function draw(t){
       const active=bothGear&&!conflicts.has(pk(p.q,p.r))&&!conflicts.has(pk(nq,nr))
                    &&dirs.has(pk(p.q,p.r))&&dirs.has(pk(nq,nr));
       ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(nx,ny);
-      ctx.strokeStyle=active?'#252838':'#181820'; ctx.lineWidth=active?2:1; ctx.stroke();
+      ctx.strokeStyle=active?'rgba(120,150,210,0.35)':'rgba(255,255,255,0.06)'; ctx.lineWidth=active?3:1.5; ctx.stroke();
     }
   }
 
@@ -558,66 +532,122 @@ function draw(t){
         const stroke=bad?'rgba(239,74,90,0.6)':(spin?'rgba(120,135,180,0.4)':'rgba(70,70,100,0.3)');
         drawGear(x,y,fill,stroke,d||CW,spin,t,bad?'#ef4a5a':(spin?'#5a6a90':null));
       } else {
-        ctx.beginPath(); ctx.arc(x,y,PR,0,Math.PI*2);
-        ctx.fillStyle='#1e1e2e'; ctx.fill();
-        ctx.strokeStyle='#32324a'; ctx.lineWidth=1; ctx.stroke();
+        ctx.beginPath(); ctx.arc(x,y,PR+1.5,0,Math.PI*2);
+        ctx.fillStyle='#24344a'; ctx.fill();
+        ctx.strokeStyle='#3a5070'; ctx.lineWidth=1; ctx.stroke();
       }
     }
   }
 }
 
+// ── Layout ────────────────────────────────────────────────────────────────────
+/* the canvas fills the width, and each level is zoomed to fit inside it */
+function fit(){
+  dpr=Math.min(window.devicePixelRatio||1,3);
+  const availW=Math.min(document.documentElement.clientWidth-24,600);
+  const top=canvas.getBoundingClientRect().top||150;
+  const availH=Math.max(260,window.innerHeight-top-100);
+  cssW=availW; cssH=Math.min(availW*0.78,availH);
+  canvas.style.width=cssW+'px'; canvas.style.height=cssH+'px';
+  canvas.width=Math.round(cssW*dpr); canvas.height=Math.round(cssH*dpr);
+  const pts=LEVELS[curLevel].pegs.map(p=>hpx(p.q,p.r,0,0));
+  const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]);
+  const x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys);
+  const m=GR+16;
+  const k=Math.min(cssW/(x1-x0+2*m), cssH/(y1-y0+2*m), 1.7);
+  view={k, x:cssW/2-k*(x0+x1)/2, y:cssH/2-k*(y0+y1)/2};
+}
+
 // ── Game state ────────────────────────────────────────────────────────────────
-let curLevel=0, placed=new Set(), gearsLeft=0, won=false;
+const store={
+  get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch{ return d; } },
+  set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch{} },
+};
+const solved=new Set(store.get('gears_solved',[]));
+let curLevel=Math.max(0,Math.min(LEVELS.length-1,store.get('gears_level',0)|0));
+let placed=new Set(), gearsLeft=0, won=false;
 
-function updateTray(){
-  const tray=document.getElementById('tray');
-  tray.innerHTML='';
-  for(let i=0;i<gearsLeft;i++){const d=document.createElement('div');d.className='tg';tray.appendChild(d);}
-}
-
-function loadLevel(){
+function hud(){
   const lv=LEVELS[curLevel];
-  placed=new Set(); gearsLeft=lv.gears; won=false;
-  document.getElementById('win-overlay').classList.remove('show');
-  document.getElementById('lvl-num').textContent='LEVEL '+(curLevel+1);
-  document.getElementById('lvl-name').textContent=lv.name;
-  document.getElementById('hint').textContent=lv.hint||'';
-  centreOrigin(lv.pegs); updateTray();
+  document.getElementById('title').textContent='Level '+(curLevel+1);
+  document.getElementById('lvl-name').textContent=lv.name+(solved.has(curLevel)?' · ✓ solved':'');
+  document.getElementById('gears-left').textContent=gearsLeft;
+  document.getElementById('solved-n').textContent=solved.size+'/'+LEVELS.length;
+  document.getElementById('tray').innerHTML=Array.from({length:lv.gears},(_,i)=>`<div class="tg ${i<lv.gears-gearsLeft?'used':''}"></div>`).join('');
+  document.getElementById('hint').textContent=lv.hint||'Tap a dot to place a gear · tap a gear to take it back';
+  document.getElementById('btn-prev').disabled=curLevel===0;
+  document.getElementById('btn-next').disabled=curLevel===LEVELS.length-1;
+  const last=curLevel===LEVELS.length-1;
+  document.getElementById('btn-go').textContent=last?'All levels':'Next level ›';
+  document.getElementById('banner').classList.toggle('show',won);
 }
 
-canvas.addEventListener('click',ev=>{
-  if(won){if(curLevel<LEVELS.length-1){curLevel++;loadLevel();}return;}
+function loadLevel(i){
+  curLevel=Math.max(0,Math.min(LEVELS.length-1,i));
+  store.set('gears_level',curLevel);
+  placed=new Set(); gearsLeft=LEVELS[curLevel].gears; won=false;
+  fit(); hud();
+}
+function next(){ if(curLevel<LEVELS.length-1) loadLevel(curLevel+1); else openLevels(); }
+
+function toggle(key){
+  if(won) return;
+  if(placed.has(key)){ placed.delete(key); gearsLeft++; }
+  else if(gearsLeft>0){ placed.add(key); gearsLeft--; }
+  else { flashTray(); return; }
+  const lv=LEVELS[curLevel];
+  const {dirs,conflicts}=computeState(lv.pegs,placed);
+  won=checkWin(lv.pegs,dirs,conflicts);
+  if(won){ solved.add(curLevel); store.set('gears_solved',[...solved]); }
+  hud();
+}
+function flashTray(){ const t=document.getElementById('tray'); t.animate([{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'none'}],{duration:180}); }
+
+canvas.addEventListener('pointerdown',ev=>{
+  if(won){ next(); return; }
   const rc=canvas.getBoundingClientRect();
-  const mx=ev.clientX-rc.left, my=ev.clientY-rc.top;
-  const lv=LEVELS[curLevel]; let best=null,bd=Infinity;
-  for(const p of lv.pegs){
+  const mx=((ev.clientX-rc.left)*(cssW/rc.width)-view.x)/view.k;
+  const my=((ev.clientY-rc.top)*(cssH/rc.height)-view.y)/view.k;
+  let best=null,bd=Infinity;
+  for(const p of LEVELS[curLevel].pegs){
     if(p.type!==EMP) continue;
-    const [px,py]=hpx(p.q,p.r,OX,OY);
+    const [px,py]=hpx(p.q,p.r,0,0);
     const d=Math.hypot(mx-px,my-py);
-    if(d<bd&&d<HITR){bd=d;best=p;}
+    if(d<bd&&d<HITR+6/view.k){bd=d;best=p;}
   }
-  if(!best) return;
-  const key=pk(best.q,best.r);
-  if(placed.has(key)){placed.delete(key);gearsLeft++;}
-  else if(gearsLeft>0){placed.add(key);gearsLeft--;}
-  updateTray();
-  const lv2=LEVELS[curLevel];
-  const {dirs,conflicts}=computeState(lv2.pegs,placed);
-  won=checkWin(lv2.pegs,dirs,conflicts);
-  document.getElementById('win-overlay').classList.toggle('show',won);
+  if(best) toggle(pk(best.q,best.r));
 });
 
-document.getElementById('btn-prev').onclick=()=>{if(curLevel>0){curLevel--;loadLevel();}};
-document.getElementById('btn-next').onclick=()=>{if(curLevel<LEVELS.length-1){curLevel++;loadLevel();}};
-document.getElementById('btn-reset').onclick=()=>loadLevel();
+function openLevels(){
+  document.getElementById('lv-grid').innerHTML=LEVELS.map((lv,i)=>`<button class="${solved.has(i)?'done':''} ${i===curLevel?'cur':''}" data-i="${i}" title="${lv.name}">${i+1}</button>`).join('');
+  openModal('levels');
+}
+document.getElementById('lv-grid').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b){ closeModal('levels'); loadLevel(+b.dataset.i); } });
+document.getElementById('btn-prev').onclick=()=>loadLevel(curLevel-1);
+document.getElementById('btn-next').onclick=()=>loadLevel(curLevel+1);
+document.getElementById('btn-reset').onclick=()=>loadLevel(curLevel);
+document.getElementById('btn-go').onclick=next;
+document.getElementById('btn-levels').onclick=openLevels;
+document.getElementById('btn-help').onclick=()=>openModal('rules');
+function openModal(id){ document.getElementById(id).classList.add('show'); }
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
 
-const rulesOverlay=document.getElementById('rules-overlay');
-document.getElementById('btn-help').onclick=()=>rulesOverlay.classList.add('show');
-document.getElementById('rules-close').onclick=()=>rulesOverlay.classList.remove('show');
-rulesOverlay.addEventListener('click',e=>{if(e.target===rulesOverlay)rulesOverlay.classList.remove('show');});
+document.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey) return;
+  if(document.querySelector('.modal-backdrop.show')){ if(e.key==='Escape'){ closeModal('rules'); closeModal('levels'); } return; }
+  if(e.key==='ArrowLeft') loadLevel(curLevel-1);
+  else if(e.key==='ArrowRight') loadLevel(curLevel+1);
+  else if(e.key==='Enter'&&won) next();
+  else if(e.key==='r'||e.key==='R') loadLevel(curLevel);
+  else if(e.key==='l'||e.key==='L') openLevels();
+  else if(e.key==='?') openModal('rules');
+});
+let rt;
+window.addEventListener('resize',()=>{ clearTimeout(rt); rt=setTimeout(()=>{ fit(); draw(performance.now()/1000); },100); });
 
-(function loop(ts){draw(ts/1000);requestAnimationFrame(loop);})(0);
-loadLevel();
+loadLevel(curLevel);
+if(!store.get('gears_seen_rules',0)){ store.set('gears_seen_rules',1); openModal('rules'); }
+(function loop(ts){ draw(ts/1000); requestAnimationFrame(loop); })(performance.now());
 </script>
 </body>
 </html>
