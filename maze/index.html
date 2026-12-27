@@ -2,210 +2,64 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🌀 Maze</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d1620">
+<title>Maze</title>
+<link rel="stylesheet" href="../shared/ui.css">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  background: #0f1923;
-  background-image: radial-gradient(ellipse at 30% 20%, #1a2e3d 0%, #0a1018 100%);
-  font-family: system-ui, -apple-system, sans-serif;
-  min-height: 100vh;
-  color: #fff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-header {
-  width: 100%;
-  max-width: 560px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  gap: 12px;
-}
-header a {
-  color: rgba(255,255,255,0.45);
-  text-decoration: none;
-  font-size: 0.9em;
-  white-space: nowrap;
-}
-header a:hover { color: #f0c040; }
-header h1 {
-  font-size: 1.4em;
-  font-weight: 800;
-  letter-spacing: 1px;
-  background: linear-gradient(135deg, #f0c040, #ffe880);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-.hdr-stat {
-  font-size: 0.9em;
-  color: rgba(255,255,255,0.5);
-  white-space: nowrap;
-  min-width: 60px;
-  text-align: right;
-}
-.hdr-stat span { color: #f0c040; font-weight: 600; }
-
-main {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  padding: 0 16px 32px;
-  width: 100%;
-}
-
-.controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.diff-tabs {
-  display: flex;
-  background: rgba(255,255,255,0.05);
-  border-radius: 8px;
-  padding: 3px;
-  gap: 3px;
-}
-.diff-tab {
-  padding: 6px 16px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: rgba(255,255,255,0.5);
-  cursor: pointer;
-  font-size: 0.85em;
-  font-weight: 600;
-  transition: all 0.15s;
-}
-.diff-tab.active {
-  background: #f0c040;
-  color: #1a1000;
-}
-.diff-tab:hover:not(.active) {
-  color: rgba(255,255,255,0.8);
-  background: rgba(255,255,255,0.08);
-}
-
-.btn {
-  padding: 8px 18px;
-  border-radius: 8px;
-  border: none;
-  cursor: pointer;
-  font-size: 0.85em;
-  font-weight: 700;
-  transition: background 0.15s;
-}
-.btn-primary {
-  background: linear-gradient(135deg, #f0c040, #d4a010);
-  color: #2a1800;
-}
-.btn-primary:hover { background: linear-gradient(135deg, #ffe060, #e8b820); }
-.btn-ghost {
-  background: rgba(255,255,255,0.08);
-  color: rgba(255,255,255,0.7);
-  border: 1px solid rgba(255,255,255,0.15);
-}
-.btn-ghost:hover { background: rgba(255,255,255,0.13); }
-
+:root { --ui-max: 520px; }
 #canvas-wrap {
   position: relative;
-  width: min(480px, 94vw);
+  width: 100%; max-width: var(--board, 480px);
   aspect-ratio: 1;
-  border-radius: 10px;
+  border-radius: 14px;
   overflow: hidden;
-  box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 16px 36px rgba(0,0,0,0.45);
 }
-#maze-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-  touch-action: none;
-}
-
-.stats-bar {
-  display: flex;
-  gap: 36px;
-  font-size: 0.9em;
-  color: rgba(255,255,255,0.45);
-}
-.stats-bar span { color: #f0c040; font-weight: 600; }
-
-.hint-bar {
-  font-size: 0.78em;
-  color: rgba(255,255,255,0.25);
-  letter-spacing: 0.5px;
-}
-
-/* Win overlay */
-.overlay {
-  display: none;
-  position: fixed;
-  inset: 0;
-  background: rgba(0,0,0,0.78);
-  z-index: 100;
-  align-items: center;
-  justify-content: center;
-}
-.overlay.show { display: flex; }
-.overlay-box {
-  background: linear-gradient(145deg, #1e2d3d, #162030);
-  border-radius: 16px;
-  padding: 36px 40px;
-  text-align: center;
-  border: 1px solid rgba(240,192,64,0.3);
-  min-width: 260px;
-}
-.overlay-box h2 { font-size: 2em; margin-bottom: 10px; color: #f0c040; }
-.win-time { font-size: 1.3em; color: #fff; margin-bottom: 4px; font-weight: 700; }
-.win-best { font-size: 0.9em; color: rgba(255,255,255,0.45); margin-bottom: 26px; min-height: 1.2em; }
-.btn-row { display: flex; gap: 10px; justify-content: center; }
+#maze-canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: pointer; }
 </style>
 </head>
-<body>
+<body class="ui no-select">
 
-<header>
-  <a href="../index.html">← Games</a>
-  <h1>🌀 Maze</h1>
-  <div class="hdr-stat"><span id="hdr-time">0:00</span></div>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">🌀</div>
+    <div>
+      <h1>Maze</h1>
+      <p class="sub">Find your way to the green exit</p>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat accent"><span class="label">Time</span><span class="value" id="time-disp">0:00</span></div>
+    <div class="stat"><span class="label">Steps</span><span class="value" id="steps-disp">0</span></div>
+    <div class="stat"><span class="label">Best</span><span class="value" id="best-disp">–</span></div>
+  </div>
 </header>
 
-<div class="overlay" id="win-overlay">
-  <div class="overlay-box">
-    <h2>🎉 Escaped!</h2>
-    <div class="win-time" id="win-time-txt"></div>
-    <div class="win-best" id="win-best-txt"></div>
-    <div class="btn-row">
-      <button class="btn btn-primary" onclick="newGame()">New Maze</button>
-      <button class="btn btn-ghost" onclick="restartGame()">Replay</button>
+<div class="actions">
+  <div class="seg" id="diff-tabs"></div>
+  <span class="grow"></span>
+  <button class="btn" onclick="newGame()">New Maze</button>
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="maze-canvas"></canvas>
+</div>
+<p class="hint-line" id="hint-bar">Arrow keys or WASD · swipe or tap beside the dot · you glide along corridors until the next turning · <kbd>N</kbd> new · <kbd>R</kbd> replay</p>
+
+<div class="modal-backdrop" id="win-overlay" onclick="if(event.target===this)this.classList.remove('show')">
+  <div class="modal center">
+    <div class="emoji">🎉</div>
+    <h2>Escaped!</h2>
+    <div class="summary" id="win-summary"></div>
+    <p id="win-best-txt"></p>
+    <div class="row">
+      <button class="btn" onclick="restartGame()">Replay this maze</button>
+      <button class="btn primary" onclick="newGame()">New maze</button>
     </div>
   </div>
 </div>
-
-<main>
-  <div class="controls">
-    <div class="diff-tabs" id="diff-tabs"></div>
-    <button class="btn btn-ghost" onclick="newGame()">↺ New</button>
-  </div>
-
-  <div id="canvas-wrap">
-    <canvas id="maze-canvas" width="480" height="480"></canvas>
-  </div>
-
-  <div class="stats-bar">
-    <div>Time &nbsp;<span id="time-disp">0:00</span></div>
-    <div>Best &nbsp;<span id="best-disp">--:--</span></div>
-  </div>
-  <div class="hint-bar" id="hint-bar">Arrow keys · WASD · Swipe</div>
-</main>
 
 <script>
 // ── PRNG (mulberry32) ──────────────────────────────────────────────────────
@@ -223,8 +77,14 @@ const DIFFS = [
   { label: 'Easy',   size: 11 },
   { label: 'Medium', size: 19 },
   { label: 'Hard',   size: 29 },
+  { label: 'Expert', size: 41 },
 ];
-let diffIdx = 0;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let diffIdx = Math.min(DIFFS.length - 1, Math.max(0, +store.get('maze_diff', 0) || 0));
+let steps = 0, started = false, queued = null;
 
 // Wall bits: N=1, E=2, S=4, W=8 (bit set = passage open)
 const DIR = {
@@ -253,6 +113,18 @@ const CELL_MS = 45;             // ms to traverse one cell
 // ── CANVAS ─────────────────────────────────────────────────────────────────
 const canvas = document.getElementById('maze-canvas');
 const ctx    = canvas.getContext('2d');
+let SZ = 480, dpr = 1;
+function sizeCanvas() {
+  const w = Math.min(document.documentElement.clientWidth - 24, 480);
+  const top = document.getElementById('canvas-wrap').getBoundingClientRect().top;
+  const old = SZ;
+  SZ = Math.max(240, Math.min(w, window.innerHeight - top - 56));
+  document.documentElement.style.setProperty('--board', SZ + 'px');
+  dpr = Math.min(3, window.devicePixelRatio || 1);
+  canvas.width = canvas.height = Math.round(SZ * dpr);
+  /* keep the dot where it was, scaled to the new size */
+  if (cells) { const k = SZ / old; animX *= k; animY *= k; animFromX *= k; animFromY *= k; render(); }
+}
 
 // ── MAZE GENERATION (iterative DFS / recursive backtracker) ────────────────
 function generateMaze(size, seed) {
@@ -287,17 +159,17 @@ function generateMaze(size, seed) {
 }
 
 // ── COLORS ─────────────────────────────────────────────────────────────────
-const C_WALL    = '#bfbfbf';  // maze wall (25% black)
-const C_PATH    = '#e8e8e8';  // unvisited floor
-const C_VISIT   = '#c0cdd8';  // visited floor (breadcrumb trail)
-const C_PLAYER  = '#d4880a';  // player (darker gold for contrast on light bg)
-const C_EXIT_BG = '#c8e8d0';  // exit cell background
-const C_EXIT    = '#1a9e50';  // exit marker
-const C_START   = '#d8e8d8';  // start cell tint once player leaves
+const C_WALL    = '#1b2a3a';
+const C_PATH    = '#e9eef3';
+const C_VISIT   = '#bcd6ee';
+const C_PLAYER  = '#e0901a';
+const C_EXIT_BG = '#c8ecd4';
+const C_EXIT    = '#1a9e50';
+const C_START   = '#d8e8d8';
 
 // ── RENDER ─────────────────────────────────────────────────────────────────
 function render() {
-  const SZ = canvas.width;           // 480
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const gs = SZ / N;                 // pixels per grid cell
   const wt = Math.max(1.5, gs * 0.1); // wall thickness
 
@@ -330,13 +202,13 @@ function render() {
       if (cell & 2) {
         const bothVis = visited[y * N + x] && x + 1 < N && visited[y * N + x + 1];
         ctx.fillStyle = bothVis ? C_VISIT : C_PATH;
-        ctx.fillRect(x * gs + gs - wt, by, 2 * wt, bs);
+        ctx.fillRect(x * gs + gs - wt - 0.5, by, 2 * wt + 1, bs);
       }
       // South passage
       if (cell & 4) {
         const bothVis = visited[y * N + x] && y + 1 < N && visited[(y + 1) * N + x];
         ctx.fillStyle = bothVis ? C_VISIT : C_PATH;
-        ctx.fillRect(bx, y * gs + gs - wt, bs, 2 * wt);
+        ctx.fillRect(bx, y * gs + gs - wt - 0.5, bs, 2 * wt + 1);
       }
     }
   }
@@ -397,11 +269,14 @@ function getMovePath(dx, dy) {
 
 // Kick off an animated move
 function startAnimMove(dx, dy) {
-  if (won || moving) return;
+  if (won) return;
+  /* one move can wait its turn, so a quick second key press isn't lost */
+  if (moving) { queued = [dx, dy]; return; }
   const path = getMovePath(dx, dy);
   if (!path.length) return;
+  if (!started) { started = true; startTimer(); }
 
-  const gs  = canvas.width / N;
+  const gs  = SZ / N;
   animFromX = animX;
   animFromY = animY;
   animQueue = path.slice();
@@ -413,7 +288,7 @@ function startAnimMove(dx, dy) {
 // Per-frame animation tick
 function animTick(now) {
   if (!moving) return;
-  const gs        = canvas.width / N;
+  const gs        = SZ / N;
   const [tx, ty]  = animQueue[0];
   const toX       = tx * gs + gs / 2;
   const toY       = ty * gs + gs / 2;
@@ -428,13 +303,15 @@ function animTick(now) {
     // Commit arrival before rendering so the trail is up to date
     px = tx; py = ty;
     visited[py * N + px] = 1;
+    steps++;
+    document.getElementById('steps-disp').textContent = steps;
     animFromX = toX;
     animFromY = toY;
     animQueue.shift();
     animSegStart = now;
 
     if (px === N-1 && py === N-1) { render(); moving = false; onWin(); return; }
-    if (!animQueue.length)         { render(); moving = false; return; }
+    if (!animQueue.length)         { render(); moving = false; if (queued) { const q = queued; queued = null; startAnimMove(q[0], q[1]); } return; }
   }
 
   render();
@@ -453,9 +330,7 @@ function startTimer() {
   timerID = setInterval(() => {
     if (won) { clearInterval(timerID); return; }
     elapsed = Date.now() - timerStart;
-    const t = fmt(elapsed);
-    document.getElementById('hdr-time').textContent  = t;
-    document.getElementById('time-disp').textContent = t;
+    document.getElementById('time-disp').textContent = fmt(elapsed);
   }, 500);
 }
 
@@ -465,29 +340,47 @@ function onWin() {
   clearInterval(timerID);
   elapsed = Date.now() - timerStart;
   const t = fmt(elapsed);
-  document.getElementById('hdr-time').textContent  = t;
   document.getElementById('time-disp').textContent = t;
+  queued = null;
 
   const key  = `maze_best_${diffIdx}`;
-  const prev = localStorage.getItem(key);
+  const prev = store.get(key, null);
   let bestMsg = '';
-  if (!prev || elapsed < parseInt(prev)) {
-    localStorage.setItem(key, String(elapsed));
-    bestMsg = prev ? '🏆 New best!' : 'First solve!';
+  if (prev == null || elapsed < +prev) {
+    store.set(key, elapsed);
+    bestMsg = prev != null ? 'A new best time!' : `First ${DIFFS[diffIdx].label} maze solved.`;
     document.getElementById('best-disp').textContent = t;
   } else {
-    bestMsg = `Best: ${fmt(parseInt(prev))}`;
+    bestMsg = `Best: ${fmt(+prev)}`;
   }
-  document.getElementById('win-time-txt').textContent = `Time: ${t}`;
+  /* the shortest route, to show how direct the run was */
+  const best = shortest();
+  document.getElementById('win-summary').innerHTML =
+    `<div class="stat"><span class="label">Time</span><span class="value">${t}</span></div>` +
+    `<div class="stat"><span class="label">Steps</span><span class="value">${steps}</span></div>` +
+    `<div class="stat"><span class="label">Shortest</span><span class="value">${best}</span></div>`;
   document.getElementById('win-best-txt').textContent = bestMsg;
-  document.getElementById('win-overlay').classList.add('show');
+  setTimeout(() => document.getElementById('win-overlay').classList.add('show'), 300);
   render();
 }
 
 // ── GAME CONTROL ───────────────────────────────────────────────────────────
 function loadBest() {
-  const b = localStorage.getItem(`maze_best_${diffIdx}`);
-  document.getElementById('best-disp').textContent = b ? fmt(parseInt(b)) : '--:--';
+  const b = store.get(`maze_best_${diffIdx}`, null);
+  document.getElementById('best-disp').textContent = b != null ? fmt(+b) : '–';
+}
+function shortest() {
+  const dist = new Int32Array(N * N).fill(-1);
+  const q = [0]; dist[0] = 0;
+  for (let h = 0; h < q.length; h++) {
+    const i = q[h], x = i % N, y = Math.floor(i / N);
+    for (const { dx, dy, bit } of DIRS) {
+      if (!(cells[i] & bit)) continue;
+      const j = (y + dy) * N + x + dx;
+      if (dist[j] < 0) { dist[j] = dist[i] + 1; q.push(j); }
+    }
+  }
+  return dist[N * N - 1];
 }
 
 function startGame(seed) {
@@ -500,15 +393,16 @@ function startGame(seed) {
   won         = false;
   moving      = false;
   animQueue   = [];
-  const _gs   = canvas.width / N;
+  const _gs   = SZ / N;
   animX = animFromX = _gs / 2;
   animY = animFromY = _gs / 2;
   document.getElementById('win-overlay').classList.remove('show');
-  document.getElementById('hdr-time').textContent  = '0:00';
+  clearInterval(timerID);
+  steps = 0; started = false; queued = null; elapsed = 0;
   document.getElementById('time-disp').textContent = '0:00';
+  document.getElementById('steps-disp').textContent = '0';
   loadBest();
   render();
-  startTimer();
 }
 
 function newGame()     { startGame(Date.now() & 0x7fffffff); }
@@ -520,9 +414,9 @@ function buildDiffUI() {
   wrap.innerHTML = '';
   DIFFS.forEach((d, i) => {
     const btn = document.createElement('button');
-    btn.className = 'diff-tab' + (i === diffIdx ? ' active' : '');
+    btn.className = i === diffIdx ? 'active' : '';
     btn.textContent = d.label;
-    btn.onclick = () => { diffIdx = i; buildDiffUI(); newGame(); };
+    btn.onclick = () => { diffIdx = i; store.set('maze_diff', i); buildDiffUI(); newGame(); };
     wrap.appendChild(btn);
   });
 }
@@ -536,6 +430,10 @@ const KEY_MAP = {
 const MOVE_VEC = { N:[0,-1], E:[1,0], S:[0,1], W:[-1,0] };
 
 document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'n' || e.key === 'N') { newGame(); return; }
+  if (e.key === 'r' || e.key === 'R') { restartGame(); return; }
+  if (e.key === 'Escape') { document.getElementById('win-overlay').classList.remove('show'); return; }
   const dir = KEY_MAP[e.key];
   if (!dir) return;
   e.preventDefault();
@@ -555,13 +453,27 @@ canvas.addEventListener('touchend', e => {
   const dx = e.changedTouches[0].clientX - tx0;
   const dy = e.changedTouches[0].clientY - ty0;
   const threshold = 18;
-  if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return;
+  if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) { tapToward(e.changedTouches[0].clientX, e.changedTouches[0].clientY); return; }
   if (Math.abs(dx) >= Math.abs(dy)) startAnimMove(dx > 0 ? 1 : -1, 0);
   else                               startAnimMove(0, dy > 0 ? 1 : -1);
 }, { passive: false });
 
+/* a tap or click moves toward it along whichever axis is further from the dot */
+function tapToward(x, y) {
+  const r = canvas.getBoundingClientRect();
+  const k = r.width / SZ;
+  const dx = x - r.left - animX * k, dy = y - r.top - animY * k;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < (SZ / N) * k * 0.4) return;
+  if (Math.abs(dx) >= Math.abs(dy)) startAnimMove(dx > 0 ? 1 : -1, 0); else startAnimMove(0, dy > 0 ? 1 : -1);
+}
+canvas.addEventListener('mousedown', e => tapToward(e.clientX, e.clientY));
+
+let rsz;
+window.addEventListener('resize', () => { clearTimeout(rsz); rsz = setTimeout(sizeCanvas, 80); });
+
 // ── INIT ──────────────────────────────────────────────────────────────────
 buildDiffUI();
+sizeCanvas();
 newGame();
 </script>
 </body>
