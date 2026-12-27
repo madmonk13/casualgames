@@ -869,7 +869,9 @@ function closeModal(id){document.getElementById(id).classList.remove('show');}
 function syncSpeed(){document.querySelectorAll('#speed-seg button').forEach(b=>b.classList.toggle('active',+b.dataset.v===+fast));}
 document.querySelectorAll('#speed-seg button').forEach(b=>b.addEventListener('click',()=>{fast=b.dataset.v==='1';store.set('dicewars_fast',+fast);syncSpeed();}));
 let rsz;
-window.addEventListener('resize',()=>{clearTimeout(rsz);rsz=setTimeout(()=>{const old=dpr;sizeCanvas();if(dpr!==old)render();},120);});
+/* resizing the canvas wipes it, so always redraw (phones fire resize on load and on rotation) */
+window.addEventListener('resize',()=>{clearTimeout(rsz);rsz=setTimeout(()=>{sizeCanvas();render();},120);});
+window.addEventListener('orientationchange',()=>setTimeout(()=>{sizeCanvas();render();},250));
 syncSpeed();
 updateRecord();
 newGame();
