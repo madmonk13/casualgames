@@ -183,6 +183,16 @@ const COLORS = [
 ];
 
 // ── Board Shapes ──────────────────────────────────────────────────────────────
+/* shape helpers: cell centre mapped to -1..1 (y grows downward) */
+const SX = c => (c + 0.5) / COLS * 2 - 1, SY = r => (r + 0.5) / ROWS * 2 - 1;
+function inPoly(x, y, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
 const SHAPE_DEFS = [
   { name: 'rectangle', fn: () => true },
   { name: 'cross', fn: (r, c) => {
@@ -206,6 +216,58 @@ const SHAPE_DEFS = [
   { name: 'T', fn: (r, c) => {
     return r <= Math.floor(ROWS * 0.4) ||
            (c >= Math.floor(COLS * 0.33) && c < Math.floor(COLS * 0.67));
+  }},
+  { name: 'heart', fn: (r, c) => {
+    const x = SX(c) * 1.16, y = -SY(r) * 1.2 + 0.12;
+    const q = x*x + y*y - 1;
+    return q*q*q - x*x*y*y*y < 0;
+  }},
+  { name: 'hexagon', fn: (r, c) => {
+    const x = Math.abs(SX(c)), y = Math.abs(SY(r));
+    return y < 0.95 && x * 0.9 + y * 0.52 < 0.97;
+  }},
+  { name: 'octagon', fn: (r, c) => Math.abs(SX(c)) + Math.abs(SY(r)) < 1.42 },
+  { name: 'hourglass', fn: (r, c) => Math.abs(SX(c)) < Math.abs(SY(r)) * 0.95 + 0.3 },
+  { name: 'crescent', fn: (r, c) => {
+    const x = SX(c), y = SY(r);
+    return x*x + y*y < 1.02 && (x - 0.6)**2 + y*y > 0.62;
+  }},
+  { name: 'arrow', fn: (r, c) => {
+    const x = Math.abs(SX(c)), y = SY(r);
+    return y < 0.1 ? x < (y + 1.05) * 0.95 : x < 0.42;
+  }},
+  { name: 'house', fn: (r, c) => {
+    const x = Math.abs(SX(c)), y = SY(r);
+    return y < -0.15 ? x < (y + 1.08) * 1.08 : x < 0.8;
+  }},
+  { name: 'tree', fn: (r, c) => {
+    const x = Math.abs(SX(c)), y = SY(r);
+    if (y > 0.62) return x < 0.22;
+    if (y > 0.05) return x < (y - 0.05) * 1.25 + 0.3;
+    if (y > -0.5) return x < (y + 0.5) * 1.1 + 0.2;
+    return x < (y + 1.05) * 0.9 + 0.12;
+  }},
+  { name: 'shield', fn: (r, c) => {
+    const x = Math.abs(SX(c)), y = SY(r);
+    if (y < 0) return x < 0.9;
+    return x < 0.9 * Math.sqrt(Math.max(0, 1 - (y / 1.02) ** 2.2));
+  }},
+  { name: 'mushroom', fn: (r, c) => {
+    const x = SX(c), y = SY(r);
+    if (y < 0.05) return x*x + ((y - 0.05) / 1.05) ** 2 < 1;
+    return Math.abs(x) < 0.38;
+  }},
+  { name: 'stairs', fn: (r, c) => r >= ROWS - 5 * (Math.floor((COLS - 1 - c) / 5) + 1) },
+  { name: 'bolt', fn: (r, c) => inPoly(SX(c), SY(r),
+      [[-0.25, -1.02], [0.95, -1.02], [0.35, -0.2], [1.0, -0.2], [-0.4, 1.05], [-0.05, 0.22], [-0.85, 0.22]]) },
+  { name: 'U', fn: (r, c) => r >= 14 || c < 6 || c >= 14 },
+  { name: 'H', fn: (r, c) => c < 6 || c >= 14 || (r >= 8 && r < 12) },
+  { name: 'S', fn: (r, c) => r < 5 || r >= 15 || (r >= 8 && r < 12) || (r < 12 && c < 5) || (r >= 8 && c >= 15) },
+  { name: 'Z', fn: (r, c) => r < 5 || r >= 15 || Math.abs(r + c - 19) <= 3 },
+  { name: 'egg', fn: (r, c) => {
+    const x = SX(c), y = SY(r);
+    const k = 0.88 + 0.12 * y;
+    return (x / k) ** 2 + y * y < 1.0;
   }},
 ];
 
@@ -299,7 +361,7 @@ function isBlocked(id) {
   const [tr, tc] = p.cells[p.cells.length - 1];
   const [dr, dc] = DELTA[p.tipDir];
   let r = tr + dr, c = tc + dc;
-  while (isValidCell(r, c)) {
+  while (inBounds(r, c)) {
     if (cellPiece[r][c] !== -1) return true;
     r += dr; c += dc;
   }
@@ -325,7 +387,7 @@ function isBoardSolvable() {
       const tip = p.cells[p.cells.length - 1];
       const [dr, dc] = DELTA[p.tipDir];
       let r = tip[0]+dr, c = tip[1]+dc, ok = true;
-      while (isValidCell(r, c)) {
+      while (inBounds(r, c)) {
         const bid = cellPiece[r][c];
         if (bid !== -1 && !removed[bid]) { ok = false; break; }
         r += dr; c += dc;
@@ -431,7 +493,7 @@ function generateBoard() {
       const tipCell = cand.rev ? p.cells[0] : p.cells[n-1];
       const [dr, dc] = DELTA[cand.dir];
       let r = tipCell[0]+dr, c = tipCell[1]+dc;
-      while (isValidCell(r, c)) {
+      while (inBounds(r, c)) {
         const bid = cellPiece[r][c];
         if (bid !== -1 && !removedBefore.has(bid)) return false;
         r += dr; c += dc;
@@ -458,7 +520,7 @@ function generateBoard() {
       const exitClear = (opt) => {
         const [dr, dc] = DELTA[opt.dir];
         let r = opt.cell[0]+dr, c = opt.cell[1]+dc;
-        while (isValidCell(r, c)) {
+        while (inBounds(r, c)) {
           if (ownCells.has(`${r},${c}`)) return false;
           r += dr; c += dc;
         }
