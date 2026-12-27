@@ -2,496 +2,386 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🧱 Block Puzzle</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d1620">
+<title>Block Puzzle</title>
+<link rel="stylesheet" href="../shared/ui.css">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  background: #0f1923;
-  background-image: radial-gradient(ellipse at 30% 20%, #1a2e3d 0%, #0a1018 100%);
-  font-family: system-ui, -apple-system, sans-serif;
-  min-height: 100vh;
-  color: #fff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  -webkit-user-select: none;
-  user-select: none;
-}
+:root { --ui-max: 480px; }
 
-header {
-  width: 100%;
-  max-width: 560px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  gap: 12px;
-}
-header a { color: rgba(255,255,255,0.45); text-decoration: none; font-size: .9em; }
-header a:hover { color: #f0c040; }
-header h1 {
-  font-size: 1.4em; font-weight: 800; letter-spacing: 1px;
-  background: linear-gradient(135deg, #f0c040, #ffe880);
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-}
-.hdr-stat { font-size: .9em; color: rgba(255,255,255,.5); white-space: nowrap; }
-.hdr-stat span { color: #f0c040; font-weight: 600; }
-
-main {
-  display: flex; flex-direction: column; align-items: center;
-  gap: 14px; padding: 0 16px 40px; width: 100%;
-}
-
-.score-bar {
-  display: flex; gap: 36px;
-  font-size: .9em; color: rgba(255,255,255,.45);
-}
-.score-bar span { color: #f0c040; font-weight: 600; }
-
+#board-wrap { position: relative; width: 100%; max-width: var(--board, 440px); }
 #grid-canvas {
-  display: block;
-  border-radius: 8px;
-  box-shadow: 0 8px 32px rgba(0,0,0,.6);
+  display: block; width: 100%; aspect-ratio: 1;
+  border-radius: 14px;
+  background: #101c28;
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 16px 36px rgba(0,0,0,0.4);
   touch-action: none;
 }
+.pop {
+  position: absolute; pointer-events: none;
+  font-weight: 900; font-size: 1.3em; color: #fff;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+  transform: translate(-50%, -50%);
+  animation: pop 0.9s ease-out forwards;
+  white-space: nowrap;
+}
+.pop small { display: block; font-size: 0.6em; color: var(--ui-accent); text-align: center; }
+@keyframes pop { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 100% { opacity: 0; transform: translate(-50%, -140%) scale(1); } }
 
 #tray {
-  display: flex; gap: 20px;
-  justify-content: center; align-items: center;
-  min-height: 110px; padding: 4px 0;
+  width: 100%; max-width: var(--board, 440px);
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+  margin-top: 14px;
 }
-.piece-slot {
-  width: 90px; height: 90px;
-  display: flex; align-items: center; justify-content: center;
-  flex-shrink: 0;
+.slot {
+  aspect-ratio: 1;
+  display: grid; place-items: center;
+  border-radius: 14px;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-line);
+  touch-action: none;
+  cursor: grab;
+  transition: opacity 0.2s, transform 0.12s;
 }
-.piece-slot canvas { cursor: grab; display: block; touch-action: none; }
-.piece-slot canvas:active { cursor: grabbing; }
-.piece-slot.used canvas { opacity: .15; pointer-events: none; cursor: default; }
+.slot:active { cursor: grabbing; }
+.slot canvas { display: block; pointer-events: none; }
+.slot.empty { cursor: default; background: transparent; border-style: dashed; }
+.slot.stuck canvas { opacity: 0.3; filter: grayscale(0.8); }
+.slot.lifted canvas { opacity: 0.15; }
+.slot.fresh { animation: fresh 0.3s ease-out backwards; }
+.slot.fresh:nth-child(2) { animation-delay: 0.06s; }
+.slot.fresh:nth-child(3) { animation-delay: 0.12s; }
+@keyframes fresh { from { opacity: 0; transform: translateY(12px) scale(0.9); } }
 
-#drag-canvas {
-  position: fixed; pointer-events: none;
-  z-index: 1000; display: none;
-}
-
-.overlay {
-  display: none; position: fixed; inset: 0;
-  background: rgba(0,0,0,.78); z-index: 100;
-  align-items: center; justify-content: center;
-}
-.overlay.show { display: flex; }
-.overlay-box {
-  background: linear-gradient(145deg, #1e2d3d, #162030);
-  border-radius: 16px; padding: 36px 40px; text-align: center;
-  border: 1px solid rgba(240,192,64,.3); min-width: 260px;
-}
-.overlay-box h2 { font-size: 2em; color: #f0c040; margin-bottom: 10px; }
-.overlay-box p { font-size: 1.05em; color: rgba(255,255,255,.7); margin-bottom: 6px; }
-.overlay-box small { color: rgba(255,255,255,.4); font-size: .85em; }
-.overlay-box .gap { margin-bottom: 24px; }
-.btn {
-  display: inline-block; padding: 10px 26px; border-radius: 8px; border: none;
-  cursor: pointer; font-size: .9em; font-weight: 700;
-  background: linear-gradient(135deg, #f0c040, #d4a010); color: #2a1800;
-  transition: background .15s; margin-top: 20px;
-}
-.btn:hover { background: linear-gradient(135deg, #ffe060, #e8b820); }
+#drag-canvas { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 1000; display: none; filter: drop-shadow(0 10px 14px rgba(0,0,0,0.45)); }
+.big-score { font-size: 3.2em; font-weight: 900; line-height: 1; margin: 6px 0; color: var(--ui-accent); }
 </style>
 </head>
-<body>
+<body class="ui no-select">
 
-<header>
-  <a href="../index.html">← Games</a>
-  <h1>🧱 Block Puzzle</h1>
-  <div class="hdr-stat">Score <span id="hdr-score">0</span></div>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">🧱</div>
+    <div>
+      <h1>Block Puzzle</h1>
+      <p class="sub">Fill rows and columns to clear them</p>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat accent"><span class="label">Score</span><span class="value" id="score">0</span></div>
+    <div class="stat"><span class="label">Best</span><span class="value" id="best">0</span></div>
+  </div>
 </header>
 
-<div class="overlay" id="gameover-overlay">
-  <div class="overlay-box">
-    <h2>Game Over</h2>
-    <p id="over-score-txt"></p>
-    <small id="over-best-txt" class="gap"></small>
-    <br>
-    <button class="btn" onclick="initGame()">Play Again</button>
+<div class="actions">
+  <span class="hint-line" id="streak" style="margin:0"></span>
+  <span class="grow"></span>
+  <button class="btn" onclick="confirmNew()">New Game</button>
+  <button class="btn icon ghost" onclick="openModal('help')" title="How to play">?</button>
+</div>
+
+<div id="board-wrap"><canvas id="grid-canvas"></canvas></div>
+<div id="tray">
+  <div class="slot" data-i="0"><canvas></canvas></div>
+  <div class="slot" data-i="1"><canvas></canvas></div>
+  <div class="slot" data-i="2"><canvas></canvas></div>
+</div>
+<canvas id="drag-canvas"></canvas>
+
+<div class="modal-backdrop" id="help" onclick="if(event.target===this)closeModal('help')">
+  <div class="modal">
+    <h2>How to play</h2>
+    <p>Drag the three pieces onto the board. Pieces can't be rotated. When a row or column is full it clears.</p>
+    <p>Clearing several lines at once scores more, and clearing on back-to-back moves builds a <b>streak</b> that multiplies your points. Empty the whole board for a bonus.</p>
+    <p>When all three are placed you get three more. The game ends when none of the pieces you have will fit.</p>
+    <div class="row end"><button class="btn primary" onclick="closeModal('help')">Got it</button></div>
+  </div>
+</div>
+<div class="modal-backdrop" id="confirm" onclick="if(event.target===this)closeModal('confirm')">
+  <div class="modal center">
+    <h2>Start over?</h2>
+    <p>Your current board will be lost.</p>
+    <div class="row"><button class="btn" onclick="closeModal('confirm')">Keep playing</button><button class="btn primary" onclick="closeModal('confirm');newGame()">New game</button></div>
+  </div>
+</div>
+<div class="modal-backdrop" id="over">
+  <div class="modal center">
+    <div class="emoji" id="over-emoji">🧱</div>
+    <h2>No more room</h2>
+    <div class="big-score" id="over-score">0</div>
+    <p id="over-msg"></p>
+    <div class="summary" id="over-summary"></div>
+    <div class="row"><button class="btn primary lg" onclick="newGame()">Play again</button></div>
   </div>
 </div>
 
-<main>
-  <div class="score-bar">
-    <div>Score &nbsp;<span id="score-disp">0</span></div>
-    <div>Best &nbsp;&nbsp;<span id="best-disp">0</span></div>
-  </div>
-  <canvas id="grid-canvas"></canvas>
-  <div id="tray">
-    <div class="piece-slot" id="slot-0"><canvas id="pc-0"></canvas></div>
-    <div class="piece-slot" id="slot-1"><canvas id="pc-1"></canvas></div>
-    <div class="piece-slot" id="slot-2"><canvas id="pc-2"></canvas></div>
-  </div>
-</main>
-
-<canvas id="drag-canvas"></canvas>
-
 <script>
-// ── PIECE SHAPES ───────────────────────────────────────────────────────────
 const SHAPES = [
-  [[0,0]],                                                          // dot
-  [[0,0],[0,1]],                                                   // 1×2 H
-  [[0,0],[1,0]],                                                   // 2×1 V
-  [[0,0],[0,1],[0,2]],                                             // 1×3 H
-  [[0,0],[1,0],[2,0]],                                             // 3×1 V
-  [[0,0],[0,1],[0,2],[0,3]],                                       // 1×4 H
-  [[0,0],[1,0],[2,0],[3,0]],                                       // 4×1 V
-  [[0,0],[0,1],[0,2],[0,3],[0,4]],                                 // 1×5 H
-  [[0,0],[1,0],[2,0],[3,0],[4,0]],                                 // 5×1 V
-  [[0,0],[0,1],[1,0],[1,1]],                                       // 2×2
-  [[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],        // 3×3
-  [[0,0],[1,0],[2,0],[0,1]],                                       // L (top-right)
-  [[0,0],[1,0],[2,0],[2,1]],                                       // L (bot-right)
-  [[0,1],[1,1],[2,0],[2,1]],                                       // J (bot-left)
-  [[0,0],[0,1],[1,0],[2,0]],                                       // J (top-left)
-  [[0,0],[0,1],[0,2],[1,0]],                                       // corner TL
-  [[0,0],[0,1],[0,2],[1,2]],                                       // corner TR
-  [[0,2],[1,0],[1,1],[1,2]],                                       // corner BR
-  [[0,0],[1,0],[1,1],[1,2]],                                       // corner BL
-  [[0,1],[1,0],[1,1],[1,2]],                                       // T
-  [[0,0],[1,0],[1,1],[2,0]],                                       // T rotated
-  [[0,0],[0,1],[1,0],[1,1],[0,2],[1,2]],                          // 2×3
-  [[0,0],[0,1],[1,0],[1,1],[2,0],[2,1]],                          // 3×2
+  [[0,0]],
+  [[0,0],[0,1]], [[0,0],[1,0]],
+  [[0,0],[0,1],[0,2]], [[0,0],[1,0],[2,0]],
+  [[0,0],[0,1],[0,2],[0,3]], [[0,0],[1,0],[2,0],[3,0]],
+  [[0,0],[0,1],[0,2],[0,3],[0,4]], [[0,0],[1,0],[2,0],[3,0],[4,0]],
+  [[0,0],[0,1],[1,0],[1,1]],
+  [[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],
+  [[0,0],[1,0],[2,0],[0,1]], [[0,0],[1,0],[2,0],[2,1]], [[0,1],[1,1],[2,0],[2,1]], [[0,0],[0,1],[1,0],[2,0]],
+  [[0,0],[0,1],[0,2],[1,0]], [[0,0],[0,1],[0,2],[1,2]], [[0,2],[1,0],[1,1],[1,2]], [[0,0],[1,0],[1,1],[1,2]],
+  [[0,1],[1,0],[1,1],[1,2]], [[0,0],[1,0],[1,1],[2,0]], [[0,0],[0,1],[0,2],[1,1]], [[0,1],[1,0],[1,1],[2,1]],
+  [[0,0],[0,1],[1,0],[1,1],[0,2],[1,2]], [[0,0],[0,1],[1,0],[1,1],[2,0],[2,1]],
+  [[0,0],[1,1]], [[0,1],[1,0]],
 ];
+const COLORS = ['#ef5350','#ff8a3d','#f6c343','#4cc76a','#26b5a6','#3d8bfd','#8f6cf0','#e45aa8'];
+const N = 10;
+const LINE_PTS = [0, 10, 30, 60, 100, 150, 210];
 
-const COLORS = [
-  '#e74c3c','#e67e22','#f0c040','#2ecc71',
-  '#1abc9c','#3498db','#9b59b6','#e91e63',
-  '#ff7043','#00bcd4','#8bc34a','#ab47bc',
-];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const SAVE = 'block_game';
 
-// ── SIZING ─────────────────────────────────────────────────────────────────
-const GRID_N  = 10;
-const CELL    = Math.min(40, Math.floor((Math.min(window.innerWidth, 480) - 40) / GRID_N));
-const CVS_SZ  = GRID_N * CELL;
+let grid, tray, score = 0, best = +store.get('block_best', 0) || 0, streak = 0, placed = 0, cleared = 0;
+let drag = null, busy = false, flash = null;
 
-const gc    = document.getElementById('grid-canvas');
-gc.width    = CVS_SZ;
-gc.height   = CVS_SZ;
-const gCtx  = gc.getContext('2d');
+const gc = document.getElementById('grid-canvas');
+const g = gc.getContext('2d');
+const dc = document.getElementById('drag-canvas');
+const d = dc.getContext('2d');
+let px = 40, dpr = 1;
+const sleep = ms => new Promise(res => setTimeout(res, ms));
 
-const dc    = document.getElementById('drag-canvas');
-const dCtx  = dc.getContext('2d');
-
-// ── STATE ──────────────────────────────────────────────────────────────────
-let grid, tray, score, best, drag;
-
-function randPiece() {
-  return {
-    cells: SHAPES[Math.floor(Math.random() * SHAPES.length)],
-    color: COLORS[Math.floor(Math.random() * COLORS.length)],
-  };
+// ── Layout ─────────────────────────────────────────────────────────────────
+function layout() {
+  const w = Math.min(document.documentElement.clientWidth - 24, 440);
+  const top = document.getElementById('board-wrap').getBoundingClientRect().top;
+  const h = window.innerHeight - top - 24;
+  /* the board plus a tray a third of its width must fit the height left */
+  const size = Math.max(240, Math.min(w, (h - 14) / (1 + 1 / 3 + 0.02)));
+  document.documentElement.style.setProperty('--board', size + 'px');
+  dpr = Math.min(3, window.devicePixelRatio || 1);
+  gc.width = gc.height = Math.round(size * dpr);
+  px = size / N;
+  draw();
+  drawTray();
 }
 
-function pieceBounds(piece) {
-  const rs = piece.cells.map(([r]) => r);
-  const cs = piece.cells.map(([,c]) => c);
-  return { minR: Math.min(...rs), maxR: Math.max(...rs),
-           minC: Math.min(...cs), maxC: Math.max(...cs) };
-}
-
-// ── RENDER GRID ─────────────────────────────────────────────────────────────
-function renderGrid(previewPiece, pr, pc, valid) {
-  gCtx.fillStyle = '#0c1820';
-  gCtx.fillRect(0, 0, CVS_SZ, CVS_SZ);
-
-  // Grid lines
-  gCtx.strokeStyle = 'rgba(255,255,255,0.05)';
-  gCtx.lineWidth   = 1;
-  for (let i = 0; i <= GRID_N; i++) {
-    gCtx.beginPath(); gCtx.moveTo(i*CELL, 0);     gCtx.lineTo(i*CELL, CVS_SZ); gCtx.stroke();
-    gCtx.beginPath(); gCtx.moveTo(0,     i*CELL); gCtx.lineTo(CVS_SZ, i*CELL); gCtx.stroke();
-  }
-
-  // Build preview set
-  const previewSet = new Set();
-  if (previewPiece && pr !== null) {
-    for (const [dr,dc_] of previewPiece.cells) previewSet.add(`${pr+dr},${pc+dc_}`);
-  }
-
-  // Cells
-  for (let r = 0; r < GRID_N; r++) {
-    for (let c = 0; c < GRID_N; c++) {
-      const key = `${r},${c}`;
-      if (grid[r][c]) {
-        drawBlock(gCtx, c*CELL, r*CELL, CELL, grid[r][c], false);
-      } else if (previewSet.has(key)) {
-        if (valid) drawBlock(gCtx, c*CELL, r*CELL, CELL, previewPiece.color, true);
-        else {
-          gCtx.fillStyle = 'rgba(231,76,60,0.35)';
-          gCtx.fillRect(c*CELL+2, r*CELL+2, CELL-4, CELL-4);
-        }
-      }
-    }
-  }
-}
-
-function drawBlock(ctx, x, y, sz, color, ghost) {
-  const m  = Math.max(1.5, sz * 0.05);
-  const is = sz - m * 2; // inner size
-  ctx.globalAlpha = ghost ? 0.52 : 1;
-
-  ctx.fillStyle = color;
-  ctx.fillRect(x+m, y+m, is, is);
-
-  // Top/left highlight
-  ctx.fillStyle = 'rgba(255,255,255,0.28)';
-  ctx.fillRect(x+m, y+m, is, m*1.8);
-  ctx.fillRect(x+m, y+m, m*1.8, is);
-
-  // Bottom/right shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.fillRect(x+m, y+sz-m*2.8, is, m*1.8);
-  ctx.fillRect(x+sz-m*2.8, y+m, m*1.8, is);
-
+// ── Drawing ────────────────────────────────────────────────────────────────
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function block(ctx, x, y, s, color, alpha = 1) {
+  const m = Math.max(1, s * 0.06);
+  ctx.globalAlpha = alpha;
+  rr(ctx, x + m, y + m, s - 2 * m, s - 2 * m, s * 0.16);
+  ctx.fillStyle = color; ctx.fill();
+  const grd = ctx.createLinearGradient(0, y, 0, y + s);
+  grd.addColorStop(0, 'rgba(255,255,255,0.32)'); grd.addColorStop(0.5, 'rgba(255,255,255,0.04)'); grd.addColorStop(1, 'rgba(0,0,0,0.18)');
+  ctx.fillStyle = grd; ctx.fill();
   ctx.globalAlpha = 1;
 }
 
-// ── RENDER TRAY ─────────────────────────────────────────────────────────────
-const TRAY_MAX = 84; // max pixels for tray piece display
-
-function renderTray() {
-  for (let i = 0; i < 3; i++) {
-    const slot  = document.getElementById(`slot-${i}`);
-    const pc_el = document.getElementById(`pc-${i}`);
-    const piece = tray[i];
-    if (!piece) { slot.classList.add('used'); pc_el.width = 1; pc_el.height = 1; continue; }
-    slot.classList.remove('used');
-    const { maxR, maxC } = pieceBounds(piece);
-    const h = maxR + 1, w = maxC + 1;
-    const tc = Math.floor(TRAY_MAX / Math.max(h, w));
-    pc_el.width  = w * tc;
-    pc_el.height = h * tc;
-    const pCtx = pc_el.getContext('2d');
-    pCtx.clearRect(0, 0, pc_el.width, pc_el.height);
-    for (const [r, c] of piece.cells) drawBlock(pCtx, c*tc, r*tc, tc, piece.color, false);
+/* which rows and columns would be full if the piece went here */
+function lineHits(piece, r, c) {
+  const occ = (y, x) => grid[y][x] || piece.cells.some(([a, b]) => r + a === y && c + b === x);
+  const rows = [], cols = [];
+  for (let i = 0; i < N; i++) {
+    let fr = true, fc = true;
+    for (let j = 0; j < N; j++) { if (!occ(i, j)) fr = false; if (!occ(j, i)) fc = false; }
+    if (fr) rows.push(i);
+    if (fc) cols.push(i);
   }
+  return { rows, cols };
 }
 
-// ── DRAG CANVAS ─────────────────────────────────────────────────────────────
-function screenCell() { return gc.getBoundingClientRect().width / GRID_N; }
-
-function renderDragCanvas(piece) {
-  const sc = screenCell();
-  const { maxR, maxC } = pieceBounds(piece);
-  dc.width  = Math.ceil((maxC+1) * sc);
-  dc.height = Math.ceil((maxR+1) * sc);
-  dCtx.clearRect(0, 0, dc.width, dc.height);
-  for (const [r, c] of piece.cells) drawBlock(dCtx, c*sc, r*sc, sc, piece.color, false);
-}
-
-function positionDragCanvas(clientX, clientY, piece, isTouch) {
-  const sc = screenCell();
-  const { maxR, maxC } = pieceBounds(piece);
-  const h = maxR + 1, w = maxC + 1;
-  const ox = -(w / 2) * sc;
-  const oy = isTouch ? -(h + 1.2) * sc : -(h / 2) * sc;
-  dc.style.left = `${clientX + ox}px`;
-  dc.style.top  = `${clientY + oy}px`;
-  dc.style.display = 'block';
-}
-
-// ── COMPUTE GRID POSITION FROM CURSOR ────────────────────────────────────
-function cursorToGrid(clientX, clientY, piece, isTouch) {
-  const rect = gc.getBoundingClientRect();
-  const sc   = rect.width / GRID_N;
-  const { maxR, maxC } = pieceBounds(piece);
-  const h = maxR + 1, w = maxC + 1;
-  const ox = -(w / 2) * sc;
-  const oy = isTouch ? -(h + 1.2) * sc : -(h / 2) * sc;
-  const canvasX = clientX - rect.left + ox;
-  const canvasY = clientY - rect.top  + oy;
-  return {
-    r: Math.round(canvasY / sc),
-    c: Math.round(canvasX / sc),
-  };
-}
-
-// ── PLACEMENT LOGIC ─────────────────────────────────────────────────────────
-let animating = false;
-
-function canPlaceAt(piece, r, c) {
-  for (const [dr, dc_] of piece.cells) {
-    const nr = r+dr, nc = c+dc_;
-    if (nr < 0 || nr >= GRID_N || nc < 0 || nc >= GRID_N || grid[nr][nc]) return false;
+function draw(preview) {
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, N * px, N * px);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    rr(g, c * px + px * 0.06, r * px + px * 0.06, px * 0.88, px * 0.88, px * 0.14);
+    g.fillStyle = 'rgba(255,255,255,0.045)'; g.fill();
   }
-  return true;
-}
-
-function canPlace(piece) {
-  for (let r = 0; r < GRID_N; r++)
-    for (let c = 0; c < GRID_N; c++)
-      if (canPlaceAt(piece, r, c)) return true;
-  return false;
-}
-
-function flashLines(fullRows, fullCols, onDone) {
-  const gs = CVS_SZ / GRID_N;
-  let frame = 0;
-  function tick() {
-    if (frame >= 4) { onDone(); return; }
-    renderGrid(null, null, null, false);
-    if (frame % 2 === 0) {
-      gCtx.fillStyle = 'rgba(255,235,80,0.86)';
-      for (const r of fullRows) gCtx.fillRect(0, r*gs, CVS_SZ, gs);
-      for (const c of fullCols) gCtx.fillRect(c*gs, 0, gs, CVS_SZ);
+  const hit = preview && preview.ok ? lineHits(preview.piece, preview.r, preview.c) : null;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    if (!grid[r][c]) continue;
+    /* blocks this drop would clear take on the piece's colour */
+    const glow = hit && (hit.rows.includes(r) || hit.cols.includes(c));
+    block(g, c * px, r * px, px, glow ? preview.piece.color : grid[r][c]);
+  }
+  if (preview) {
+    for (const [a, b] of preview.piece.cells) {
+      const r = preview.r + a, c = preview.c + b;
+      if (r < 0 || r >= N || c < 0 || c >= N) continue;
+      if (preview.ok) block(g, c * px, r * px, px, preview.piece.color, 0.55);
+      else if (!grid[r][c]) { rr(g, c * px + 3, r * px + 3, px - 6, px - 6, px * 0.14); g.fillStyle = 'rgba(255,90,90,0.25)'; g.fill(); }
     }
-    frame++;
-    setTimeout(tick, 65);
   }
-  tick();
-}
-
-function placePiece(piece, r, c, onDone) {
-  for (const [dr, dc_] of piece.cells) grid[r+dr][c+dc_] = piece.color;
-  score += piece.cells.length;
-
-  // Find full rows and columns
-  const fullRows = [], fullCols = [];
-  for (let i = 0; i < GRID_N; i++) {
-    if (grid[i].every(v => v))         fullRows.push(i);
-    if (grid.every(row => row[i]))     fullCols.push(i);
-  }
-
-  const lines = fullRows.length + fullCols.length;
-  if (lines > 0) {
-    const cells = fullRows.length * GRID_N + fullCols.length * GRID_N
-                  - fullRows.length * fullCols.length;
-    score += cells * 10 + (lines > 1 ? lines * 15 : 0);
-    updateScore();
-    flashLines(fullRows, fullCols, () => {
-      for (const fr of fullRows) for (let cc = 0; cc < GRID_N; cc++) grid[fr][cc] = null;
-      for (const fc of fullCols) for (let rr = 0; rr < GRID_N; rr++) grid[rr][fc] = null;
-      renderGrid(null, null, null, false);
-      onDone();
-    });
-  } else {
-    updateScore();
-    renderGrid(null, null, null, false);
-    onDone();
+  if (flash) {
+    g.fillStyle = `rgba(255,255,255,${flash.a})`;
+    for (const r of flash.rows) { rr(g, 2, r * px + 2, N * px - 4, px - 4, px * 0.16); g.fill(); }
+    for (const c of flash.cols) { rr(g, c * px + 2, 2, px - 4, N * px - 4, px * 0.16); g.fill(); }
   }
 }
 
-function updateScore() {
-  document.getElementById('hdr-score').textContent  = score;
-  document.getElementById('score-disp').textContent = score;
-  if (score > best) {
-    best = score;
-    localStorage.setItem('block_best', best);
-    document.getElementById('best-disp').textContent = best;
-  }
-}
+function bounds(p) { let h = 0, w = 0; for (const [r, c] of p.cells) { h = Math.max(h, r + 1); w = Math.max(w, c + 1); } return { h, w }; }
 
-function checkRefillOrGameOver() {
-  // Refill if all 3 slots used
-  if (tray.every(p => p === null)) {
-    tray = [randPiece(), randPiece(), randPiece()];
-    renderTray();
-  }
-  // Game over if no remaining piece can be placed
-  if (tray.filter(Boolean).every(p => !canPlace(p))) gameOver();
-}
-
-function gameOver() {
-  const bestVal = parseInt(localStorage.getItem('block_best') || '0');
-  document.getElementById('over-score-txt').textContent = `Score: ${score}`;
-  document.getElementById('over-best-txt').textContent  =
-    score >= bestVal && score > 0 ? '🏆 New best!' : `Best: ${bestVal}`;
-  document.getElementById('gameover-overlay').classList.add('show');
-}
-
-// ── DRAG HANDLERS ───────────────────────────────────────────────────────────
-function startDrag(slotIdx, clientX, clientY, isTouch) {
-  if (!tray[slotIdx]) return;
-  drag = { piece: tray[slotIdx], slotIdx, isTouch };
-  renderDragCanvas(drag.piece);
-  positionDragCanvas(clientX, clientY, drag.piece, isTouch);
-  const { r, c } = cursorToGrid(clientX, clientY, drag.piece, isTouch);
-  const valid = canPlaceAt(drag.piece, r, c);
-  renderGrid(drag.piece, r, c, valid);
-}
-
-function onDragMove(clientX, clientY) {
-  if (!drag) return;
-  positionDragCanvas(clientX, clientY, drag.piece, drag.isTouch);
-  const { r, c } = cursorToGrid(clientX, clientY, drag.piece, drag.isTouch);
-  renderGrid(drag.piece, r, c, canPlaceAt(drag.piece, r, c));
-}
-
-function onDragEnd(clientX, clientY) {
-  if (!drag || animating) return;
-  const { r, c } = cursorToGrid(clientX, clientY, drag.piece, drag.isTouch);
-  if (canPlaceAt(drag.piece, r, c)) {
-    const slotIdx = drag.slotIdx;
-    const piece = drag.piece;
-    drag = null;
-    dc.style.display = 'none';
-    animating = true;
-    tray[slotIdx] = null;
-    renderTray();
-    placePiece(piece, r, c, () => {
-      animating = false;
-      checkRefillOrGameOver();
-    });
-  } else {
-    drag = null;
-    dc.style.display = 'none';
-    renderGrid(null, null, null, false);
-  }
-}
-
-// ── EVENT LISTENERS ─────────────────────────────────────────────────────────
-// Mouse
-document.addEventListener('mousemove', e => onDragMove(e.clientX, e.clientY));
-document.addEventListener('mouseup',   e => onDragEnd(e.clientX, e.clientY));
-
-for (let i = 0; i < 3; i++) {
-  document.getElementById(`pc-${i}`).addEventListener('mousedown', e => {
-    e.preventDefault();
-    startDrag(i, e.clientX, e.clientY, false);
+function drawTray() {
+  document.querySelectorAll('.slot').forEach((slot, i) => {
+    const cv = slot.querySelector('canvas'), ctx = cv.getContext('2d'), p = tray[i];
+    slot.classList.toggle('empty', !p);
+    slot.classList.toggle('stuck', !!p && !fitsAnywhere(p));
+    slot.classList.toggle('lifted', !!drag && drag.i === i);
+    if (!p) { cv.width = cv.height = 1; cv.style.width = cv.style.height = '1px'; return; }
+    const { h, w } = bounds(p);
+    const s = Math.min(slot.clientWidth * 0.78 / Math.max(h, w, 3), px * 0.72);
+    cv.style.width = w * s + 'px'; cv.style.height = h * s + 'px';
+    cv.width = Math.round(w * s * dpr); cv.height = Math.round(h * s * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const [r, c] of p.cells) block(ctx, c * s, r * s, s, p.color);
   });
 }
 
-// Touch
-document.addEventListener('touchmove', e => {
-  if (!drag) return;
+// ── Rules ──────────────────────────────────────────────────────────────────
+const rand = () => ({ cells: SHAPES[Math.floor(Math.random() * SHAPES.length)], color: COLORS[Math.floor(Math.random() * COLORS.length)] });
+function canPlace(p, r, c) { for (const [a, b] of p.cells) { const y = r + a, x = c + b; if (y < 0 || y >= N || x < 0 || x >= N || grid[y][x]) return false; } return true; }
+function fitsAnywhere(p) { for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (canPlace(p, r, c)) return true; return false; }
+
+/* deal three, re-rolling a few times so a fresh hand isn't hopeless while there's still room */
+function deal() {
+  for (let tries = 0; tries < 12; tries++) {
+    tray = [rand(), rand(), rand()];
+    if (tray.some(fitsAnywhere)) break;
+  }
+  document.querySelectorAll('.slot').forEach(s => { s.classList.remove('fresh'); void s.offsetWidth; s.classList.add('fresh'); });
+}
+
+async function place(i, r, c) {
+  const p = tray[i];
+  busy = true;
+  tray[i] = null;
+  for (const [a, b] of p.cells) grid[r + a][c + b] = p.color;
+  placed++;
+  let gain = p.cells.length;
+  const rows = [], cols = [];
+  for (let k = 0; k < N; k++) { if (grid[k].every(Boolean)) rows.push(k); if (grid.every(row => row[k])) cols.push(k); }
+  const lines = rows.length + cols.length;
+  drawTray();
+  if (lines) {
+    streak++;
+    cleared += lines;
+    /* points per clear grow with the number of lines, then multiply by the streak */
+    const bonus = (LINE_PTS[Math.min(lines, 6)] + Math.max(0, lines - 6) * 60) * streak;
+    gain += bonus;
+    popup(r, c, p, `+${gain}`, lines > 1 ? `${lines} lines${streak > 1 ? ` · streak ×${streak}` : ''}` : streak > 1 ? `streak ×${streak}` : '');
+    for (const a of [0.85, 0.3, 0.7, 0]) { flash = { rows, cols, a }; draw(); await sleep(60); }
+    flash = null;
+    for (const y of rows) for (let x = 0; x < N; x++) grid[y][x] = null;
+    for (const x of cols) for (let y = 0; y < N; y++) grid[y][x] = null;
+    if (grid.every(row => row.every(v => !v))) { gain += 300; popup(4, 4, { cells: [[0, 0], [1, 1]] }, '+300', 'board cleared!'); }
+  } else streak = 0;
+  score += gain;
+  if (tray.every(v => !v)) deal();
+  busy = false;
+  hud(); draw(); drawTray();
+  if (!tray.some(v => v && fitsAnywhere(v))) return gameOver();
+  save();
+}
+
+function popup(r, c, p, text, small) {
+  const b = bounds(p);
+  const el = document.createElement('div');
+  el.className = 'pop';
+  el.innerHTML = text + (small ? `<small>${small}</small>` : '');
+  el.style.left = ((c + b.w / 2) * px) + 'px';
+  el.style.top = ((r + b.h / 2) * px) + 'px';
+  document.getElementById('board-wrap').appendChild(el);
+  el.addEventListener('animationend', () => el.remove());
+}
+
+function hud() {
+  document.getElementById('score').textContent = score.toLocaleString();
+  if (score > best) { best = score; store.set('block_best', best); }
+  document.getElementById('best').textContent = best.toLocaleString();
+  document.getElementById('streak').textContent = streak > 1 ? `🔥 Streak ×${streak}` : '';
+}
+
+let startBest = best;
+function gameOver() {
+  store.del(SAVE);
+  const isBest = score > startBest;
+  document.getElementById('over-score').textContent = score.toLocaleString();
+  document.getElementById('over-emoji').textContent = isBest ? '🏆' : '🧱';
+  document.getElementById('over-msg').textContent = isBest ? 'A new best score!' : `Best: ${best.toLocaleString()}`;
+  document.getElementById('over-summary').innerHTML =
+    `<div class="stat"><span class="label">Pieces</span><span class="value">${placed}</span></div>` +
+    `<div class="stat"><span class="label">Lines</span><span class="value">${cleared}</span></div>`;
+  setTimeout(() => openModal('over'), 500);
+}
+
+function save() { store.set(SAVE, { grid, tray, score, streak, placed, cleared }); }
+function load() {
+  const s = store.get(SAVE, null);
+  if (!s || !Array.isArray(s.grid) || s.grid.length !== N || !Array.isArray(s.tray) || s.tray.length !== 3) return false;
+  ({ grid, tray, score, streak, placed, cleared } = s);
+  return tray.some(v => v && fitsAnywhere(v));
+}
+
+function fresh() { grid = Array.from({ length: N }, () => Array(N).fill(null)); score = 0; streak = 0; placed = 0; cleared = 0; startBest = best; deal(); }
+function newGame() {
+  closeModal('over');
+  fresh();
+  hud(); draw(); drawTray();
+  save();
+}
+function confirmNew() { if (placed) openModal('confirm'); else newGame(); }
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+// ── Dragging ───────────────────────────────────────────────────────────────
+/* on touch the piece rides above the finger so it stays visible; with a mouse it sits under the pointer */
+const lift = () => drag.touch ? px * (bounds(drag.p).h / 2 + 1.4) : 0;
+function moveGhost(x, y) {
+  const { h, w } = bounds(drag.p);
+  const ly = y - lift();
+  dc.style.transform = `translate(${x - w * px / 2}px, ${ly - h * px / 2}px)`;
+  const rect = gc.getBoundingClientRect();
+  const r = Math.round((ly - rect.top) / px - h / 2), c = Math.round((x - rect.left) / px - w / 2);
+  drag.r = r; drag.c = c; drag.ok = canPlace(drag.p, r, c);
+  draw({ piece: drag.p, r, c, ok: drag.ok });
+}
+document.getElementById('tray').addEventListener('pointerdown', e => {
+  const slot = e.target.closest('.slot');
+  if (!slot || busy) return;
+  const i = +slot.dataset.i;
+  if (!tray[i]) return;
   e.preventDefault();
-  onDragMove(e.touches[0].clientX, e.touches[0].clientY);
-}, { passive: false });
-
-document.addEventListener('touchend', e => {
-  if (!drag) return;
-  onDragEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+  drag = { i, p: tray[i], touch: e.pointerType !== 'mouse', id: e.pointerId };
+  const { h, w } = bounds(drag.p);
+  dc.width = Math.round(w * px * dpr); dc.height = Math.round(h * px * dpr);
+  dc.style.width = w * px + 'px'; dc.style.height = h * px + 'px';
+  d.setTransform(dpr, 0, 0, dpr, 0, 0);
+  d.clearRect(0, 0, w * px, h * px);
+  for (const [r, c] of drag.p.cells) block(d, c * px, r * px, px, drag.p.color);
+  dc.style.display = 'block';
+  drawTray();
+  moveGhost(e.clientX, e.clientY);
 });
-
-for (let i = 0; i < 3; i++) {
-  document.getElementById(`pc-${i}`).addEventListener('touchstart', e => {
-    e.preventDefault();
-    startDrag(i, e.touches[0].clientX, e.touches[0].clientY, true);
-  }, { passive: false });
+window.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) { e.preventDefault(); moveGhost(e.clientX, e.clientY); } }, { passive: false });
+function endDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dd = drag; drag = null;
+  dc.style.display = 'none';
+  if (dd.ok && e.type === 'pointerup') place(dd.i, dd.r, dd.c); else { draw(); drawTray(); }
 }
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
 
-// ── INIT ────────────────────────────────────────────────────────────────────
-function initGame() {
-  document.getElementById('gameover-overlay').classList.remove('show');
-  grid  = Array.from({ length: GRID_N }, () => Array(GRID_N).fill(null));
-  tray  = [randPiece(), randPiece(), randPiece()];
-  score = 0;
-  best  = parseInt(localStorage.getItem('block_best') || '0');
-  document.getElementById('hdr-score').textContent  = 0;
-  document.getElementById('score-disp').textContent = 0;
-  document.getElementById('best-disp').textContent  = best;
-  renderTray();
-  renderGrid(null, null, null, false);
-}
+let rt;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(layout, 80); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal('help'); closeModal('confirm'); } });
 
-initGame();
+if (!load()) fresh();
+hud();
+layout();
 </script>
 </body>
 </html>
