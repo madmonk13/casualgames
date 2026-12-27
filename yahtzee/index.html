@@ -2,513 +2,406 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>🎲 Yahtzee</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d1620">
+<title>Yahtzee</title>
+<link rel="stylesheet" href="../shared/ui.css">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  background: #0f1923;
-  font-family: system-ui, -apple-system, sans-serif;
-  min-height: 100vh;
-  color: #fff;
-}
+:root { --ui-max: 560px; }
 
-/* ── Header ── */
-header {
-  background: #0a1018;
-  border-bottom: 1px solid rgba(255,255,255,0.08);
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
+/* ── Dice tray ── */
+#tray {
+  width: 100%; max-width: var(--ui-max);
+  box-sizing: border-box;
+  padding: 16px 14px 14px;
+  border-radius: 18px;
+  background:
+    radial-gradient(120% 100% at 50% 0%, rgba(255,255,255,0.1), transparent 60%),
+    #17603a;
+  border: 1px solid rgba(255,255,255,0.12);
+  box-shadow: inset 0 2px 12px rgba(0,0,0,0.35), 0 14px 30px rgba(0,0,0,0.3);
 }
-header a { color: rgba(255,255,255,0.4); text-decoration: none; font-size: 0.9em; }
-header a:hover { color: rgba(255,255,255,0.8); }
-header h1 { font-size: 1.2em; font-weight: 700; color: #f0e0a0; flex: 1; }
-#total-score { font-size: 1.3em; font-weight: 800; color: #f0c040; }
-
-/* ── Two-column layout ── */
-main {
-  max-width: 460px;
-  margin: 0 auto;
-  padding: 12px 10px;
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-}
-
-/* ── Left: Scorecard ── */
-.score-panel { flex: 1; min-width: 0; }
-
-.scorecard {
-  background: #1a2534;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1px solid rgba(255,255,255,0.06);
-}
-.section-header {
-  background: #0f1923;
-  padding: 4px 10px;
-  font-size: 0.62em;
-  font-weight: 700;
-  letter-spacing: 1.5px;
-  color: rgba(255,255,255,0.3);
-  text-transform: uppercase;
-}
-.score-row {
-  display: flex;
-  align-items: center;
-  padding: 7px 10px;
-  border-bottom: 1px solid rgba(255,255,255,0.04);
-  gap: 6px;
-  transition: background 0.1s;
-}
-.score-row:last-child { border-bottom: none; }
-.score-row.scoreable { cursor: pointer; }
-.score-row.scoreable:hover { background: rgba(240,192,64,0.12); }
-.score-row .cat-name { flex: 1; font-size: 0.82em; color: #e8e0d0; }
-.score-row .cat-val {
-  font-size: 0.88em; font-weight: 700;
-  min-width: 26px; text-align: right; flex-shrink: 0;
-}
-.score-row.scored .cat-val { color: #f0e0a0; }
-.score-row.scoreable .cat-val { color: rgba(240,192,64,0.7); }
-.score-row.scoreable .cat-val.zero { color: rgba(255,80,80,0.6); }
-.score-row .cat-val.empty { color: rgba(255,255,255,0.15); }
-
-.summary-row {
-  display: flex; align-items: center;
-  padding: 5px 10px;
-  background: rgba(240,192,64,0.04);
-  border-bottom: 1px solid rgba(255,255,255,0.04);
-  font-size: 0.72em;
-}
-.summary-row .label { flex: 1; color: rgba(255,255,255,0.38); }
-.summary-row .val { font-weight: 700; min-width: 26px; text-align: right; }
-
-.grand-total-row {
-  display: flex; align-items: center;
-  padding: 8px 10px;
-  background: rgba(240,192,64,0.07);
-  border-top: 1px solid rgba(240,192,64,0.15);
-  font-weight: 800;
-}
-.grand-total-row .label { flex: 1; color: #f0e0a0; font-size: 0.85em; }
-.grand-total-row .val { font-size: 1.1em; color: #f0c040; min-width: 26px; text-align: right; }
-
-/* ── Right: Dice panel ── */
-.dice-panel {
-  width: 106px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 7px;
-  background: #1e7a32;
-  border-radius: 14px;
-  padding: 10px 8px 12px;
-  border: 1px solid rgba(255,255,255,0.06);
-}
-
-/* Die wrapper */
-.die-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-
-/* Die: CSS radial-gradient dot faces */
+#dice { display: flex; justify-content: center; gap: clamp(8px, 2.6vw, 14px); }
+.die-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .die {
-  width: 62px; height: 62px;
-  border-radius: 10px;
-  border: 2px solid rgba(255,255,255,0.22);
-  background-color: #c8392b;
-  background-image: none;
+  --s: clamp(48px, 15vw, 70px);
+  width: var(--s); height: var(--s);
+  border-radius: 22%;
+  padding: 14%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  background: linear-gradient(150deg, #ffffff, #e9ecf2);
+  box-shadow: 0 4px 0 #b9bfcb, 0 8px 16px rgba(0,0,0,0.35);
   cursor: pointer;
-  transition: border-color 0.12s, transform 0.1s;
-  user-select: none;
+  transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+  border: 0;
+  font: inherit;
 }
-.die:active { transform: scale(0.9); }
-.die.hold { background-color: #7b1a11; border-color: #111; }
+.die:focus-visible { outline: 3px solid var(--ui-accent); outline-offset: 3px; }
+.die .pip { width: 72%; aspect-ratio: 1; border-radius: 50%; place-self: center; background: radial-gradient(circle at 35% 35%, #3a3f4b, #12141a 70%); visibility: hidden; }
+.die.blank .pip { visibility: hidden !important; }
+.die.held { background: linear-gradient(150deg, #fff3c4, #f6d77a); box-shadow: 0 4px 0 #c79a2a, 0 0 0 3px #f0c040, 0 10px 18px rgba(0,0,0,0.35); transform: translateY(-4px); }
+.die.rolling { animation: tumble 0.5s ease-out; }
+@keyframes tumble {
+  0% { transform: rotate(0) scale(1); }
+  30% { transform: rotate(-160deg) scale(0.85) translateY(-6px); }
+  70% { transform: rotate(-300deg) scale(1.04); }
+  100% { transform: rotate(-360deg) scale(1); }
+}
+.hold-tag { font-size: 0.62em; font-weight: 800; letter-spacing: 1.4px; color: #ffe9a8; height: 1em; visibility: hidden; }
+.die-wrap.held .hold-tag { visibility: visible; }
 
-/* Dot patterns */
-.die_1 { background-image: radial-gradient(white 15%, black 16%, gray 17%, transparent 18%); }
-.die_2 { background-image:
-  radial-gradient(circle at 20% 20%, white 10%, black 11%, gray 12%, transparent 12%),
-  radial-gradient(circle at 80% 80%, white 10%, black 11%, gray 12%, transparent 12%); }
-.die_3 { background-image:
-  radial-gradient(circle at 20% 20%, white 10%, black 11%, gray 12%, transparent 12%),
-  radial-gradient(white 15%, black 16%, gray 17%, transparent 17%),
-  radial-gradient(circle at 80% 80%, white 10%, black 11%, gray 12%, transparent 12%); }
-.die_4 { background-image:
-  radial-gradient(circle at 20% 20%, white 10%, black 11%, gray 12%, transparent 12%),
-  radial-gradient(circle at 80% 20%, white 10%, black 11%, gray 12%, transparent 12%),
-  radial-gradient(circle at 20% 80%, white 10%, black 11%, gray 12%, transparent 12%),
-  radial-gradient(circle at 80% 80%, white 10%, black 11%, gray 12%, transparent 12%); }
-.die_5 { background-image:
-  radial-gradient(circle at 20% 20%, white 10%, black 11%, gray 12%, transparent 12%),
-  radial-gradient(circle at 80% 20%, white 10%, black 11%, gray 12%, transparent 12%),
-  radial-gradient(white 15%, black 16%, gray 17%, transparent 18%),
-  radial-gradient(circle at 20% 80%, white 10%, black 11%, gray 12%, transparent 12%),
-  radial-gradient(circle at 80% 80%, white 10%, black 11%, gray 12%, transparent 12%); }
-.die_6 { background-image:
-  radial-gradient(circle at 20% 20%, white 10%, black 11%, gray 12%, transparent 12%),
-  radial-gradient(circle at 80% 20%, white 10%, black 11%, gray 12%, transparent 12%),
-  radial-gradient(circle at 20% 50%, white 12%, black 13%, gray 14%, transparent 14%),
-  radial-gradient(circle at 80% 50%, white 12%, black 13%, gray 14%, transparent 14%),
-  radial-gradient(circle at 20% 80%, white 10%, black 11%, gray 12%, transparent 12%),
-  radial-gradient(circle at 80% 80%, white 10%, black 11%, gray 12%, transparent 12%); }
+#tray-bar { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 14px; }
+#btn-roll { min-width: 150px; font-size: 1.05em; padding: 12px 20px; border-radius: 12px; }
+.pips-left { display: flex; gap: 5px; }
+.pips-left i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.85); box-shadow: 0 0 0 2px rgba(0,0,0,0.2); }
+.pips-left i.used { background: rgba(0,0,0,0.3); }
 
-/* Hold label */
-.hold-label {
-  font-size: 0.58em; font-weight: 700;
-  letter-spacing: 1px; text-transform: uppercase;
-  color: transparent; height: 10px;
-  transition: color 0.12s;
+/* ── Scorecard ── */
+#card {
+  width: 100%; max-width: var(--ui-max);
+  margin-top: 14px;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
 }
-.die-wrap.held .hold-label { color: rgba(255,255,255,0.85); }
+@media (max-width: 380px) { #card { grid-template-columns: 1fr; } }
+.col { background: var(--ui-panel); border: 1px solid var(--ui-line); border-radius: 14px; overflow: hidden; }
+.col h3 { margin: 0; padding: 7px 12px; font-size: 0.64em; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: var(--ui-muted); background: rgba(0,0,0,0.2); }
+.row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid rgba(255,255,255,0.04);
+  font-size: 0.88em;
+  transition: background 0.12s;
+}
+.row .name { flex: 1; }
+.row .name small { display: block; font-size: 0.74em; color: var(--ui-faint); margin-top: 1px; }
+.row .val { min-width: 32px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.row.scored .val { color: var(--ui-text); }
+.row.scored .name { color: var(--ui-muted); }
+.row.open .val { color: var(--ui-faint); }
+.row.pick { cursor: pointer; }
+.row.pick .val { color: var(--ui-accent); }
+.row.pick.zero .val { color: rgba(255,110,110,0.75); }
+.row.pick:hover { background: rgba(240,192,64,0.1); }
+.row.pick.best { background: rgba(240,192,64,0.08); box-shadow: inset 3px 0 0 var(--ui-accent); }
+.row.just { animation: just 0.6s ease-out; }
+@keyframes just { 0% { background: rgba(240,192,64,0.35); } 100% { background: transparent; } }
+.sum { display: flex; padding: 7px 12px; font-size: 0.78em; color: var(--ui-muted); border-top: 1px solid rgba(255,255,255,0.06); background: rgba(0,0,0,0.12); }
+.sum span:first-child { flex: 1; }
+.sum b { color: var(--ui-text); font-variant-numeric: tabular-nums; }
+.sum.good b { color: var(--ui-accent); }
+.bonus-bar { height: 4px; margin: 0 12px 8px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.bonus-bar i { display: block; height: 100%; background: var(--ui-accent); transition: width 0.3s; }
 
-/* Roll animation */
-@keyframes rolling {
-  0%   { transform: rotate(0deg)   scale(1); }
-  40%  { transform: rotate(320deg) scale(0.88); }
-  100% { transform: rotate(720deg) scale(1); }
+.big-score { font-size: 3.4em; font-weight: 900; line-height: 1; margin: 8px 0 4px; color: var(--ui-accent); }
+.yahtzee-flash {
+  position: fixed; left: 50%; top: 42%; z-index: 600;
+  transform: translate(-50%, -50%);
+  font-size: clamp(2.4em, 12vw, 4em); font-weight: 900; color: var(--ui-accent);
+  text-shadow: 0 4px 24px rgba(0,0,0,0.6);
+  pointer-events: none;
+  animation: yflash 1.4s ease-out forwards;
 }
-.die.rolling { animation: rolling 0.6s ease-in-out; }
-
-/* Roll button */
-.btn-roll {
-  width: 88px; padding: 10px 0;
-  background: linear-gradient(135deg, #f0c040, #d4a010);
-  color: #2a1800; font-weight: 800; font-size: 0.9em;
-  border: none; border-radius: 8px; cursor: pointer;
-  transition: background 0.15s, transform 0.1s;
-  margin-top: 2px;
-}
-.btn-roll:hover:not(:disabled) { background: linear-gradient(135deg, #ffe060, #e8b820); transform: translateY(-1px); }
-.btn-roll:disabled { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.28); cursor: default; transform: none; }
-
-.roll-count { font-size: 0.67em; color: rgba(255,255,255,0.5); text-align: center; min-height: 12px; }
-
-.btn-new {
-  width: 88px; padding: 6px 0;
-  background: rgba(0,0,0,0.2);
-  color: rgba(255,255,255,0.45); font-weight: 700; font-size: 0.72em;
-  border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; cursor: pointer;
-}
-.btn-new:hover { background: rgba(0,0,0,0.35); color: rgba(255,255,255,0.8); }
-
-/* ── Game-over overlay ── */
-.game-over {
-  display: none; position: fixed; inset: 0;
-  background: rgba(0,0,0,0.78); z-index: 100;
-  align-items: center; justify-content: center;
-}
-.game-over.show { display: flex; }
-.game-over-box {
-  background: #1e2d3d; border-radius: 20px; padding: 36px 40px;
-  text-align: center; max-width: 300px; width: 90%;
-  border: 1px solid rgba(240,192,64,0.3);
-  box-shadow: 0 20px 60px rgba(0,0,0,0.6);
-}
-.game-over-box h2 { font-size: 1.8em; color: #f0c040; margin-bottom: 4px; }
-.game-over-box .final-score { font-size: 3.5em; font-weight: 900; color: #fff; margin: 16px 0 8px; }
-.game-over-box .rating { color: rgba(255,255,255,0.5); font-size: 0.95em; margin-bottom: 24px; }
-.btn-new-game {
-  padding: 12px 36px;
-  background: linear-gradient(135deg, #f0c040, #d4a010);
-  color: #2a1800; font-weight: 800; font-size: 1.05em;
-  border: none; border-radius: 10px; cursor: pointer;
-}
-.btn-new-game:hover { background: linear-gradient(135deg, #ffe060, #e8b820); }
+@keyframes yflash { 0% { opacity: 0; transform: translate(-50%,-50%) scale(0.6); } 20% { opacity: 1; transform: translate(-50%,-50%) scale(1.08); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%,-70%) scale(1); } }
 </style>
 </head>
-<body>
+<body class="ui no-select">
 
-<header>
-  <a href="../index.html">← Games</a>
-  <h1>🎲 Yahtzee Solitaire</h1>
-  <div id="total-score">0</div>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">🎲</div>
+    <div>
+      <h1>Yahtzee</h1>
+      <p class="sub">Solitaire · 13 turns</p>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat accent"><span class="label">Score</span><span class="value" id="total-score">0</span></div>
+    <div class="stat"><span class="label">Turn</span><span class="value" id="turn">1/13</span></div>
+    <div class="stat"><span class="label">Best</span><span class="value" id="best">–</span></div>
+  </div>
 </header>
 
-<div class="game-over" id="game-over">
-  <div class="game-over-box">
-    <h2>Game Over!</h2>
-    <div class="final-score" id="final-score">0</div>
-    <div class="rating" id="rating"></div>
-    <div id="yahtzee-best-msg" style="color:rgba(255,255,255,0.4);font-size:.85em;margin-bottom:8px;min-height:1.2em;"></div>
-    <button class="btn-new-game" onclick="newGame()">🎲 Play Again</button>
+<div class="actions">
+  <button class="btn" onclick="confirmNew()">New Game</button>
+  <span class="grow"></span>
+  <button class="btn icon ghost" onclick="openModal('help')" title="How to play">?</button>
+</div>
+
+<div id="tray">
+  <div id="dice"></div>
+  <div id="tray-bar">
+    <button class="btn primary" id="btn-roll" onclick="rollDice()">Roll</button>
+    <div class="pips-left" id="pips-left" title="Rolls left this turn"><i></i><i></i><i></i></div>
   </div>
 </div>
 
-<main>
-  <!-- Left: Scorecard -->
-  <div class="score-panel">
-    <div class="scorecard" id="scorecard"></div>
-  </div>
+<div id="card"></div>
 
-  <!-- Right: Dice panel -->
-  <div class="dice-panel">
-    <div id="dice-area"></div>
-    <button class="btn-roll" id="btn-roll" onclick="rollDice()">Roll</button>
-    <div class="roll-count" id="roll-count">3 rolls</div>
-    <button class="btn-new" onclick="newGame()">New Game</button>
+<p class="hint-line">Roll up to three times, tapping dice to keep them, then pick a box · <kbd>Space</kbd> roll · <kbd>1</kbd>–<kbd>5</kbd> hold</p>
+
+<div class="modal-backdrop" id="help" onclick="if(event.target===this)closeModal('help')">
+  <div class="modal">
+    <h2>How to play</h2>
+    <p>Each turn you get up to <b>three rolls</b>. Tap dice between rolls to keep them. Then score the dice in one empty box: every box is used once, so 13 turns fill the card.</p>
+    <ul>
+      <li><b>Ones–Sixes:</b> the total of that number. Reach 63 across them for a <b>+35 bonus</b>.</li>
+      <li><b>3 / 4 of a kind:</b> the total of all five dice.</li>
+      <li><b>Full house</b> 25 · <b>small straight</b> (four in a row) 30 · <b>large straight</b> (five) 40.</li>
+      <li><b>Yahtzee</b> (five of a kind) 50. Each extra Yahtzee earns <b>+100</b> and can be played as a joker in the full house or straights for full points.</li>
+      <li><b>Chance:</b> any dice, their total.</li>
+    </ul>
+    <p>The highlighted box is the highest score for the dice in front of you; it isn't always the smartest choice.</p>
+    <div class="row-end" style="display:flex;justify-content:flex-end"><button class="btn primary" onclick="closeModal('help')">Got it</button></div>
   </div>
-</main>
+</div>
+
+<div class="modal-backdrop" id="confirm" onclick="if(event.target===this)closeModal('confirm')">
+  <div class="modal center">
+    <h2>Start over?</h2>
+    <p>This game's scorecard will be cleared.</p>
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:14px">
+      <button class="btn" onclick="closeModal('confirm')">Keep playing</button>
+      <button class="btn primary" onclick="closeModal('confirm'); newGame()">New game</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="over">
+  <div class="modal center">
+    <div class="emoji" id="over-emoji">🎲</div>
+    <h2>Game over</h2>
+    <div class="big-score" id="final-score">0</div>
+    <p id="rating"></p>
+    <div class="summary" id="over-summary"></div>
+    <div style="display:flex;justify-content:center;margin-top:16px"><button class="btn primary lg" onclick="newGame()">Play again</button></div>
+  </div>
+</div>
 
 <script>
-// ── Categories ──
-const UPPER_CATS = ['ones','twos','threes','fours','fives','sixes'];
-const LOWER_CATS = ['three_of_a_kind','four_of_a_kind','full_house','small_straight','large_straight','yahtzee','chance'];
-const ALL_CATS   = [...UPPER_CATS, ...LOWER_CATS];
-
-const CAT_INFO = {
-  ones:            { name: 'Ones' },
-  twos:            { name: 'Twos' },
-  threes:          { name: 'Threes' },
-  fours:           { name: 'Fours' },
-  fives:           { name: 'Fives' },
-  sixes:           { name: 'Sixes' },
-  three_of_a_kind: { name: '3 of a Kind' },
-  four_of_a_kind:  { name: '4 of a Kind' },
-  full_house:      { name: 'Full House' },
-  small_straight:  { name: 'Sm. Straight' },
-  large_straight:  { name: 'Lg. Straight' },
-  yahtzee:         { name: 'Yahtzee!' },
-  chance:          { name: 'Chance' }
+const UPPER = ['ones','twos','threes','fours','fives','sixes'];
+const LOWER = ['three','four','full','small','large','yahtzee','chance'];
+const ALL = [...UPPER, ...LOWER];
+const INFO = {
+  ones: ['Ones', 'count the 1s'], twos: ['Twos', 'count the 2s'], threes: ['Threes', 'count the 3s'],
+  fours: ['Fours', 'count the 4s'], fives: ['Fives', 'count the 5s'], sixes: ['Sixes', 'count the 6s'],
+  three: ['3 of a kind', 'total of all dice'], four: ['4 of a kind', 'total of all dice'],
+  full: ['Full house', '25'], small: ['Small straight', 'four in a row · 30'], large: ['Large straight', 'five in a row · 40'],
+  yahtzee: ['Yahtzee', 'five of a kind · 50'], chance: ['Chance', 'total of all dice'],
 };
+/* pip positions in the 3×3 grid for each face */
+const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
-// ── State ──
-let dice = [0,0,0,0,0];
-let held = [false,false,false,false,false];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const SAVE = 'yahtzee_game';
+
+let dice = [1, 2, 3, 4, 5];
+let held = [false, false, false, false, false];
 let rollsLeft = 3;
 let rolled = false;
 let scores = {};
-let yahtzeeBonus = 0;
+let bonus = 0;
+let busy = false;
+let lastScored = null;
 
-// ── Init ──
 function newGame() {
-  dice = [0,0,0,0,0];
-  held = [false,false,false,false,false];
-  rollsLeft = 3;
-  rolled = false;
-  scores = {};
-  yahtzeeBonus = 0;
-  document.getElementById('game-over').classList.remove('show');
-  renderDice();
-  renderScorecard();
-  updateRollBtn();
-  updateTotal();
+  dice = [1, 2, 3, 4, 5]; held = [false, false, false, false, false];
+  rollsLeft = 3; rolled = false; scores = {}; bonus = 0; busy = false; lastScored = null;
+  closeModal('over');
+  render();
+  save();
 }
+function confirmNew() { if (Object.keys(scores).length && Object.keys(scores).length < 13) openModal('confirm'); else newGame(); }
 
-// ── Dice rendering ──
-function renderDice() {
-  const area = document.getElementById('dice-area');
-  area.innerHTML = '';
-  dice.forEach((val, i) => {
-    const wrap = document.createElement('div');
-    wrap.className = 'die-wrap' + (held[i] ? ' held' : '');
+// ── Scoring ────────────────────────────────────────────────────────────────
+const counts = d => { const c = [0, 0, 0, 0, 0, 0, 0]; d.forEach(v => c[v]++); return c; };
+const isYahtzee = d => counts(d).some(n => n === 5);
+/* an extra Yahtzee, once the Yahtzee box is filled, scores as a joker */
+const joker = d => isYahtzee(d) && scores.yahtzee !== undefined;
 
-    const die = document.createElement('div');
-    const faceClass = (rolled && val) ? ' die_' + val : '';
-    die.className = 'die' + faceClass + (held[i] ? ' hold' : '');
-    die.addEventListener('click', () => toggleHold(i));
+function score(cat, d) {
+  const c = counts(d), sum = d.reduce((a, b) => a + b, 0), max = Math.max(...c);
+  const run = n => { const s = new Set(d); for (let a = 1; a + n - 1 <= 6; a++) { let ok = true; for (let k = 0; k < n; k++) if (!s.has(a + k)) ok = false; if (ok) return true; } return false; };
+  const i = UPPER.indexOf(cat);
+  if (i >= 0) return c[i + 1] * (i + 1);
+  switch (cat) {
+    case 'three': return max >= 3 ? sum : 0;
+    case 'four': return max >= 4 ? sum : 0;
+    case 'full': return (c.includes(3) && c.includes(2)) || joker(d) ? 25 : 0;
+    case 'small': return run(4) || joker(d) ? 30 : 0;
+    case 'large': return run(5) || joker(d) ? 40 : 0;
+    case 'yahtzee': return max === 5 ? 50 : 0;
+    case 'chance': return sum;
+  }
+  return 0;
+}
+const upperTotal = () => UPPER.reduce((s, c) => s + (scores[c] || 0), 0);
+const upperBonus = () => upperTotal() >= 63 ? 35 : 0;
+const lowerTotal = () => LOWER.reduce((s, c) => s + (scores[c] || 0), 0);
+const total = () => upperTotal() + upperBonus() + lowerTotal() + bonus;
 
-    const lbl = document.createElement('div');
-    lbl.className = 'hold-label';
-    lbl.textContent = 'HOLD';
+// ── Actions ────────────────────────────────────────────────────────────────
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-    wrap.appendChild(die);
-    wrap.appendChild(lbl);
-    area.appendChild(wrap);
-  });
+async function rollDice() {
+  if (busy || rollsLeft <= 0 || ALL.every(c => scores[c] !== undefined)) return;
+  if (held.every(Boolean)) return;
+  busy = true;
+  rollsLeft--;
+  rolled = true;
+  lastScored = null;
+  for (let i = 0; i < 5; i++) if (!held[i]) dice[i] = 1 + Math.floor(Math.random() * 6);
+  renderDice(true);
+  renderBar();
+  await sleep(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 480);
+  busy = false;
+  if (isYahtzee(dice)) flash(scores.yahtzee === 50 ? 'Yahtzee! +100' : 'Yahtzee!');
+  render();
+  save();
 }
 
 function toggleHold(i) {
-  if (!rolled || rollsLeft === 0) return;
+  if (busy || !rolled || rollsLeft === 0) return;
   held[i] = !held[i];
   renderDice();
+  renderBar();
+  save();
 }
 
-// ── Roll ──
-function rollDice() {
-  if (rollsLeft <= 0) return;
-  rolled = true;
-  rollsLeft--;
-
-  // Animate non-held dice, then update values
-  const dieEls = document.querySelectorAll('.die');
-  dice.forEach((_, i) => {
-    if (!held[i]) {
-      dice[i] = Math.ceil(Math.random() * 6);
-      dieEls[i]?.classList.add('rolling');
-    }
-  });
-
-  setTimeout(() => {
-    renderDice();
-    renderScorecard();
-    updateRollBtn();
-    updateTotal();
-  }, 620);
-}
-
-function updateRollBtn() {
-  const btn = document.getElementById('btn-roll');
-  const cnt = document.getElementById('roll-count');
-  if (rollsLeft <= 0) {
-    btn.disabled = true;
-    btn.textContent = 'No rolls';
-    cnt.textContent = 'Pick a score ↑';
-  } else if (!rolled) {
-    btn.disabled = false;
-    btn.textContent = 'Roll';
-    cnt.textContent = '3 rolls';
-  } else {
-    btn.disabled = false;
-    btn.textContent = 'Roll';
-    cnt.textContent = rollsLeft + (rollsLeft === 1 ? ' roll left' : ' rolls left');
-  }
-}
-
-// ── Score calculation ──
-function calcScore(cat, d) {
-  const counts = Array(7).fill(0);
-  d.forEach(v => counts[v]++);
-  const sum = d.reduce((a, b) => a + b, 0);
-  const max = Math.max(...counts.slice(1));
-
-  switch (cat) {
-    case 'ones':   return counts[1] * 1;
-    case 'twos':   return counts[2] * 2;
-    case 'threes': return counts[3] * 3;
-    case 'fours':  return counts[4] * 4;
-    case 'fives':  return counts[5] * 5;
-    case 'sixes':  return counts[6] * 6;
-    case 'three_of_a_kind': return max >= 3 ? sum : 0;
-    case 'four_of_a_kind':  return max >= 4 ? sum : 0;
-    case 'full_house': {
-      const vals = counts.slice(1).filter(c => c > 0);
-      return (vals.length === 2 && vals.includes(2) && vals.includes(3)) ? 25 : 0;
-    }
-    case 'small_straight': {
-      const u = [...new Set(d)].sort((a,b) => a-b).join('');
-      return (u.includes('1234') || u.includes('2345') || u.includes('3456')) ? 30 : 0;
-    }
-    case 'large_straight': {
-      const u = [...new Set(d)].sort((a,b) => a-b).join('');
-      return (u === '12345' || u === '23456') ? 40 : 0;
-    }
-    case 'yahtzee': return max === 5 ? 50 : 0;
-    case 'chance':  return sum;
-    default: return 0;
-  }
-}
-
-function scoreCategory(cat) {
-  if (scores[cat] !== undefined || !rolled) return;
-
-  if (calcScore('yahtzee', dice) === 50 && scores['yahtzee'] === 50) yahtzeeBonus += 100;
-
-  scores[cat] = calcScore(cat, dice);
-  held = [false,false,false,false,false];
+function pick(cat) {
+  if (busy || !rolled || scores[cat] !== undefined) return;
+  if (isYahtzee(dice) && scores.yahtzee === 50) bonus += 100;
+  scores[cat] = score(cat, dice);
+  lastScored = cat;
+  held = [false, false, false, false, false];
   rollsLeft = 3;
   rolled = false;
-  renderDice();
-  renderScorecard();
-  updateRollBtn();
-  updateTotal();
+  render();
+  if (ALL.every(c => scores[c] !== undefined)) finish(); else save();
+}
 
-  if (ALL_CATS.every(c => scores[c] !== undefined)) {
-    const total = getTotalScore();
-    document.getElementById('final-score').textContent = total;
-    document.getElementById('rating').textContent = rateScore(total);
-    const yBest = parseInt(localStorage.getItem('yahtzee_best') || '0');
-    if (total > yBest) {
-      localStorage.setItem('yahtzee_best', total);
-      document.getElementById('yahtzee-best-msg').textContent = yBest ? '🏆 New best score!' : 'First game recorded!';
-    } else {
-      document.getElementById('yahtzee-best-msg').textContent = yBest ? `Best: ${yBest}` : '';
+function finish() {
+  store.del(SAVE);
+  const t = total();
+  const best = store.get('yahtzee_best', 0);
+  const games = store.get('yahtzee_games', 0) + 1;
+  store.set('yahtzee_games', games);
+  if (t > best) store.set('yahtzee_best', t);
+  document.getElementById('final-score').textContent = t;
+  document.getElementById('over-emoji').textContent = t >= 300 ? '🏆' : t >= 220 ? '⭐' : '🎲';
+  document.getElementById('rating').textContent =
+    (t >= 350 ? 'Legendary.' : t >= 280 ? 'Excellent game.' : t >= 230 ? 'Really nice.' : t >= 190 ? 'A solid game.' : t >= 150 ? 'Not bad.' : 'The dice weren’t kind.') +
+    (t > best ? (best ? ' A new best!' : '') : ` Your best is ${best}.`);
+  document.getElementById('over-summary').innerHTML =
+    `<div class="stat"><span class="label">Upper</span><span class="value">${upperTotal() + upperBonus()}</span></div>` +
+    `<div class="stat"><span class="label">Lower</span><span class="value">${lowerTotal()}</span></div>` +
+    (bonus ? `<div class="stat accent"><span class="label">Bonus</span><span class="value">${bonus}</span></div>` : '');
+  updateBest();
+  setTimeout(() => openModal('over'), 500);
+}
+
+// ── Rendering ──────────────────────────────────────────────────────────────
+function renderDice(animate) {
+  const area = document.getElementById('dice');
+  if (!area.children.length) {
+    for (let i = 0; i < 5; i++) {
+      const w = document.createElement('div');
+      w.className = 'die-wrap';
+      const d = document.createElement('button');
+      d.className = 'die';
+      d.setAttribute('aria-label', 'Die ' + (i + 1));
+      for (let p = 0; p < 9; p++) d.appendChild(Object.assign(document.createElement('span'), { className: 'pip' }));
+      d.addEventListener('click', () => toggleHold(i));
+      w.append(d, Object.assign(document.createElement('div'), { className: 'hold-tag', textContent: 'HELD' }));
+      area.appendChild(w);
     }
-    setTimeout(() => document.getElementById('game-over').classList.add('show'), 400);
   }
+  [...area.children].forEach((w, i) => {
+    const d = w.firstChild;
+    w.classList.toggle('held', held[i]);
+    d.classList.toggle('held', held[i]);
+    d.classList.toggle('blank', !rolled && !lastScoredDice);
+    [...d.children].forEach((p, k) => p.style.visibility = PIPS[dice[i]].includes(k) ? 'visible' : 'hidden');
+    if (animate && !held[i]) { d.classList.remove('rolling'); void d.offsetWidth; d.classList.add('rolling'); }
+    d.setAttribute('aria-label', `Die ${i + 1}: ${dice[i]}${held[i] ? ', held' : ''}`);
+  });
+}
+let lastScoredDice = false;
+
+function renderBar() {
+  const btn = document.getElementById('btn-roll');
+  const done = ALL.every(c => scores[c] !== undefined);
+  btn.disabled = busy || rollsLeft === 0 || done || (rolled && held.every(Boolean));
+  btn.textContent = done ? 'Game over' : rollsLeft === 0 ? 'Pick a box' : !rolled ? 'Roll' : `Roll again`;
+  [...document.getElementById('pips-left').children].forEach((p, i) => p.classList.toggle('used', i >= rollsLeft));
 }
 
-function rateScore(s) {
-  if (s >= 400) return '🏆 Legendary!';
-  if (s >= 300) return '⭐ Excellent!';
-  if (s >= 250) return '👏 Really nice!';
-  if (s >= 200) return '🎲 Solid game!';
-  if (s >= 150) return 'Not bad!';
-  return 'Tough luck — try again!';
+function renderCard() {
+  const live = rolled && !busy;
+  let bestCat = null, bestVal = -1;
+  if (live) ALL.forEach(c => { if (scores[c] === undefined) { const v = score(c, dice); if (v > bestVal) { bestVal = v; bestCat = c; } } });
+  const row = c => {
+    const done = scores[c] !== undefined;
+    const v = done ? scores[c] : live ? score(c, dice) : null;
+    const cls = ['row', done ? 'scored' : live ? 'pick' : 'open'];
+    if (live && !done && v === 0) cls.push('zero');
+    if (c === bestCat && bestVal > 0) cls.push('best');
+    if (c === lastScored) cls.push('just');
+    return `<div class="${cls.join(' ')}" data-cat="${c}"><span class="name">${INFO[c][0]}<small>${INFO[c][1]}</small></span><span class="val">${v === null ? '–' : v}</span></div>`;
+  };
+  const ut = upperTotal();
+  document.getElementById('card').innerHTML =
+    `<div class="col"><h3>Upper</h3>${UPPER.map(row).join('')}` +
+    `<div class="sum ${ut >= 63 ? 'good' : ''}"><span>Bonus ${ut >= 63 ? 'earned' : `· ${ut}/63`}</span><b>${ut >= 63 ? '+35' : '–'}</b></div>` +
+    `<div class="bonus-bar"><i style="width:${Math.min(100, ut / 63 * 100)}%"></i></div></div>` +
+    `<div class="col"><h3>Lower</h3>${LOWER.map(row).join('')}` +
+    (bonus ? `<div class="sum good"><span>Yahtzee bonus</span><b>+${bonus}</b></div>` : '') +
+    `<div class="sum"><span>Total</span><b>${total()}</b></div></div>`;
+}
+document.getElementById('card').addEventListener('click', e => { const r = e.target.closest('.row.pick'); if (r) pick(r.dataset.cat); });
+
+function render() {
+  lastScoredDice = Object.keys(scores).length > 0;
+  renderDice();
+  renderBar();
+  renderCard();
+  document.getElementById('total-score').textContent = total();
+  const filled = ALL.filter(c => scores[c] !== undefined).length;
+  document.getElementById('turn').textContent = `${Math.min(13, filled + 1)}/13`;
+}
+function updateBest() { const b = store.get('yahtzee_best', 0); document.getElementById('best').textContent = b || '–'; }
+
+function flash(text) {
+  const d = Object.assign(document.createElement('div'), { className: 'yahtzee-flash', textContent: text });
+  document.body.appendChild(d);
+  d.addEventListener('animationend', () => d.remove());
 }
 
-function getUpperTotal() { return UPPER_CATS.reduce((s,c) => s + (scores[c]||0), 0); }
-function getUpperBonus()  { return getUpperTotal() >= 63 ? 35 : 0; }
-function getLowerTotal()  { return LOWER_CATS.reduce((s,c) => s + (scores[c]||0), 0); }
-function getTotalScore()  { return getUpperTotal() + getUpperBonus() + getLowerTotal() + yahtzeeBonus; }
-function updateTotal()    { document.getElementById('total-score').textContent = getTotalScore(); }
-
-// ── Scorecard ──
-function renderScorecard() {
-  const sc = document.getElementById('scorecard');
-  sc.innerHTML = '';
-
-  addSectionHeader(sc, 'Upper');
-  UPPER_CATS.forEach(cat => sc.appendChild(makeScoreRow(cat)));
-
-  const upperTotal  = getUpperTotal();
-  const bonusEarned = upperTotal >= 63;
-  const needed      = Math.max(0, 63 - upperTotal);
-
-  const bonusRow = document.createElement('div');
-  bonusRow.className = 'summary-row';
-  bonusRow.innerHTML = `<span class="label">Bonus${needed>0?' (need '+needed+')':''}</span><span class="val" style="color:${bonusEarned?'#f0c040':'rgba(255,255,255,0.2)'}">${bonusEarned?'+35':'—'}</span>`;
-  sc.appendChild(bonusRow);
-
-  addSectionHeader(sc, 'Lower');
-  LOWER_CATS.forEach(cat => sc.appendChild(makeScoreRow(cat)));
-
-  if (yahtzeeBonus > 0) {
-    const yRow = document.createElement('div');
-    yRow.className = 'summary-row';
-    yRow.innerHTML = `<span class="label">Yahtzee Bonus</span><span class="val" style="color:#f0c040">+${yahtzeeBonus}</span>`;
-    sc.appendChild(yRow);
-  }
-
-  const totalRow = document.createElement('div');
-  totalRow.className = 'grand-total-row';
-  totalRow.innerHTML = `<span class="label">Total</span><span class="val">${getTotalScore()}</span>`;
-  sc.appendChild(totalRow);
+function save() { store.set(SAVE, { dice, held, rollsLeft, rolled, scores, bonus }); }
+function load() {
+  const s = store.get(SAVE, null);
+  if (!s || !s.scores || !Array.isArray(s.dice)) return false;
+  ({ dice, held, rollsLeft, rolled, scores, bonus } = s);
+  return !ALL.every(c => scores[c] !== undefined);
 }
 
-function addSectionHeader(parent, text) {
-  const h = document.createElement('div');
-  h.className = 'section-header';
-  h.textContent = text;
-  parent.appendChild(h);
-}
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
 
-function makeScoreRow(cat) {
-  const row = document.createElement('div');
-  const isScored  = scores[cat] !== undefined;
-  const potential = (rolled && !isScored) ? calcScore(cat, dice) : null;
-  const canScore  = rolled && !isScored;
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.querySelector('.modal-backdrop.show')) { if (e.key === 'Escape') { closeModal('help'); closeModal('confirm'); } return; }
+  if (e.key === ' ' || e.key === 'Enter' && e.target === document.body) { e.preventDefault(); rollDice(); }
+  else if (e.key >= '1' && e.key <= '5') toggleHold(+e.key - 1);
+});
 
-  row.className = 'score-row' + (isScored ? ' scored' : '') + (canScore ? ' scoreable' : '');
-
-  let valHtml;
-  if (isScored) {
-    valHtml = `<span class="cat-val">${scores[cat]}</span>`;
-  } else if (potential !== null) {
-    valHtml = `<span class="cat-val ${potential===0?'zero':''}">${potential}</span>`;
-  } else {
-    valHtml = `<span class="cat-val empty">—</span>`;
-  }
-
-  row.innerHTML = `<span class="cat-name">${CAT_INFO[cat].name}</span>${valHtml}`;
-  if (canScore) row.onclick = () => scoreCategory(cat);
-  return row;
-}
-
-// ── Start ──
-newGame();
+updateBest();
+if (!load()) newGame(); else render();
 </script>
 </body>
 </html>
