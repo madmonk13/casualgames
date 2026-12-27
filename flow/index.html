@@ -2,768 +2,347 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>🌊 Flow</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d1620">
+<title>Flow</title>
+<link rel="stylesheet" href="../shared/ui.css">
 <style>
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  background: #0f1923;
-  font-family: system-ui, -apple-system, sans-serif;
-  min-height: 100vh;
-  color: #fff;
-  padding-bottom: 48px;
-}
-
-header {
-  background: #0a1018;
-  border-bottom: 1px solid rgba(255,255,255,0.08);
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-header a { color: rgba(255,255,255,0.4); text-decoration: none; font-size: 0.9em; }
-header a:hover { color: rgba(255,255,255,0.8); }
-header h1 { font-size: 1.2em; font-weight: 700; color: #f0e0a0; flex: 1; }
-.hdr-stat { font-size: 0.85em; color: rgba(255,255,255,0.4); }
-.hdr-stat span { color: #f0c040; font-weight: 700; }
-
-main {
-  max-width: 520px;
-  margin: 0 auto;
-  padding: 16px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  align-items: center;
-}
-
-/* Controls */
-.controls {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  flex-wrap: wrap;
-  width: 100%;
-}
-.btn {
-  padding: 7px 18px;
-  border: 2px solid #c8960a;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #f0c040, #d4a010);
-  color: #2a1800;
-  font-weight: 700;
-  font-size: 0.88em;
-  cursor: pointer;
-  transition: background 0.15s;
-  white-space: nowrap;
-}
-.btn:hover { background: linear-gradient(135deg, #ffe060, #e8b820); }
-.btn-ghost {
-  background: rgba(255,255,255,0.06);
-  border-color: rgba(255,255,255,0.12);
-  color: rgba(255,255,255,0.6);
-}
-.btn-ghost:hover { background: rgba(255,255,255,0.12); color: #fff; }
-
-/* Size tabs */
-.size-tabs {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.size-btn {
-  padding: 5px 9px;
-  border: 2px solid rgba(255,255,255,0.12);
-  border-radius: 6px;
-  background: rgba(255,255,255,0.06);
-  color: rgba(255,255,255,0.55);
-  font-weight: 700;
-  font-size: 0.82em;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.size-btn.active {
-  background: linear-gradient(135deg, #f0c040, #d4a010);
-  color: #2a1800;
-  border-color: #f0c040;
-}
-.size-btn:hover:not(.active) { background: rgba(255,255,255,0.12); color: #fff; }
-
-/* Level nav */
-.level-nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.level-label {
-  font-size: 0.88em;
-  color: rgba(255,255,255,0.65);
-  font-weight: 700;
-  min-width: 96px;
-  text-align: center;
-  white-space: nowrap;
-}
-.level-label strong { color: #f0c040; }
-
-select.puzzle-select {
-  padding: 7px 30px 7px 12px;
-  border: 2px solid #c8960a;
-  border-radius: 8px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M0 0l6 8 6-8z' fill='%232a1800'/%3E%3C/svg%3E") no-repeat right 10px center, linear-gradient(135deg, #f0c040, #d4a010);
-  color: #2a1800;
-  font-weight: 700;
-  font-size: 0.88em;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-}
-
-/* Info bar */
-.info-bar {
-  display: flex;
-  gap: 16px;
-  font-size: 0.85em;
-  color: rgba(255,255,255,0.4);
-}
-.info-bar span { color: #f0c040; font-weight: 700; }
-
-/* Grid */
-#grid-wrap {
-  width: 100%;
-  max-width: 480px;
-}
-#grid {
-  display: grid;
-  width: 100%;
-  background: #1a2534;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 2px solid rgba(255,255,255,0.06);
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.cell {
-  position: relative;
-  aspect-ratio: 1;
-  border: 1px solid rgba(255,255,255,0.06);
-}
-/* Pipe arms & center */
-.pipe-h, .pipe-v, .pipe-dot, .ep-circle {
-  position: absolute;
-  pointer-events: none;
-}
-.pipe-dot {
-  width: 38%;
-  height: 38%;
-  top: 31%;
-  left: 31%;
-  border-radius: 50%;
-}
-.pipe-h {
-  height: 38%;
-  top: 31%;
-  width: 55%;
-}
-.pipe-h.left  { left: 0; }
-.pipe-h.right { right: 0; }
-.pipe-v {
-  width: 38%;
-  left: 31%;
-  height: 55%;
-}
-.pipe-v.top    { top: 0; }
-.pipe-v.bottom { bottom: 0; }
-.ep-circle {
-  width: 70%;
-  height: 70%;
-  top: 15%;
-  left: 15%;
-  border-radius: 50%;
-  border: 4px solid rgba(0,0,0,0.25);
-}
-
-/* Win overlay */
-.overlay {
-  display: none; position: fixed; inset: 0;
-  background: rgba(0,0,0,0.75); z-index: 100;
-  align-items: center; justify-content: center;
-}
-.overlay.show { display: flex; }
-.overlay-box {
-  background: #1e2d3d; border-radius: 20px;
-  padding: 36px 40px; text-align: center;
-  max-width: 320px; width: 90%;
-  border: 1px solid rgba(240,192,64,0.3);
-}
-.overlay-box h2 { font-size: 2em; color: #f0c040; margin-bottom: 12px; }
-.overlay-box p { color: rgba(255,255,255,0.55); margin-bottom: 24px; }
+:root { --ui-max: 520px; }
+canvas { display: block; touch-action: none; border-radius: 14px; box-shadow: 0 16px 36px rgba(0,0,0,0.45); }
+#size-seg button { min-width: 34px; padding-left: 8px; padding-right: 8px; }
+.lvl { display: flex; align-items: center; gap: 6px; }
+.lvl b { min-width: 74px; text-align: center; font-variant-numeric: tabular-nums; }
+.btns { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+.toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); }
 </style>
 </head>
-<body>
+<body class="ui no-select">
 
-<header>
-  <a href="../index.html">← Games</a>
-  <h1>🌊 Flow</h1>
-  <div class="hdr-stat">Filled <span id="hdr-filled">0</span>%</div>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-icon">🌊</div>
+    <div>
+      <h1>Flow</h1>
+      <p class="sub" id="sub">Connect matching dots · fill every square</p>
+    </div>
+  </div>
+  <div class="stats">
+    <div class="stat"><span class="label">Moves</span><span class="value" id="moves">0</span></div>
+    <div class="stat"><span class="label">Flows</span><span class="value" id="flows">0/5</span></div>
+    <div class="stat accent"><span class="label">Fill</span><span class="value" id="fill">0%</span></div>
+  </div>
 </header>
 
-<div class="overlay" id="win-overlay">
-  <div class="overlay-box">
-    <h2>✨ Solved!</h2>
-    <p id="win-msg">All pipes connected!</p>
-    <button class="btn" onclick="nextPuzzle()">Next Puzzle →</button>
-    &nbsp;
-    <button class="btn btn-ghost" onclick="loadCurrentPuzzle()">Replay</button>
+<div class="actions">
+  <div class="seg" id="size-seg"></div>
+</div>
+<div class="actions">
+  <div class="lvl">
+    <button class="btn icon" onclick="go(level - 1)" title="Previous level (←)">‹</button>
+    <b id="level-label">Level 1</b>
+    <button class="btn icon" onclick="go(level + 1)" title="Next level (→)">›</button>
+  </div>
+  <span class="grow"></span>
+  <button class="btn icon ghost" onclick="openModal('help')" title="How to play">?</button>
+</div>
+
+<canvas id="canvas"></canvas>
+<div class="btns">
+  <button class="btn" id="undo-btn" onclick="undo()" title="Undo (U)">↶ Undo</button>
+  <button class="btn" onclick="restart()" title="Clear the board (R)">↺ Restart</button>
+  <button class="btn" id="hint-btn" onclick="hint()" title="Lay one pipe for you (H)">💡 Hint</button>
+</div>
+<p class="hint-line">Drag from a dot to its partner · drag back to undo a step · crossing a pipe cuts it</p>
+<div class="toast" id="toast"></div>
+
+<div class="modal-backdrop" id="help" onclick="if(event.target===this)closeModal('help')">
+  <div class="modal">
+    <h2>How to play</h2>
+    <p>Drag from each coloured dot to the other dot of the same colour to lay a pipe.</p>
+    <p>Pipes can't cross or branch. Drawing through another pipe cuts it; if you back out again in the same drag, the cut pipe comes back.</p>
+    <p>The puzzle is solved when every pair is joined <b>and every square is filled</b>.</p>
+    <p>A <b>move</b> is each time you pick up a different colour. Solving in as many moves as there are colours is a perfect game. Hints cost nothing but don't count toward a perfect.</p>
+    <div class="row end"><button class="btn primary" onclick="closeModal('help')">Got it</button></div>
   </div>
 </div>
 
-<main>
-  <div class="controls">
-    <div class="size-tabs" id="size-tabs"></div>
-    <div class="level-nav">
-      <button class="btn btn-ghost" onclick="prevLevel()">◀</button>
-      <span class="level-label">Level <strong id="level-num">1</strong></span>
-      <button class="btn btn-ghost" onclick="nextLevel()">▶</button>
-    </div>
-    <button class="btn btn-ghost" onclick="loadCurrentPuzzle()">↺ Restart</button>
+<div class="modal-backdrop" id="win" onclick="if(event.target===this)closeModal('win')">
+  <div class="modal center">
+    <div class="emoji" id="win-emoji">✨</div>
+    <h2 id="win-title">Solved!</h2>
+    <p id="win-msg"></p>
+    <div class="row"><button class="btn" onclick="closeModal('win')">See the board</button><button class="btn primary" onclick="go(level + 1)">Next level</button></div>
   </div>
-
-  <div class="info-bar">
-    <div>Moves <span id="moves">0</span></div>
-    <div>Filled <span id="filled">0</span>/<span id="total">0</span></div>
-    <div>Solved <span id="solved">0</span>/<span id="num-colors">0</span></div>
-  </div>
-
-  <div id="grid-wrap">
-    <div id="grid"></div>
-  </div>
-</main>
+</div>
 
 <script>
-// ── COLORS ──
-const COLORS = [
-  '#e74c3c', // 0 Red
-  '#27ae60', // 1 Green
-  '#2980b9', // 2 Blue
-  '#f1c40f', // 3 Yellow
-  '#8e44ad', // 4 Purple
-  '#e67e22', // 5 Orange
-  '#00bcd4', // 6 Cyan
-  '#e91e8c', // 7 Pink
-  '#ffffff', // 8 White
-  '#795548', // 9 Brown
-  '#c6e030', // 10 Lime
-  '#00897b', // 11 Teal
-];
+const COLORS = ['#ef4444', '#22c55e', '#3b82f6', '#facc15', '#a855f7', '#f97316', '#06b6d4', '#ec4899', '#f1f5f9', '#a0522d', '#a3e635', '#14b8a6', '#6366f1', '#fb7185'];
+const SIZES = [5, 6, 7, 8, 9, 10, 11, 12];
+const COLORS_FOR = { 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12 };
 
-// ── CONFIG ──
-const SIZES = [
-  { N: 5,  colors: 5 },
-  { N: 6,  colors: 6 },
-  { N: 7,  colors: 7 },
-  { N: 8,  colors: 8 },
-  { N: 9,  colors: 9 },
-  { N: 10, colors: 10 },
-  { N: 11, colors: 11 },
-  { N: 12, colors: 12 },
-];
-// Levels are infinite — no cap per size
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
 
-// ── SEEDED PRNG (mulberry32) ──
-function makePRNG(seed) {
-  return function() {
-    seed = (seed + 0x6D2B79F5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+function prng(seed) { return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-// ── PUZZLE GENERATOR ──
-// Boustrophedon snake segmentation: the snake visits every cell exactly once.
-// Splitting it into numColors segments gives guaranteed full-coverage puzzles.
-function generatePuzzle(N, numColors, seed) {
-  const rand = makePRNG(seed);
+// ── Generator ─────────────────────────────────────────────────────────────
+/* a random path through every square (snake shuffled by "backbite" moves), cut into one pipe per colour */
+function generate(N, k, seed) {
+  const rnd = prng(seed);
   const total = N * N;
-
-  // Build boustrophedon snake path
-  const snake = [];
-  for (let r = 0; r < N; r++) {
-    if (r % 2 === 0) for (let c = 0; c < N; c++) snake.push([r, c]);
-    else             for (let c = N - 1; c >= 0; c--) snake.push([r, c]);
+  for (let attempt = 0; attempt < 60; attempt++) {
+    let path = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) path.push(r * N + (r % 2 ? N - 1 - c : c));
+    const pos = new Int32Array(total);
+    const reindex = (a, b) => { for (let i = a; i <= b; i++) pos[path[i]] = i; };
+    reindex(0, total - 1);
+    const rev = (a, b) => { while (a < b) { const t = path[a]; path[a] = path[b]; path[b] = t; a++; b--; } };
+    for (let it = 0; it < total * 40; it++) {
+      const tail = rnd() < 0.5;
+      const end = tail ? path[total - 1] : path[0];
+      const r = Math.floor(end / N), c = end % N;
+      const nb = [];
+      if (r > 0) nb.push(end - N); if (r < N - 1) nb.push(end + N); if (c > 0) nb.push(end - 1); if (c < N - 1) nb.push(end + 1);
+      const n = nb[Math.floor(rnd() * nb.length)], i = pos[n];
+      if (tail) { if (i === total - 2) continue; rev(i + 1, total - 1); reindex(i + 1, total - 1); }
+      else { if (i === 1) continue; rev(0, i - 1); reindex(0, i - 1); }
+    }
+    /* cut into k pieces of at least 3 squares */
+    const cuts = new Set();
+    let guard = 0;
+    while (cuts.size < k - 1 && guard++ < 500) {
+      const x = 3 + Math.floor(rnd() * (total - 5));
+      let ok = true;
+      for (const y of cuts) if (Math.abs(x - y) < 3) ok = false;
+      if (ok && total - x >= 3) cuts.add(x);
+    }
+    if (cuts.size < k - 1) continue;
+    const bounds = [0, ...[...cuts].sort((a, b) => a - b), total];
+    const sol = [];
+    for (let i = 0; i < k; i++) sol.push(path.slice(bounds[i], bounds[i + 1]));
+    /* reject pieces whose ends touch, which would make them trivial */
+    const adj = (a, b) => Math.abs(Math.floor(a / N) - Math.floor(b / N)) + Math.abs(a % N - b % N) === 1;
+    if (sol.some(p => adj(p[0], p[p.length - 1]))) continue;
+    return sol;
   }
-
-  // Choose numColors-1 random split points so every segment has ≥ 2 cells.
-  // slack = cells available after reserving 2 per segment.
-  const slack = total - 2 * numColors;
-  const raw = [];
-  for (let i = 0; i < numColors - 1; i++) raw.push(Math.floor(rand() * (slack + 1)));
-  raw.sort((a, b) => a - b);
-  // Convert raw indices → actual segment start positions (each gets +2 offset per prior split)
-  const starts = raw.map((s, i) => s + (i + 1) * 2);
-
-  // Build endpoint pairs: first and last cell of each segment
-  const eps = [];
-  let segStart = 0;
-  for (let ci = 0; ci < numColors; ci++) {
-    const segEnd = ci < numColors - 1 ? starts[ci] : total;
-    const [r1, c1] = snake[segStart];
-    const [r2, c2] = snake[segEnd - 1];
-    eps.push([r1, c1, ci], [r2, c2, ci]);
-    segStart = segEnd;
-  }
-  return { size: N, eps };
+  return null;
 }
 
-// ── (kept for reference, no longer used) ──
-const PUZZLES_UNUSED = [
-  // ─ 5×5 ─
-  {
-    size: 5, label: '5×5 · Level 1',
-    eps: [[0,0,0],[1,1,0], [1,0,1],[2,2,1], [2,3,2],[3,2,2], [3,1,3],[4,4,3]]
-    // R path: (0,0)(0,1)(0,2)(0,3)(0,4)(1,4)(1,3)(1,2)(1,1)
-    // G path: (1,0)(2,0)(2,1)(2,2)
-    // B path: (2,3)(2,4)(3,4)(3,3)(3,2)
-    // Y path: (3,1)(3,0)(4,0)(4,1)(4,2)(4,3)(4,4)
-  },
-  {
-    size: 5, label: '5×5 · Level 2',
-    eps: [[0,0,0],[0,4,0], [1,4,1],[2,0,1], [2,1,2],[3,4,2], [3,3,3],[3,0,3], [4,0,4],[4,4,4]]
-    // R: (0,0)(0,1)(0,2)(0,3)(0,4)
-    // G: (1,4)(1,3)(1,2)(1,1)(1,0)(2,0)
-    // B: (2,1)(2,2)(2,3)(2,4)(3,4)
-    // Y: (3,3)(3,2)(3,1)(3,0)
-    // M: (4,0)(4,1)(4,2)(4,3)(4,4)
-  },
-  {
-    size: 5, label: '5×5 · Level 3',
-    eps: [[0,0,0],[1,3,0], [1,2,1],[2,3,1], [2,4,2],[3,0,2], [4,0,3],[4,4,3]]
-    // R: (0,0)(0,1)(0,2)(0,3)(0,4)(1,4)(1,3)
-    // G: (1,2)(1,1)(1,0)(2,0)(2,1)(2,2)(2,3)
-    // B: (2,4)(3,4)(3,3)(3,2)(3,1)(3,0)
-    // Y: (4,0)(4,1)(4,2)(4,3)(4,4)
-  },
-  {
-    size: 5, label: '5×5 · Level 4',
-    eps: [[0,4,0],[0,0,0], [1,0,1],[2,4,1], [2,3,2],[2,0,2], [3,0,3],[4,4,3], [4,3,4],[4,0,4]]
-    // R: (0,4)(0,3)(0,2)(0,1)(0,0)
-    // G: (1,0)(1,1)(1,2)(1,3)(1,4)(2,4)
-    // B: (2,3)(2,2)(2,1)(2,0)
-    // Y: (3,0)(3,1)(3,2)(3,3)(3,4)(4,4)
-    // M: (4,3)(4,2)(4,1)(4,0)
-  },
-  // ─ 6×6 ─
-  {
-    size: 6, label: '6×6 · Level 5',
-    eps: [[0,0,0],[1,4,0], [1,3,1],[2,3,1], [2,4,2],[3,0,2], [4,0,3],[4,5,3], [5,5,4],[5,0,4]]
-    // R: (0,0)(0,1)(0,2)(0,3)(0,4)(0,5)(1,5)(1,4)
-    // G: (1,3)(1,2)(1,1)(1,0)(2,0)(2,1)(2,2)(2,3)
-    // B: (2,4)(2,5)(3,5)(3,4)(3,3)(3,2)(3,1)(3,0)
-    // Y: (4,0)(4,1)(4,2)(4,3)(4,4)(4,5)
-    // M: (5,5)(5,4)(5,3)(5,2)(5,1)(5,0)
-  },
-  {
-    size: 6, label: '6×6 · Level 6',
-    eps: [[0,0,0],[1,5,0], [1,4,1],[1,0,1], [2,0,2],[2,4,2], [2,5,3],[3,1,3], [3,0,4],[4,2,4], [4,3,5],[5,0,5]]
-    // R: (0,0)(0,1)(0,2)(0,3)(0,4)(0,5)(1,5)
-    // G: (1,4)(1,3)(1,2)(1,1)(1,0)
-    // B: (2,0)(2,1)(2,2)(2,3)(2,4)
-    // Y: (2,5)(3,5)(3,4)(3,3)(3,2)(3,1)
-    // M: (3,0)(4,0)(4,1)(4,2)
-    // P: (4,3)(4,4)(4,5)(5,5)(5,4)(5,3)(5,2)(5,1)(5,0)
-  },
-  {
-    size: 6, label: '6×6 · Level 7',
-    eps: [[0,0,0],[1,3,0], [1,2,1],[2,4,1], [0,5,2],[3,5,2], [3,0,3],[4,5,3], [0,3,4],[4,0,4], [5,0,5],[5,5,5]]
-    // Freestyle puzzle — not guaranteed fill (use as challenge)
-    // Replacing with a verified one:
-    // R: (0,0)(0,1)(0,2)(0,3)(0,4)(0,5)(1,5)(1,4)(1,3)
-    // G: (1,2)(1,1)(1,0)(2,0)(2,1)(2,2)(2,3)(2,4)
-    // B: (2,5)(3,5)
-    // ... actually let me use a snake-verified 6×6
-  },
-  // ─ 7×7 ─
-  {
-    size: 7, label: '7×7 · Level 8',
-    eps: [[0,0,0],[1,5,0], [1,4,1],[2,2,1], [2,3,2],[3,3,2], [3,2,3],[4,4,3], [4,5,4],[5,1,4], [5,0,5],[6,6,5]]
-    // R: (0,0)(0,1)(0,2)(0,3)(0,4)(0,5)(0,6)(1,6)(1,5)
-    // G: (1,4)(1,3)(1,2)(1,1)(1,0)(2,0)(2,1)(2,2)
-    // B: (2,3)(2,4)(2,5)(2,6)(3,6)(3,5)(3,4)(3,3)
-    // Y: (3,2)(3,1)(3,0)(4,0)(4,1)(4,2)(4,3)(4,4)
-    // M: (4,5)(4,6)(5,6)(5,5)(5,4)(5,3)(5,2)(5,1)
-    // P: (5,0)(6,0)(6,1)(6,2)(6,3)(6,4)(6,5)(6,6)
-  },
-];
+// ── State ─────────────────────────────────────────────────────────────────
+let N = 5, K = 5, level = 1, sol = [];
+let ends = [];          /* ends[cell] = colour index of the dot there, or -1 */
+let paths = [];         /* paths[colour] = list of cells, starting at a dot */
+let moves = 0, lastColor = -1, hinted = 0, won = false;
+let undoStack = [];
+let stroke = null;      /* { color, before: paths at the start of the drag } */
 
-// ── GAME STATE ──
-let currentSizeIdx = parseInt(localStorage.getItem('flow_sizeIdx') || '0');
-let currentLevel   = parseInt(localStorage.getItem('flow_level')   || '1');
-let N = 0;
-let numColors = 0;
-let puzzle = null;
+function load(sizeN, lvl, keepState) {
+  N = sizeN; K = COLORS_FOR[N]; level = Math.max(1, lvl);
+  store.set('flow_size', N); store.set('flow_level_' + N, level);
+  sol = generate(N, K, SIZES.indexOf(N) * 100000 + level);
+  ends = new Array(N * N).fill(-1);
+  sol.forEach((p, ci) => { ends[p[0]] = ci; ends[p[p.length - 1]] = ci; });
+  paths = sol.map(() => []);
+  moves = 0; lastColor = -1; hinted = 0; won = false; undoStack = []; stroke = null;
+  const saved = keepState && store.get('flow_game', null);
+  if (saved && saved.N === N && saved.level === level && Array.isArray(saved.paths) && saved.paths.length === K) {
+    paths = saved.paths; moves = saved.moves || 0; lastColor = saved.lastColor ?? -1; hinted = saved.hinted || 0;
+  }
+  closeModal('win');
+  layout(); hud(); draw();
+}
+function go(lvl) { if (lvl < 1) return; store.del('flow_game'); load(N, lvl); }
+function restart() { if (won) { load(N, level); return; } snapshot(); paths = sol.map(() => []); lastColor = -1; hud(); draw(); save(); }
+function save() { if (!won) store.set('flow_game', { N, level, paths, moves, lastColor, hinted }); }
 
-let endpointGrid = []; // [r][c] = colorIdx | -1
-let colorGrid    = []; // [r][c] = colorIdx | -1 (includes path + endpoints)
-let paths        = []; // [colorIdx] = [{r,c}, ...]
-let connected    = []; // [colorIdx] = bool
+const owner = () => { const o = new Array(N * N).fill(-1); paths.forEach((p, ci) => p.forEach(x => (o[x] = ci))); return o; };
+const done = ci => { const p = paths[ci]; return p.length > 1 && ends[p[p.length - 1]] === ci && p[p.length - 1] !== p[0]; };
 
-let drawing     = false;
-let activeColor = -1;
-let lastCell    = null;
-let moveCount   = 0;
+function hud() {
+  const o = owner(), filled = o.filter((v, i) => v >= 0 && ends[i] < 0).length;
+  const flows = paths.filter((_, ci) => done(ci)).length;
+  document.getElementById('moves').textContent = moves;
+  document.getElementById('flows').textContent = `${flows}/${K}`;
+  document.getElementById('fill').textContent = Math.round(filled / (N * N - 2 * K) * 100) + '%';
+  document.getElementById('level-label').textContent = 'Level ' + level;
+  document.querySelectorAll('#size-seg button').forEach(b => b.classList.toggle('active', +b.dataset.n === N));
+  const best = store.get('flow_best', {})[N + '-' + level];
+  const cleared = Object.keys(store.get('flow_best', {})).filter(k => k.startsWith(N + '-')).length;
+  document.getElementById('sub').textContent = `${N}×${N}` + (best != null ? ` · solved in ${best} moves` : '') + (cleared ? ` · ${cleared} level${cleared === 1 ? '' : 's'} cleared` : '');
+  document.getElementById('undo-btn').disabled = !undoStack.length || won;
+  document.getElementById('hint-btn').disabled = won;
+}
 
-// ── PUZZLE LOADING ──
-function buildSizeUI() {
-  const tabs = document.getElementById('size-tabs');
-  tabs.innerHTML = '';
-  SIZES.forEach(({N: n}, i) => {
-    const btn = document.createElement('button');
-    btn.className = 'size-btn' + (i === currentSizeIdx ? ' active' : '');
-    btn.textContent = `${n}×${n}`;
-    btn.onclick = () => setSize(i);
-    tabs.appendChild(btn);
+function snapshot() { undoStack.push({ paths: paths.map(p => [...p]), lastColor }); if (undoStack.length > 100) undoStack.shift(); }
+function undo() { if (won || !undoStack.length) return; const s = undoStack.pop(); paths = s.paths; lastColor = s.lastColor; hud(); draw(); save(); }
+
+/* lay the true pipe for the first colour that isn't already right */
+function hint() {
+  if (won) return;
+  const ci = sol.findIndex((p, i) => paths[i].join() !== p.join() && paths[i].join() !== [...p].reverse().join());
+  if (ci < 0) return;
+  snapshot();
+  const cells = new Set(sol[ci]);
+  paths.forEach((p, i) => { if (i === ci) return; const k = p.findIndex(x => cells.has(x)); if (k >= 0) paths[i] = p.slice(0, k); });
+  paths[ci] = [...sol[ci]];
+  hinted++;
+  toast(`Laid the ${['red', 'green', 'blue', 'yellow', 'purple', 'orange', 'cyan', 'pink', 'white', 'brown', 'lime', 'teal', 'indigo', 'rose'][ci]} pipe`);
+  after();
+}
+
+function after() {
+  hud(); draw();
+  if (paths.every((_, ci) => done(ci))) {
+    const o = owner();
+    if (o.every(v => v >= 0)) return finish();
+    if (!stroke) toast('Every pair is joined — now fill the empty squares');
+  }
+  save();
+}
+function finish() {
+  won = true;
+  store.del('flow_game');
+  const all = store.get('flow_best', {}), key = N + '-' + level, prev = all[key];
+  if (!hinted && (prev == null || moves < prev)) { all[key] = moves; store.set('flow_best', all); }
+  const perfect = !hinted && moves <= K;
+  document.getElementById('win-emoji').textContent = perfect ? '🌟' : '✨';
+  document.getElementById('win-title').textContent = perfect ? 'Perfect!' : 'Solved!';
+  document.getElementById('win-msg').textContent = hinted ? `Solved with ${hinted} hint${hinted === 1 ? '' : 's'}.` : `${moves} move${moves === 1 ? '' : 's'} for ${K} colours.` + (perfect ? '' : ' Pick up each colour only once for a perfect.');
+  hud(); draw();
+  setTimeout(() => { if (won) openModal('win'); }, 350);
+}
+
+// ── Drawing ───────────────────────────────────────────────────────────────
+const canvas = document.getElementById('canvas'), ctx = canvas.getContext('2d');
+let CS = 50, dpr = 1, size = 300;
+function layout() {
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const top = canvas.getBoundingClientRect().top || 180;
+  size = Math.floor(Math.min(document.documentElement.clientWidth - 24, 520, Math.max(260, window.innerHeight - top - 110)));
+  CS = size / N;
+  canvas.style.width = canvas.style.height = size + 'px';
+  canvas.width = canvas.height = Math.round(size * dpr);
+}
+const cx = x => (x % N + 0.5) * CS, cy = x => (Math.floor(x / N) + 0.5) * CS;
+function draw() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0b121b'; ctx.fillRect(0, 0, size, size);
+  const o = owner();
+  for (let i = 0; i < N * N; i++) {
+    if (o[i] >= 0 && done(o[i])) { ctx.fillStyle = COLORS[o[i]] + '2e'; ctx.fillRect((i % N) * CS, Math.floor(i / N) * CS, CS, CS); }
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.09)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let k = 1; k < N; k++) { const v = Math.round(k * CS) + 0.5; ctx.moveTo(v, 0); ctx.lineTo(v, size); ctx.moveTo(0, v); ctx.lineTo(size, v); }
+  ctx.stroke();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  paths.forEach((p, ci) => {
+    if (p.length < 2) return;
+    ctx.strokeStyle = COLORS[ci]; ctx.lineWidth = CS * 0.34;
+    ctx.beginPath(); ctx.moveTo(cx(p[0]), cy(p[0]));
+    for (let k = 1; k < p.length; k++) ctx.lineTo(cx(p[k]), cy(p[k]));
+    ctx.stroke();
+  });
+  for (let i = 0; i < N * N; i++) {
+    if (ends[i] < 0) continue;
+    const col = COLORS[ends[i]];
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(cx(i), cy(i), CS * 0.36, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.beginPath(); ctx.arc(cx(i) - CS * 0.1, cy(i) - CS * 0.1, CS * 0.12, 0, Math.PI * 2); ctx.fill();
+  }
+  if (stroke && pointer) {
+    ctx.fillStyle = COLORS[stroke.color] + '55';
+    ctx.beginPath(); ctx.arc(pointer.x, pointer.y, CS * 0.55, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// ── Input ─────────────────────────────────────────────────────────────────
+let pointer = null;
+function cellOf(e) {
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (size / r.width), y = (e.clientY - r.top) * (size / r.height);
+  pointer = { x, y };
+  const c = Math.floor(x / CS), rr = Math.floor(y / CS);
+  return c < 0 || rr < 0 || c >= N || rr >= N ? -1 : rr * N + c;
+}
+canvas.addEventListener('pointerdown', e => {
+  if (won) return;
+  const x = cellOf(e);
+  if (x < 0) return;
+  const o = owner();
+  let ci = ends[x] >= 0 ? ends[x] : o[x];
+  if (ci < 0) return;
+  snapshot();
+  if (ends[x] === ci) paths[ci] = [x];
+  else paths[ci] = paths[ci].slice(0, paths[ci].indexOf(x) + 1);
+  if (ci !== lastColor) { moves++; lastColor = ci; }
+  stroke = { color: ci, before: paths.map(p => [...p]) };
+  canvas.setPointerCapture(e.pointerId);
+  hud(); draw();
+});
+canvas.addEventListener('pointermove', e => {
+  if (!stroke) return;
+  const x = cellOf(e);
+  if (x >= 0) { let guard = 0; while (step(x) && guard++ < 30); }
+  draw();
+});
+/* move the active pipe one square toward x; returns true if it moved and isn't there yet */
+function step(x) {
+  const ci = stroke.color, p = paths[ci], head = p[p.length - 1];
+  if (head === x) return false;
+  /* jumping back onto our own pipe retraces it */
+  const back = p.indexOf(x);
+  if (back >= 0) { paths[ci] = p.slice(0, back + 1); restoreCut(); return false; }
+  const hr = Math.floor(head / N), hc = head % N, xr = Math.floor(x / N), xc = x % N;
+  const n = Math.abs(xr - hr) >= Math.abs(xc - hc) ? head + Math.sign(xr - hr) * N : head + Math.sign(xc - hc);
+  const k = p.indexOf(n);
+  if (k >= 0) { paths[ci] = p.slice(0, k + 1); restoreCut(); return n !== x; }
+  if (done(ci)) return false;
+  if (ends[n] >= 0 && ends[n] !== ci) return false;
+  p.push(n);
+  /* cut any other pipe at the square we entered, remembering it from the start of the drag */
+  restoreCut();
+  return n !== x && !done(ci);
+}
+function restoreCut() {
+  const mine = new Set(paths[stroke.color]);
+  stroke.before.forEach((bp, i) => {
+    if (i === stroke.color) return;
+    const k = bp.findIndex(c => mine.has(c));
+    paths[i] = k >= 0 ? bp.slice(0, k) : [...bp];
   });
 }
+const endStroke = () => { if (!stroke) return; const s = stroke; stroke = null; pointer = null; if (paths[s.color].length === 1 && !done(s.color)) paths[s.color] = []; after(); };
+canvas.addEventListener('pointerup', endStroke);
+canvas.addEventListener('pointercancel', endStroke);
 
-function savePosition() {
-  localStorage.setItem('flow_sizeIdx', currentSizeIdx);
-  localStorage.setItem('flow_level',   currentLevel);
-}
+document.getElementById('size-seg').innerHTML = SIZES.map(n => `<button data-n="${n}">${n}</button>`).join('');
+document.querySelectorAll('#size-seg button').forEach(b => b.addEventListener('click', () => { const n = +b.dataset.n; if (n !== N) { store.del('flow_game'); load(n, store.get('flow_level_' + n, 1)); } }));
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.querySelector('.modal-backdrop.show')) { if (e.key === 'Escape') { closeModal('help'); closeModal('win'); } else if (e.key === 'Enter' && won) go(level + 1); return; }
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft') go(level - 1);
+  else if (k === 'arrowright') go(level + 1);
+  else if (k === 'u' || k === 'z' || k === 'backspace') { e.preventDefault(); undo(); }
+  else if (k === 'r') restart();
+  else if (k === 'h') hint();
+});
+let toastT;
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800); }
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+let rt;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { layout(); draw(); }, 100); });
 
-function setSize(idx) {
-  currentSizeIdx = idx;
-  currentLevel = 1;
-  savePosition();
-  buildSizeUI();
-  loadCurrentPuzzle();
-}
-
-function prevLevel() {
-  if (currentLevel > 1) { currentLevel--; }
-  else if (currentSizeIdx > 0) { currentSizeIdx--; currentLevel = 1; buildSizeUI(); }
-  savePosition();
-  loadCurrentPuzzle();
-}
-
-function nextLevel() {
-  currentLevel++;
-  savePosition();
-  loadCurrentPuzzle();
-}
-
-function loadCurrentPuzzle() {
-  const { N: size, colors } = SIZES[currentSizeIdx];
-  const seed = currentSizeIdx * 100000 + currentLevel;
-  puzzle = generatePuzzle(size, colors, seed);
-  N = size;
-  numColors = colors;
-
-  document.getElementById('level-num').textContent = currentLevel;
-
-  // Init state
-  endpointGrid = Array.from({length: N}, () => Array(N).fill(-1));
-  colorGrid    = Array.from({length: N}, () => Array(N).fill(-1));
-  paths        = Array.from({length: numColors}, () => []);
-  connected    = Array(numColors).fill(false);
-  moveCount    = 0;
-  drawing      = false;
-  activeColor  = -1;
-  lastCell     = null;
-
-  puzzle.eps.forEach(([r, c, ci]) => {
-    endpointGrid[r][c] = ci;
-    colorGrid[r][c]    = ci;
-  });
-
-  document.getElementById('win-overlay').classList.remove('show');
-  updateStats();
-  buildGrid();
-  renderAll();
-}
-
-function nextPuzzle() { nextLevel(); }
-
-// ── GRID BUILDING ──
-function buildGrid() {
-  const grid = document.getElementById('grid');
-  grid.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
-  grid.innerHTML = '';
-
-  for (let r = 0; r < N; r++) {
-    for (let c = 0; c < N; c++) {
-      const cell = document.createElement('div');
-      cell.className = 'cell';
-      cell.dataset.r = r;
-      cell.dataset.c = c;
-      grid.appendChild(cell);
-    }
-  }
-
-  // Pointer events on the grid container (more reliable than per-cell)
-  grid.addEventListener('pointerdown', onPointerDown);
-  grid.addEventListener('pointermove', onPointerMove);
-  grid.addEventListener('pointerup',   onPointerUp);
-  grid.addEventListener('pointercancel', onPointerUp);
-}
-
-function cellEl(r, c) {
-  return document.querySelector(`#grid .cell[data-r="${r}"][data-c="${c}"]`);
-}
-
-function getCellFromPoint(clientX, clientY) {
-  const rect = document.getElementById('grid').getBoundingClientRect();
-  const cellW = rect.width  / N;
-  const cellH = rect.height / N;
-  const r = Math.floor((clientY - rect.top)  / cellH);
-  const c = Math.floor((clientX - rect.left) / cellW);
-  if (r < 0 || r >= N || c < 0 || c >= N) return null;
-  return {r, c};
-}
-
-// ── POINTER HANDLERS ──
-function onPointerDown(e) {
-  e.preventDefault();
-  const cell = getCellFromPoint(e.clientX, e.clientY);
-  if (!cell) return;
-  const {r, c} = cell;
-
-  const ci = colorGrid[r][c];
-  if (ci === -1) return; // empty cell — must start from colored cell
-
-  activeColor = ci;
-
-  // Find the position of (r,c) in the existing path
-  const path = paths[ci];
-  const idx = path.findIndex(p => p.r === r && p.c === c);
-
-  if (idx >= 0) {
-    // Clicked somewhere in the path
-    // Keep up to and including this cell, clear the rest
-    clearPathFrom(ci, idx + 1);
-  } else {
-    // Clicked an endpoint that has no path yet (idx === -1 means not in path array)
-    // This should only happen for pure endpoints with no path drawn yet
-    // Start path from this endpoint
-    clearPathFully(ci);
-    paths[ci] = [{r, c}];
-  }
-
-  connected[ci] = false;
-  drawing = true;
-  lastCell = {r, c};
-  moveCount++;
-  updateStats();
-  renderAll();
-}
-
-function onPointerMove(e) {
-  if (!drawing || activeColor === -1) return;
-  e.preventDefault();
-
-  const cell = getCellFromPoint(e.clientX, e.clientY);
-  if (!cell) return;
-  const {r, c} = cell;
-
-  // Only react when we move to a new cell
-  if (lastCell && r === lastCell.r && c === lastCell.c) return;
-
-  // Must be orthogonally adjacent to last cell
-  const lr = lastCell.r, lc = lastCell.c;
-  if (Math.abs(r - lr) + Math.abs(c - lc) !== 1) {
-    // Not adjacent — might have jumped. Update lastCell without extending.
-    lastCell = {r, c};
-    return;
-  }
-
-  const path = paths[activeColor];
-  const inPathIdx = path.findIndex(p => p.r === r && p.c === c);
-
-  if (inPathIdx >= 0) {
-    // Backtrack: trim path to this cell
-    clearPathFrom(activeColor, inPathIdx + 1);
-  } else {
-    // New cell
-    const existingColor = colorGrid[r][c];
-    const isEndpoint = endpointGrid[r][c];
-
-    // Can't enter a different color's endpoint
-    if (isEndpoint >= 0 && isEndpoint !== activeColor) {
-      return;
-    }
-
-    // If cell has a different color's pipe, cut that path
-    if (existingColor >= 0 && existingColor !== activeColor) {
-      const otherPath = paths[existingColor];
-      const cutIdx = otherPath.findIndex(p => p.r === r && p.c === c);
-      if (cutIdx >= 0) {
-        clearPathFrom(existingColor, cutIdx);
-      }
-      connected[existingColor] = false;
-    }
-
-    // Extend our path to this cell
-    path.push({r, c});
-    colorGrid[r][c] = activeColor;
-
-    // Check if we just completed this color
-    if (isEndpoint === activeColor && path.length > 1) {
-      connected[activeColor] = true;
-    }
-  }
-
-  lastCell = {r, c};
-  updateStats();
-  renderAll();
-  checkWin();
-}
-
-function onPointerUp(e) {
-  drawing = false;
-  activeColor = -1;
-  lastCell = null;
-}
-
-// ── PATH MANAGEMENT ──
-function clearPathFrom(ci, fromIdx) {
-  const path = paths[ci];
-  // Clear colorGrid for cells from fromIdx onward (don't clear endpoints)
-  for (let i = fromIdx; i < path.length; i++) {
-    const {r, c} = path[i];
-    if (endpointGrid[r][c] === -1) {
-      colorGrid[r][c] = -1;
-    }
-  }
-  paths[ci] = path.slice(0, fromIdx);
-  connected[ci] = false;
-}
-
-function clearPathFully(ci) {
-  clearPathFrom(ci, 0);
-  paths[ci] = [];
-}
-
-// ── WIN CHECK ──
-function checkWin() {
-  // All colors connected
-  const allConnected = connected.every(Boolean);
-  if (!allConnected) return;
-  // All cells filled
-  for (let r = 0; r < N; r++) {
-    for (let c = 0; c < N; c++) {
-      if (colorGrid[r][c] === -1) return;
-    }
-  }
-  // Win!
-  document.getElementById('win-msg').textContent =
-    `Connected in ${moveCount} move${moveCount !== 1 ? 's' : ''}!`;
-  setTimeout(() => document.getElementById('win-overlay').classList.add('show'), 300);
-}
-
-// ── STATS ──
-function updateStats() {
-  let filled = 0;
-  for (let r = 0; r < N; r++)
-    for (let c = 0; c < N; c++)
-      if (colorGrid[r][c] >= 0) filled++;
-
-  const total = N * N;
-  const pct = Math.round(filled / total * 100);
-  const solvedCount = connected.filter(Boolean).length;
-
-  document.getElementById('hdr-filled').textContent = pct;
-  document.getElementById('filled').textContent  = filled;
-  document.getElementById('total').textContent   = total;
-  document.getElementById('moves').textContent   = moveCount;
-  document.getElementById('solved').textContent  = solvedCount;
-  document.getElementById('num-colors').textContent = numColors;
-}
-
-// ── RENDERING ──
-function renderAll() {
-  for (let r = 0; r < N; r++) {
-    for (let c = 0; c < N; c++) {
-      renderCell(r, c);
-    }
-  }
-}
-
-function renderCell(r, c) {
-  const el = cellEl(r, c);
-  if (!el) return;
-  el.innerHTML = '';
-
-  const ci = colorGrid[r][c];
-  if (ci === -1) return;
-
-  const color = COLORS[ci];
-  const isEp  = endpointGrid[r][c] >= 0;
-  const path  = paths[ci];
-
-  // Find neighbors in the same path
-  const pathIdx = path.findIndex(p => p.r === r && p.c === c);
-
-  let connectUp    = false;
-  let connectDown  = false;
-  let connectLeft  = false;
-  let connectRight = false;
-
-  if (pathIdx >= 0) {
-    const prev = pathIdx > 0 ? path[pathIdx - 1] : null;
-    const next = pathIdx < path.length - 1 ? path[pathIdx + 1] : null;
-
-    if (prev) {
-      if (prev.r === r - 1) connectUp    = true;
-      if (prev.r === r + 1) connectDown  = true;
-      if (prev.c === c - 1) connectLeft  = true;
-      if (prev.c === c + 1) connectRight = true;
-    }
-    if (next) {
-      if (next.r === r - 1) connectUp    = true;
-      if (next.r === r + 1) connectDown  = true;
-      if (next.c === c - 1) connectLeft  = true;
-      if (next.c === c + 1) connectRight = true;
-    }
-  }
-
-  if (isEp) {
-    // Draw endpoint as large circle
-    const ep = document.createElement('div');
-    ep.className = 'ep-circle';
-    ep.style.background = color;
-    el.appendChild(ep);
-
-    // Draw arm if path connects from here
-    if (connectUp)    { const a = arm('pipe-v top', color);    el.appendChild(a); }
-    if (connectDown)  { const a = arm('pipe-v bottom', color); el.appendChild(a); }
-    if (connectLeft)  { const a = arm('pipe-h left', color);   el.appendChild(a); }
-    if (connectRight) { const a = arm('pipe-h right', color);  el.appendChild(a); }
-  } else {
-    // Pipe segment: center dot + arms
-    const dot = document.createElement('div');
-    dot.className = 'pipe-dot';
-    dot.style.background = color;
-    el.appendChild(dot);
-
-    if (connectUp)    { const a = arm('pipe-v top', color);    el.appendChild(a); }
-    if (connectDown)  { const a = arm('pipe-v bottom', color); el.appendChild(a); }
-    if (connectLeft)  { const a = arm('pipe-h left', color);   el.appendChild(a); }
-    if (connectRight) { const a = arm('pipe-h right', color);  el.appendChild(a); }
-  }
-}
-
-function arm(cls, color) {
-  const d = document.createElement('div');
-  d.className = cls;
-  d.style.background = color;
-  return d;
-}
-
-// ── INIT ──
-buildSizeUI();
-loadCurrentPuzzle();
+/* carry over the size and level from the previous version of this page */
+const oldIdx = parseInt(store.get('flow_sizeIdx', NaN));
+const startN = store.get('flow_size', SIZES[oldIdx] || 5);
+load(SIZES.includes(startN) ? startN : 5, store.get('flow_level_' + startN, store.get('flow_level', 1)), true);
 </script>
 </body>
 </html>
